@@ -1,11 +1,8 @@
 import { Badge } from "@/components/ui/badge";
-import { JobCompletionPrompt } from "./JobCompletionPrompt";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { CountrySelect, countryCodeFor, DEFAULT_COUNTRY } from "@/components/ui/country-select";
-import { GlobalLocationInput } from "@/components/ui/global-location-input";
 import {
   Table,
   TableBody,
@@ -14,78 +11,83 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { TabBadge } from "@/components/ui/tab-badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import MyBookings from "@/pages/employer/MyBookings";
+import { BillingPanel } from "./fms/BillingPanel";
+import { Ir35GuidanceTab } from "./fms/Ir35GuidanceTab";
+import { TeamManagementPanel } from "./fms/TeamManagementPanel";
+import { BookingCalendar } from "./fms/BookingCalendar";
+import { CompanyProfilePanel } from "./fms/CompanyProfilePanel";
+import { CrewAvailabilityPanel } from "./fms/CrewAvailabilityPanel";
+import { ExportButton } from "./fms/ExportButton";
+import { SendEnquiryModal } from "./fms/SendEnquiryModal";
+import { FreelancerHistoryPool } from "./fms/FreelancerHistoryPool";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useBadgeCounts } from "@/hooks/useBadgeCounts";
 import { useProfile } from "@/hooks/useProfile";
-import {
-  canManageCompanySettings,
-  getEffectiveCompanyId,
-  isManagerTeamMember,
-} from "@/lib/employerContext";
+import {} from "@/lib/employerContext";
 import { apiRequest } from "@/lib/queryClient";
-import { useHelpComplete } from "@/help/useHelp";
 import type { Job, JobApplication, JobFormData } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ChevronLeft,
-  ChevronRight,
+  AlertTriangle,
+  Clock,
   Bookmark,
+  Zap,
   Briefcase,
+  CalendarDays,
+  ClipboardList,
   Loader2,
   MapPin,
+  MessageSquare,
   Plus,
+  Scale,
   Search,
+  Send,
+  Star,
   User,
   Users,
+  Users2,
 } from "lucide-react";
+import { format } from "date-fns";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { ApplicationCard } from "./ApplicationCard";
-import { CrewMemberModal, type CrewMember } from "./CrewMemberModal";
+import { type CrewMember } from "./CrewMemberModal";
 import { InviteFreelancerModal } from "./InviteFreelancerModal";
 import { InvitedFreelancersDialog } from "./InvitedFreelancersDialog";
 import { JobCard } from "./JobCard";
 import { JobForm } from "./JobForm";
 import { MessagingInterface } from "./MessagingInterface";
-import { ProfileForm } from "./ProfileForm";
-import { TeamManagement } from "./TeamManagement";
-
-const showTeamTab = import.meta.env.VITE_SHOW_TEAM_TAB !== "false";
-
-function getRecruiterDashboardTabs(showTeam: boolean, showProfile: boolean) {
-  return [
-    "jobs",
-    "applications",
-    "messages",
-    "crew",
-    "bookings",
-    ...(showTeam ? (["team"] as const) : []),
-    ...(showProfile ? (["profile"] as const) : []),
-  ] as const;
-}
-
-const MD_GRID_COLS: Record<number, string> = {
-  5: "md:grid-cols-5",
-  6: "md:grid-cols-6",
-  7: "md:grid-cols-7",
-};
 
 export default function SimplifiedRecruiterDashboard() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const completeHelp = useHelpComplete();
-  const [, setLocation] = useLocation();
-  const [activeTab, setActiveTab] = useState("jobs");
+  const [_location, setLocation] = useLocation();
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem("recruiter_active_tab") || "jobs";
+    } catch {
+      return "jobs";
+    }
+  });
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
   const [showJobForm, setShowJobForm] = useState(false);
   const [editingJob, setEditingJob] = useState<Job | null>(null);
   const [duplicatingFromJob, setDuplicatingFromJob] = useState<Job | null>(null);
+  const [calendarJobDate, setCalendarJobDate] = useState<Date | null>(null);
+  const [calendarJobDialogOpen, setCalendarJobDialogOpen] = useState(false);
   const [selectedJobDetailId, setSelectedJobDetailId] = useState<number | null>(null);
+  const [selectedFreelancerId, setSelectedFreelancerId] = useState<number | null>(null);
   const [expandedJobs, setExpandedJobs] = useState<Set<number>>(new Set());
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [selectedJobForInvite, setSelectedJobForInvite] = useState<{
@@ -96,25 +98,13 @@ export default function SimplifiedRecruiterDashboard() {
     id: number;
     title: string;
   } | null>(null);
-  const [selectedCrewMember, setSelectedCrewMember] = useState<CrewMember | null>(null);
 
   const [crewTab, setCrewTab] = useState<"all" | "saved" | "worked">("all");
   const [crewSearch, setCrewSearch] = useState("");
   const [crewLocation, setCrewLocation] = useState("");
-  // Starts at the UK, which narrows a search but does not start one: on its
-  // own the default leaves My Crew showing your crew, not every UK freelancer.
-  const [crewCountry, setCrewCountry] = useState(DEFAULT_COUNTRY);
-  const [crewSearchPage, setCrewSearchPage] = useState(1);
-
-  const isCrewSearching = !!(
-    crewSearch.trim() ||
-    crewLocation.trim() ||
-    (crewCountry.trim() && crewCountry !== DEFAULT_COUNTRY)
-  );
-
-  useEffect(() => {
-    setCrewSearchPage(1);
-  }, [crewSearch, crewLocation, crewCountry]);
+  const [crewRoleFilter, setCrewRoleFilter] = useState("");
+  const [sendEnquiryOpen, setSendEnquiryOpen] = useState(false);
+  const [preselectedCrewIds, setPreselectedCrewIds] = useState<number[]>([]);
 
   const [jobSearch, setJobSearch] = useState("");
   const [jobStatusFilter, setJobStatusFilter] = useState<"all" | "active" | "private" | "closed">(
@@ -123,7 +113,7 @@ export default function SimplifiedRecruiterDashboard() {
 
   const [appSearch, setAppSearch] = useState("");
   const [appStatusFilter, setAppStatusFilter] = useState<
-    "all" | "applied" | "hired" | "invited" | "rejected" | "hidden"
+    "all" | "applied" | "hired" | "invited" | "declined"
   >("all");
 
   // Get badge counts for tabs
@@ -132,35 +122,33 @@ export default function SimplifiedRecruiterDashboard() {
     refetchInterval: activeTab === "messages" ? 10000 : 15000, // Poll faster when on messages tab
   });
 
-  const effectiveCompanyId = user ? getEffectiveCompanyId(user) : 0;
-  const isManager = user ? isManagerTeamMember(user) : false;
-  const showTeamTabForUser = showTeamTab && !isManager;
-  const showProfileTab = !isManager;
-  const dashboardTabs = getRecruiterDashboardTabs(showTeamTabForUser, showProfileTab);
-  const tabCount = dashboardTabs.length;
-
   // Handle URL parameters for direct navigation to job posting and messages
   useEffect(() => {
     const handleSearchParams = () => {
       const urlParams = new URLSearchParams(window.location.search);
       const tabParam = urlParams.get("tab");
       const actionParam = urlParams.get("action");
-      const allowedTabs = getRecruiterDashboardTabs(showTeamTabForUser, showProfileTab);
 
       // Switch to tab specified in URL (e.g., from notifications)
-      if (tabParam && (allowedTabs as readonly string[]).includes(tabParam)) {
+      if (
+        tabParam &&
+        [
+          "calendar",
+          "jobs",
+          "bookings",
+          "applications",
+          "availability",
+          "messages",
+          "crew",
+          "ir35",
+          "team",
+          "billing",
+          "profile",
+        ].includes(tabParam)
+      ) {
         if (tabParam !== activeTab) {
           setActiveTab(tabParam);
         }
-      } else if (
-        tabParam &&
-        (tabParam === "team" || tabParam === "profile") &&
-        !(allowedTabs as readonly string[]).includes(tabParam)
-      ) {
-        setActiveTab("jobs");
-        urlParams.delete("tab");
-        const newUrl = `${window.location.pathname}${urlParams.toString() ? `?${urlParams.toString()}` : ""}`;
-        window.history.replaceState({}, "", newUrl);
       }
 
       // Update active conversation if present
@@ -183,6 +171,28 @@ export default function SimplifiedRecruiterDashboard() {
       }
     };
 
+    // Handle team invite params
+    const urlParams2 = new URLSearchParams(window.location.search);
+    if (urlParams2.get("team_joined") === "true") {
+      toast({ title: "You have joined the team!" });
+      urlParams2.delete("team_joined");
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${urlParams2.toString() ? `?${urlParams2.toString()}` : ""}`
+      );
+    }
+    const inviteError = urlParams2.get("invite_error");
+    if (inviteError) {
+      toast({ title: decodeURIComponent(inviteError), variant: "destructive" });
+      urlParams2.delete("invite_error");
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${urlParams2.toString() ? `?${urlParams2.toString()}` : ""}`
+      );
+    }
+
     // Check on mount
     handleSearchParams();
 
@@ -203,26 +213,53 @@ export default function SimplifiedRecruiterDashboard() {
       window.removeEventListener("popstate", handlePopState);
       clearInterval(intervalId);
     };
-  }, [activeTab, showTeamTabForUser, showProfileTab]);
+  }, [activeTab]);
 
+  // Listen for cross-component navigation events
   useEffect(() => {
-    if (isManager && (activeTab === "profile" || activeTab === "team")) {
-      setActiveTab("jobs");
-    }
-  }, [isManager, activeTab]);
+    const onSwitchTab = (e: CustomEvent) => {
+      const { tab } = e.detail;
+      if (tab) setActiveTab(tab);
+    };
+    const onOpenProfile = (e: CustomEvent) => {
+      const { freelancerId } = e.detail;
+      if (freelancerId) setSelectedFreelancerId(freelancerId);
+    };
+    const onOpenJob = (e: CustomEvent) => {
+      const { jobId } = e.detail;
+      if (jobId) setSelectedJobDetailId(jobId);
+    };
+    window.addEventListener("dashboard:switch-tab", onSwitchTab as EventListener);
+    window.addEventListener("profile:open", onOpenProfile as EventListener);
+    window.addEventListener("job:open-detail", onOpenJob as EventListener);
+    return () => {
+      window.removeEventListener("dashboard:switch-tab", onSwitchTab as EventListener);
+      window.removeEventListener("profile:open", onOpenProfile as EventListener);
+      window.removeEventListener("job:open-detail", onOpenJob as EventListener);
+    };
+  }, []);
 
   // Use custom hooks - only call when user ID is available
-  const { profile, saveProfile, isSaving } = useProfile({
-    userId: user ? getEffectiveCompanyId(user) : 0,
+  const {
+    profile,
+    isLoading: _profileLoading,
+    saveProfile: _saveProfile,
+    isSaving: _isSaving,
+  } = useProfile({
+    userId: user?.id || 0,
     userType: "recruiter",
   });
 
-  const profileReadOnly = user ? !canManageCompanySettings(user) : true;
+  // Remove the problematic notification hook for now
+  // const { notifyApplicationUpdate } = useNotifications({
+  //   userId: user?.id
+  // });
 
+  // Fetch jobs
   const { data: myJobs = [], isLoading: jobsLoading } = useQuery({
-    queryKey: ["/api/jobs/recruiter", effectiveCompanyId],
-    queryFn: () => apiRequest(`/api/jobs/recruiter/${effectiveCompanyId}`),
-    enabled: !!effectiveCompanyId,
+    queryKey: ["/api/jobs/recruiter", user?.id],
+    queryFn: () => apiRequest<Job[]>(`/api/jobs/recruiter/${user?.id}`),
+    enabled: !!user?.id,
   });
 
   const { data: jobDetailData, isLoading: jobDetailLoading } = useQuery<{
@@ -261,11 +298,29 @@ export default function SimplifiedRecruiterDashboard() {
     retry: 1,
   });
 
+  const { data: freelancerProfileData, isLoading: freelancerProfileLoading } = useQuery<{
+    user_id: number;
+    first_name: string;
+    last_name: string;
+    title?: string;
+    bio?: string;
+    location?: string;
+    experience_years?: number;
+    daily_rate?: number;
+    skills?: string[];
+    profile_image_url?: string;
+  }>({
+    queryKey: ["/api/freelancer", selectedFreelancerId],
+    queryFn: () => apiRequest(`/api/freelancer/${selectedFreelancerId}`),
+    enabled: selectedFreelancerId !== null,
+    retry: 1,
+  });
+
   // Fetch applications
   const { data: applications = [], isLoading: applicationsLoading } = useQuery({
-    queryKey: ["/api/recruiter", effectiveCompanyId, "applications"],
-    queryFn: () => apiRequest(`/api/recruiter/${effectiveCompanyId}/applications`),
-    enabled: !!effectiveCompanyId,
+    queryKey: ["/api/recruiter", user?.id, "applications"],
+    queryFn: () => apiRequest<JobApplication[]>(`/api/recruiter/${user?.id}/applications`),
+    enabled: !!user?.id,
     select: (data) => {
       // Filter out applications for jobs that might have been deleted
       return data.filter((app: JobApplication) => {
@@ -275,78 +330,28 @@ export default function SimplifiedRecruiterDashboard() {
     },
   });
 
-  // Fetch hidden applications (recruiter-hidden, live jobs) — only when the Hidden filter is active
-  const { data: hiddenApplications = [], isLoading: hiddenApplicationsLoading } = useQuery({
-    queryKey: ["/api/recruiter", effectiveCompanyId, "applications", "hidden"],
-    queryFn: () => apiRequest(`/api/recruiter/${effectiveCompanyId}/applications/hidden`),
-    enabled: !!effectiveCompanyId && activeTab === "applications" && appStatusFilter === "hidden",
-    select: (data) => {
-      return data.filter((app: JobApplication) => app.job_title && app.job_company);
-    },
-  });
+  const crewQueryParams = new URLSearchParams();
+  if (crewTab !== "all") crewQueryParams.set("tab", crewTab);
+  if (crewSearch.trim()) crewQueryParams.set("keyword", crewSearch.trim());
+  if (crewLocation.trim()) crewQueryParams.set("location", crewLocation.trim());
+  const crewQueryString = crewQueryParams.toString();
 
-  const crewTabQuery = crewTab !== "all" ? `?tab=${crewTab}` : "";
-
-  const { data: savedIds = [] } = useQuery<number[]>({
-    queryKey: ["/api/saved-freelancers"],
+  const { data: crewFreelancersRaw = [], isLoading: crewLoading } = useQuery<any[]>({
+    queryKey: ["/api/my-crew", crewTab, crewSearch, crewLocation],
+    queryFn: () => apiRequest(`/api/my-crew${crewQueryString ? `?${crewQueryString}` : ""}`),
     enabled: !!user?.id && activeTab === "crew",
   });
 
-  const { data: workedWithCrew = [] } = useQuery<any[]>({
-    queryKey: ["/api/my-crew", "worked"],
-    queryFn: () => apiRequest("/api/my-crew?tab=worked"),
-    enabled: !!user?.id && activeTab === "crew" && isCrewSearching,
-  });
-
-  const workedWithIds = new Set(workedWithCrew.map((f: { user_id: number }) => f.user_id));
-
-  const { data: crewFreelancers = [], isLoading: crewLoading } = useQuery<any[]>({
-    queryKey: ["/api/my-crew", crewTab],
-    queryFn: () => apiRequest(`/api/my-crew${crewTabQuery}`),
-    enabled: !!user?.id && activeTab === "crew" && !isCrewSearching,
-  });
-
-  const { data: crewSearchResults, isLoading: crewSearchLoading } = useQuery({
-    queryKey: ["/api/freelancers/search", crewSearch, crewLocation, crewCountry, crewSearchPage],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (crewSearch.trim()) params.append("keyword", crewSearch.trim());
-      if (crewLocation.trim()) params.append("location", crewLocation.trim());
-      if (crewCountry.trim()) params.append("country", crewCountry.trim());
-      params.append("page", crewSearchPage.toString());
-      params.append("limit", "21");
-
-      const response = await fetch(`/api/freelancers/search?${params}`);
-      if (!response.ok) throw new Error("Failed to search freelancers");
-      return response.json();
-    },
-    enabled: !!user?.id && activeTab === "crew" && isCrewSearching,
-  });
-
-  const crewSearchFreelancers = crewSearchResults?.results ?? [];
-  const crewSearchTotal = crewSearchResults?.total ?? 0;
-  const crewSearchTotalPages = Math.ceil(crewSearchTotal / 21);
-  const displayedCrewFreelancers = isCrewSearching ? crewSearchFreelancers : crewFreelancers;
-  const crewListLoading = isCrewSearching ? crewSearchLoading : crewLoading;
-
-  const saveCrewMutation = useMutation({
-    mutationFn: async (freelancerId: number) => {
-      return apiRequest("/api/saved-freelancers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ freelancerId }),
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/my-crew"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/saved-freelancers"] });
-      completeHelp("dashboard.saveFreelancer");
-      toast({
-        title: "Saved to My Crew",
-        description: "Freelancer saved to your My Crew list.",
-      });
-    },
-  });
+  // Client-side role/skill filter
+  const crewFreelancers = crewRoleFilter.trim()
+    ? crewFreelancersRaw.filter((f: any) => {
+        const role = crewRoleFilter.toLowerCase();
+        return (
+          f.title?.toLowerCase().includes(role) ||
+          f.skills?.some((s: string) => s.toLowerCase().includes(role))
+        );
+      })
+    : crewFreelancersRaw;
 
   const unsaveCrewMutation = useMutation({
     mutationFn: async (freelancerId: number) => {
@@ -362,8 +367,45 @@ export default function SimplifiedRecruiterDashboard() {
     },
   });
 
+  // Subscription tier for conditional team tab
+  const { data: subData, isLoading: subLoading } = useQuery<{
+    subscribed: boolean;
+    tier: string | null;
+    status: string | null;
+  }>({
+    queryKey: ["/api/subscription/status"],
+    queryFn: () => apiRequest("/api/subscription/status"),
+    enabled: !!user?.id,
+  });
+  const isTeamsTier = subData?.tier === "teams";
+  const isSubscribed = !subLoading && subData?.subscribed === true;
+
+  // If not subscribed and on an FMS-only tab, reset to jobs
+  useEffect(() => {
+    const fmsTabs = ["calendar", "availability", "ir35"];
+    if (!isSubscribed && !subLoading && fmsTabs.includes(activeTab)) {
+      setActiveTab("jobs");
+    }
+  }, [isSubscribed, subLoading, activeTab]);
+
+  // Default subscribed employers to calendar on first load
+  const [calendarDefaulted, setCalendarDefaulted] = useState(false);
+  useEffect(() => {
+    if (isSubscribed && !calendarDefaulted) {
+      const stored = (() => {
+        try {
+          return sessionStorage.getItem("recruiter_active_tab");
+        } catch {
+          return null;
+        }
+      })();
+      if (!stored) setActiveTab("calendar");
+      setCalendarDefaulted(true);
+    }
+  }, [isSubscribed, calendarDefaulted]);
+
   // Fetch unread message count with optimized polling
-  useQuery({
+  const { data: _unreadCount } = useQuery({
     queryKey: ["/api/messages/unread-count", user?.id],
     queryFn: () => apiRequest(`/api/messages/unread-count?userId=${user?.id}`),
     refetchInterval: activeTab === "messages" ? 15000 : 30000, // Poll faster only when on messages tab
@@ -386,7 +428,7 @@ export default function SimplifiedRecruiterDashboard() {
         delete processedData.contract_type;
 
       const requestPayload = {
-        recruiter_id: effectiveCompanyId,
+        recruiter_id: user?.id,
         company: (profile as any)?.company_name || "Company",
         // status is included in processedData spread, but let's be explicit if needed or rely on spread
         // The JobFormData doesn't have status, but we are passing it in the extended type.
@@ -402,19 +444,16 @@ export default function SimplifiedRecruiterDashboard() {
       });
     },
     onSuccess: () => {
-      console.log("🎯 Job created successfully! Invalidating all job caches...");
-
-      // Invalidate queries to ensure fresh data on next fetch
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", effectiveCompanyId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", user?.id] });
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
-
-      console.log("✅ Jobs cache invalidated");
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/calendar"] });
 
       toast({
-        title: "Job posted",
-        description: "Your job has been posted successfully.",
+        title: "Job created",
+        description: "Your job has been created successfully.",
       });
       setShowJobForm(false);
+      setCalendarJobDialogOpen(false);
     },
     onError: (error: any) => {
       console.error("❌ Job creation error:", error);
@@ -449,7 +488,7 @@ export default function SimplifiedRecruiterDashboard() {
     },
     onSuccess: (data, variables) => {
       // Invalidate queries to ensure fresh data on next fetch
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", effectiveCompanyId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", user?.id] });
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       setEditingJob(null);
       toast({
@@ -478,11 +517,11 @@ export default function SimplifiedRecruiterDashboard() {
     },
     onSuccess: async () => {
       await queryClient.refetchQueries({
-        queryKey: ["/api/jobs/recruiter", effectiveCompanyId],
+        queryKey: ["/api/jobs/recruiter", user?.id],
         type: "active",
       });
       await queryClient.refetchQueries({
-        queryKey: ["/api/recruiter", effectiveCompanyId, "applications"],
+        queryKey: ["/api/recruiter", user?.id, "applications"],
         type: "active",
       });
       toast({
@@ -509,7 +548,7 @@ export default function SimplifiedRecruiterDashboard() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", effectiveCompanyId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", user?.id] });
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       toast({
         title: "Success",
@@ -536,7 +575,7 @@ export default function SimplifiedRecruiterDashboard() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", effectiveCompanyId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", user?.id] });
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       toast({
         title: "Success",
@@ -559,7 +598,7 @@ export default function SimplifiedRecruiterDashboard() {
       return await apiRequest(`/api/jobs/${jobId}/reopen`, { method: "PUT" });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", effectiveCompanyId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", user?.id] });
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       toast({
         title: "Job Reopened",
@@ -584,11 +623,9 @@ export default function SimplifiedRecruiterDashboard() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", effectiveCompanyId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", user?.id] });
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
-      queryClient.invalidateQueries({
-        queryKey: ["/api/recruiter", effectiveCompanyId, "applications"],
-      });
+      queryClient.invalidateQueries({ queryKey: ["/api/recruiter", user?.id, "applications"] });
       toast({
         title: "Job Closed",
         description: "Job has been closed. No more applications or invitations will be accepted.",
@@ -604,27 +641,13 @@ export default function SimplifiedRecruiterDashboard() {
     },
   });
 
-  // Complete job mutation
-  const completeJobMutation = useMutation({
-    mutationFn: async (jobId: number) => {
-      return await apiRequest(`/api/jobs/${jobId}/complete`, { method: "PUT" });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", effectiveCompanyId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
-      toast({ title: "Job completed", description: "The job has been marked as completed." });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error?.message || "Failed to mark job as completed.",
-        variant: "destructive",
-      });
-    },
-  });
-
   // Helper functions
   const handleTabChange = (tab: string) => {
+    try {
+      sessionStorage.setItem("recruiter_active_tab", tab);
+    } catch {
+      /* noop */
+    }
     setActiveTab(tab);
 
     // Update URL to reflect tab change so polling doesn't revert it
@@ -644,19 +667,11 @@ export default function SimplifiedRecruiterDashboard() {
     // They remain unread until user explicitly views/reads them
     if (tab === "jobs") {
       markCategoryAsRead("jobs");
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", effectiveCompanyId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", user?.id] });
     } else if (tab === "applications") {
       markCategoryAsRead("applications");
       // Force refetch applications to ensure new ones appear immediately
-      queryClient.invalidateQueries({
-        queryKey: ["/api/recruiter", effectiveCompanyId, "applications"],
-      });
-    } else if (tab === "bookings") {
-      // Opening Bookings counts as using the feature — stop prompting about it.
-      completeHelp("dashboard.tab.bookings");
-    } else if (tab === "crew") {
-      // Opening My Crew counts as using the feature — stop prompting about it.
-      completeHelp("dashboard.tab.crew");
+      queryClient.invalidateQueries({ queryKey: ["/api/recruiter", user?.id, "applications"] });
     }
     // Removed: markCategoryAsRead('messages') - keep message notifications unread until user reads them
   };
@@ -686,7 +701,7 @@ export default function SimplifiedRecruiterDashboard() {
       updateJobMutation.mutate({ ...jobData, id: editingJob.id, status });
     } else {
       const companyName = (profile as any)?.company_name?.trim();
-      if (!effectiveCompanyId || !companyName) {
+      if (!user?.id || !companyName) {
         toast({
           title: "Error",
           description:
@@ -720,10 +735,6 @@ export default function SimplifiedRecruiterDashboard() {
 
   const handleJobClose = (jobId: number) => {
     closeJobMutation.mutate(jobId);
-  };
-
-  const handleJobComplete = (jobId: number) => {
-    completeJobMutation.mutate(jobId);
   };
 
   const handleJobReopen = (jobId: number) => {
@@ -779,835 +790,1032 @@ export default function SimplifiedRecruiterDashboard() {
     return <div>Please log in to access the dashboard.</div>;
   }
 
+  // Simplified notification indicators
+  const _hasNewApplications = applications.some((app: JobApplication) => app.status === "pending");
+  const _hasNewJobUpdates = applications.some(
+    (app: JobApplication) => app.status === "declined" || app.status === "hired"
+  );
+
   return (
-    <div className="container mx-auto min-w-0 max-w-full px-1 py-4 sm:px-6 sm:py-6">
-      <div className="mb-4 px-3 sm:px-0">
-        <h1 className="text-2xl font-bold sm:text-3xl">Employer Dashboard</h1>
-        <p className="text-sm text-muted-foreground sm:text-base">
-          Manage your company profile, job postings, and applications
-        </p>
-      </div>
-
-      <div className="mb-4 px-3 sm:px-0">
-        <JobCompletionPrompt />
-      </div>
-
-      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
-        <TabsList
-          className={`grid w-full grid-cols-4 ${MD_GRID_COLS[tabCount] ?? "md:grid-cols-6"}`}
-        >
-          <TabsTrigger value="jobs" className="gap-2">
-            My Jobs
-            <TabBadge count={roleSpecificCounts.jobs || 0} />
-          </TabsTrigger>
-          <TabsTrigger
-            value="applications"
-            className="gap-2"
-            data-help="dashboard.tab.applications"
-          >
-            Applications
-            <TabBadge count={roleSpecificCounts.applications || 0} />
-          </TabsTrigger>
-          <TabsTrigger value="messages" className="gap-2">
-            Messages
-            <TabBadge count={roleSpecificCounts.messages || 0} />
-          </TabsTrigger>
-          <TabsTrigger value="bookings" data-help="dashboard.tab.bookings">
-            Bookings
-          </TabsTrigger>
-          <TabsTrigger value="crew" data-help="dashboard.tab.crew">
-            My Crew
-          </TabsTrigger>
-          {showTeamTabForUser && <TabsTrigger value="team">Team</TabsTrigger>}
-          {showProfileTab && <TabsTrigger value="profile">Profile</TabsTrigger>}
-        </TabsList>
-
-        {/* Profile Tab */}
-        {showProfileTab && (
-          <TabsContent value="profile">
-            <ProfileForm
-              profile={profile}
-              userType="recruiter"
-              onSave={saveProfile}
-              isSaving={isSaving}
-              readOnly={profileReadOnly}
-            />
-          </TabsContent>
-        )}
-        {/* My Crew Tab */}
-        <TabsContent value="crew" className="space-y-6">
+    <div>
+      <div className="container mx-auto min-w-0 max-w-full px-1 pb-6 pt-4 sm:px-6 sm:pb-8 sm:pt-6">
+        {/* Dashboard header */}
+        <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold">My Crew</h2>
-            <p className="text-muted-foreground">
-              {isCrewSearching
-                ? "Search all freelancers on EventLink and save them to My Crew."
-                : "Freelancers you've saved or worked with"}
+            <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
+              {isSubscribed ? "FMS Dashboard" : "Employer Dashboard"}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Manage your company profile, job postings, and applications
             </p>
+            {!isSubscribed && (
+              <a
+                href="/fms-pricing"
+                className="mt-2 inline-flex items-center gap-1 rounded-full border border-blue-300 px-3 py-0.5 text-xs font-medium text-blue-600 hover:bg-blue-50"
+              >
+                <Zap className="h-3 w-3" /> Upgrade to FMS
+              </a>
+            )}
+          </div>
+          <ExportButton />
+        </div>
+
+        {/* Accounting details incomplete banner */}
+        {profile &&
+          (!(profile as any).address_line1 || !(profile as any).company_registration_number) && (
+            <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" />
+              <div className="flex-1">
+                <p className="font-medium">Complete your company details</p>
+                <p className="mt-0.5 text-amber-700">
+                  Your registered address and company registration number are required for invoicing
+                  and accounting. Please complete your{" "}
+                  <button
+                    className="font-semibold underline underline-offset-2 hover:text-amber-900"
+                    onClick={() => setActiveTab("profile")}
+                  >
+                    company profile
+                  </button>
+                  .
+                </p>
+              </div>
+            </div>
+          )}
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
+          {/* Compact dropdown navigation replacing the 10–11 column tab bar */}
+          <div className="flex items-center gap-3">
+            <Select value={activeTab} onValueChange={handleTabChange}>
+              <SelectTrigger className="w-56">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {isSubscribed && (
+                  <SelectItem value="calendar">
+                    <span className="flex items-center gap-2">
+                      <CalendarDays className="h-4 w-4" /> Calendar
+                    </span>
+                  </SelectItem>
+                )}
+                <SelectItem value="jobs">
+                  <span className="flex items-center gap-2">
+                    <Briefcase className="h-4 w-4" /> My Jobs
+                    {(roleSpecificCounts.jobs || 0) > 0 && (
+                      <Badge variant="destructive" className="text-xs">
+                        {roleSpecificCounts.jobs}
+                      </Badge>
+                    )}
+                  </span>
+                </SelectItem>
+                <SelectItem value="bookings" data-help="dashboard.tab.bookings">
+                  <span className="flex items-center gap-2">
+                    <ClipboardList className="h-4 w-4" /> Bookings
+                  </span>
+                </SelectItem>
+                <SelectItem value="applications" data-help="dashboard.tab.applications">
+                  <span className="flex items-center gap-2">
+                    <Users className="h-4 w-4" /> Applications
+                    {(roleSpecificCounts.applications || 0) > 0 && (
+                      <Badge variant="destructive" className="text-xs">
+                        {roleSpecificCounts.applications}
+                      </Badge>
+                    )}
+                  </span>
+                </SelectItem>
+                {isSubscribed && (
+                  <SelectItem value="availability">
+                    <span className="flex items-center gap-2">
+                      <Send className="h-4 w-4" /> Availability
+                    </span>
+                  </SelectItem>
+                )}
+                <SelectItem value="messages">
+                  <span className="flex items-center gap-2">
+                    <MessageSquare className="h-4 w-4" /> Messages
+                    {(roleSpecificCounts.messages || 0) > 0 && (
+                      <Badge variant="destructive" className="text-xs">
+                        {roleSpecificCounts.messages}
+                      </Badge>
+                    )}
+                  </span>
+                </SelectItem>{" "}
+                <SelectItem value="crew" data-help="dashboard.tab.crew">
+                  <span className="flex items-center gap-2">
+                    <Users className="h-4 w-4" /> My Crew
+                  </span>
+                </SelectItem>
+                {isSubscribed && (
+                  <SelectItem value="history">
+                    <span className="flex items-center gap-2">
+                      <Clock className="h-4 w-4" /> History Pool
+                    </span>
+                  </SelectItem>
+                )}
+                {isSubscribed && (
+                  <SelectItem value="ir35">
+                    <span className="flex items-center gap-2">
+                      <Scale className="h-4 w-4" /> IR35
+                    </span>
+                  </SelectItem>
+                )}
+                {isTeamsTier && (
+                  <SelectItem value="team">
+                    <span className="flex items-center gap-2">
+                      <Users2 className="h-4 w-4" /> Team
+                    </span>
+                  </SelectItem>
+                )}
+              </SelectContent>
+            </Select>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="flex gap-2">
-              {(["all", "saved", "worked"] as const).map((tab) => (
-                <Button
-                  key={tab}
-                  variant={crewTab === tab ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setCrewTab(tab)}
-                  disabled={isCrewSearching}
-                  className={crewTab === tab ? "bg-orange-500 hover:bg-orange-600" : ""}
-                >
-                  {tab === "all" ? "All" : tab === "saved" ? "Saved" : "Worked With"}
-                </Button>
-              ))}
-            </div>
-            <div className="flex flex-1 gap-2">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Search freelancers, skills, or specializations..."
-                  value={crewSearch}
-                  onChange={(e) => setCrewSearch(e.target.value)}
-                  className="pl-9"
-                  data-help="dashboard.crewSearch"
-                  data-testid="input-my-crew-search"
-                />
+          {/* Profile Tab */}
+          <TabsContent value="profile">
+            <CompanyProfilePanel />
+          </TabsContent>
+          {/* History Pool Tab */}
+          {isSubscribed && (
+            <TabsContent value="history" className="space-y-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h2 className="text-2xl font-bold">History Pool</h2>
+                  <p className="text-muted-foreground">
+                    Every freelancer you&apos;ve ever hired, with full booking history
+                  </p>
+                </div>
               </div>
-              <div className="max-w-[200px] flex-1">
-                <CountrySelect
-                  value={crewCountry}
-                  onChange={setCrewCountry}
-                  placeholder="All countries"
-                />
-              </div>
-              <div className="max-w-[240px] flex-1">
-                <GlobalLocationInput
-                  placeholder="Filter by location..."
-                  value={crewLocation}
-                  onChange={(value) => setCrewLocation(value)}
-                  countryCode={countryCodeFor(crewCountry)}
-                  data-testid="input-my-crew-location"
-                />
-              </div>
-            </div>
-          </div>
+              <FreelancerHistoryPool
+                onRehire={(freelancerId, _name) => {
+                  setPreselectedCrewIds([freelancerId]);
+                  setSendEnquiryOpen(true);
+                }}
+              />
+            </TabsContent>
+          )}
 
-          {crewListLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
+          {/* My Crew Tab */}
+          <TabsContent value="crew" className="space-y-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 className="text-2xl font-bold">My Crew</h2>
+                <p className="text-muted-foreground">
+                  Freelancers you&apos;ve saved or worked with
+                </p>
+              </div>
+              <Button
+                onClick={() => {
+                  setPreselectedCrewIds([]);
+                  setSendEnquiryOpen(true);
+                }}
+                className="shrink-0 bg-orange-500 hover:bg-orange-600"
+              >
+                <Send className="mr-2 h-4 w-4" />
+                Check Availability
+              </Button>
             </div>
-          ) : displayedCrewFreelancers.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-                <Users className="mb-4 h-12 w-12 text-muted-foreground" />
-                <h3 className="mb-2 text-lg font-semibold">
-                  {isCrewSearching
-                    ? "No freelancers match your search"
-                    : crewTab === "saved"
+
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="flex gap-2">
+                {(["all", "saved", "worked"] as const).map((tab) => (
+                  <Button
+                    key={tab}
+                    variant={crewTab === tab ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setCrewTab(tab)}
+                    className={crewTab === tab ? "bg-orange-500 hover:bg-orange-600" : ""}
+                  >
+                    {tab === "all" ? "All" : tab === "saved" ? "Saved" : "Worked With"}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex flex-1 gap-2">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Search by name, title, skills..."
+                    value={crewSearch}
+                    onChange={(e) => setCrewSearch(e.target.value)}
+                    className="pl-9"
+                    data-help="dashboard.crewSearch"
+                  />
+                </div>
+                <div className="relative max-w-[160px] flex-1">
+                  <ClipboardList className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Filter by role..."
+                    value={crewRoleFilter}
+                    onChange={(e) => setCrewRoleFilter(e.target.value)}
+                    className="pl-9"
+                  />
+                </div>
+                <div className="relative max-w-[160px] flex-1">
+                  <MapPin className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Location"
+                    value={crewLocation}
+                    onChange={(e) => setCrewLocation(e.target.value)}
+                    className="pl-9"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {crewLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
+              </div>
+            ) : crewFreelancers.length === 0 ? (
+              <Card>
+                <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+                  <Users className="mb-4 h-12 w-12 text-muted-foreground" />
+                  <h3 className="mb-2 text-lg font-semibold">
+                    {crewTab === "saved"
                       ? "No one saved to My Crew yet"
                       : crewTab === "worked"
                         ? "No freelancers worked with yet"
                         : "No crew members yet"}
-                </h3>
-                <p className="max-w-md text-muted-foreground">
-                  {isCrewSearching
-                    ? "Try adjusting your search terms or location filter."
-                    : crewTab === "saved"
-                      ? "Search above to find freelancers and save them to My Crew."
+                  </h3>
+                  <p className="max-w-md text-muted-foreground">
+                    {crewTab === "saved"
+                      ? "Save freelancers from the Find Crew page to add them to My Crew."
                       : crewTab === "worked"
                         ? "Hire freelancers through job postings to see them here."
                         : "Save or hire freelancers to start building My Crew."}
-                </p>
-                {isCrewSearching ? (
+                  </p>
                   <Button
                     variant="outline"
                     className="mt-4"
-                    onClick={() => {
-                      setCrewSearch("");
-                      setCrewLocation("");
-                      setCrewCountry(DEFAULT_COUNTRY);
-                    }}
+                    onClick={() => setLocation("/freelancers")}
                   >
-                    Clear filters
+                    <Search className="mr-2 h-4 w-4" />
+                    Find Crew
                   </Button>
-                ) : (
-                  <p className="mt-4 text-sm text-muted-foreground">
-                    Use the search bar above to find and save freelancers.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          ) : (
-            <>
+                </CardContent>
+              </Card>
+            ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {displayedCrewFreelancers.map((freelancer: any) => {
-                  const isSaved = isCrewSearching
-                    ? savedIds.includes(freelancer.user_id)
-                    : freelancer.isSaved;
-                  const isWorkedWith = isCrewSearching
-                    ? workedWithIds.has(freelancer.user_id)
-                    : freelancer.isWorkedWith;
-                  const photoUrl = freelancer.profile_photo_url || freelancer.profile_image_url;
-
-                  return (
-                    <Card
-                      key={freelancer.user_id}
-                      className="cursor-pointer transition-shadow hover:shadow-md"
-                      onClick={() => setSelectedCrewMember(freelancer as CrewMember)}
-                    >
-                      <CardContent className="p-4">
-                        <div className="mb-3 flex items-start justify-between">
-                          <div className="flex items-center gap-3">
-                            {photoUrl ? (
-                              <img
-                                src={photoUrl}
-                                alt={`${freelancer.first_name} ${freelancer.last_name}`}
-                                className="h-12 w-12 rounded-full bg-white object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-orange-100">
-                                <User className="h-6 w-6 text-orange-600" />
-                              </div>
-                            )}
-                            <div>
-                              <h3 className="text-sm font-semibold">
-                                {freelancer.first_name} {freelancer.last_name}
-                              </h3>
-                              {freelancer.title && (
-                                <p className="text-xs text-muted-foreground">{freelancer.title}</p>
-                              )}
+                {crewFreelancers.map((freelancer: any) => (
+                  <Card
+                    key={freelancer.user_id}
+                    className="cursor-pointer transition-shadow hover:shadow-md"
+                    onClick={() => setSelectedFreelancerId(freelancer.user_id)}
+                  >
+                    <CardContent className="p-4">
+                      <div className="mb-3 flex items-start justify-between">
+                        <div className="flex items-center gap-3">
+                          {freelancer.profile_image_url ? (
+                            <img
+                              src={freelancer.profile_image_url}
+                              alt={`${freelancer.first_name} ${freelancer.last_name}`}
+                              className="h-12 w-12 rounded-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-orange-100">
+                              <User className="h-6 w-6 text-orange-600" />
                             </div>
-                          </div>
-                          <div className="flex gap-1">
-                            {(isSaved || isCrewSearching) && (
-                              <Button
-                                aria-label={isSaved ? "Remove from My Crew" : "Save to My Crew"}
-                                variant="ghost"
-                                size="icon"
-                                data-help="dashboard.saveFreelancer"
-                                className={`h-8 w-8 ${isSaved ? "text-orange-500" : "text-muted-foreground"}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (isSaved) {
-                                    unsaveCrewMutation.mutate(freelancer.user_id);
-                                  } else {
-                                    saveCrewMutation.mutate(freelancer.user_id);
-                                  }
-                                }}
-                                disabled={
-                                  saveCrewMutation.isPending || unsaveCrewMutation.isPending
-                                }
-                                title={isSaved ? "Remove from My Crew" : "Save to My Crew"}
-                              >
-                                <Bookmark className={`h-4 w-4 ${isSaved ? "fill-current" : ""}`} />
-                              </Button>
+                          )}
+                          <div>
+                            <h3 className="text-sm font-semibold">
+                              {freelancer.first_name} {freelancer.last_name}
+                            </h3>
+                            {freelancer.title && (
+                              <p className="text-xs text-muted-foreground">{freelancer.title}</p>
                             )}
                           </div>
                         </div>
-
-                        {(freelancer.location || freelancer.country) && (
-                          <div className="mb-2 flex items-center gap-1 text-xs text-muted-foreground">
-                            <MapPin className="h-3 w-3" />
-                            {[freelancer.location, freelancer.country].filter(Boolean).join(", ")}
-                          </div>
-                        )}
-
-                        {freelancer.skills && freelancer.skills.length > 0 && (
-                          <div className="mb-2 flex flex-wrap gap-1">
-                            {freelancer.skills.slice(0, 4).map((skill: string, idx: number) => (
-                              <Badge key={idx} variant="secondary" className="text-xs">
-                                {skill}
-                              </Badge>
-                            ))}
-                            {freelancer.skills.length > 4 && (
-                              <Badge variant="outline" className="text-xs">
-                                +{freelancer.skills.length - 4}
-                              </Badge>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="mt-2 flex gap-1">
-                          {isSaved && (
-                            <Badge className="bg-orange-100 text-xs text-orange-700">Saved</Badge>
+                        <div className="flex gap-1">
+                          {freelancer.isSaved && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-orange-500"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                unsaveCrewMutation.mutate(freelancer.user_id);
+                              }}
+                              aria-label="Remove from My Crew"
+                              data-help="crew.remove"
+                            >
+                              <Bookmark className="h-4 w-4 fill-current" />
+                            </Button>
                           )}
-                          {isWorkedWith && (
-                            <Badge className="bg-green-100 text-xs text-green-700">
-                              Worked With
+                        </div>
+                      </div>
+
+                      {freelancer.location && (
+                        <div className="mb-2 flex items-center gap-1 text-xs text-muted-foreground">
+                          <MapPin className="h-3 w-3" />
+                          {freelancer.location}
+                        </div>
+                      )}
+
+                      {freelancer.average_rating > 0 && (
+                        <div className="mb-2 flex items-center gap-1 text-xs">
+                          <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" />
+                          <span className="font-medium">
+                            {Number(freelancer.average_rating).toFixed(1)}
+                          </span>
+                        </div>
+                      )}
+
+                      {freelancer.skills && freelancer.skills.length > 0 && (
+                        <div className="mb-2 flex flex-wrap gap-1">
+                          {freelancer.skills.slice(0, 4).map((skill: string, idx: number) => (
+                            <Badge key={idx} variant="secondary" className="text-xs">
+                              {skill}
+                            </Badge>
+                          ))}
+                          {freelancer.skills.length > 4 && (
+                            <Badge variant="outline" className="text-xs">
+                              +{freelancer.skills.length - 4}
                             </Badge>
                           )}
                         </div>
+                      )}
+
+                      <div className="mt-2 flex gap-1">
+                        {freelancer.isSaved && (
+                          <Badge className="bg-orange-100 text-xs text-orange-700">Saved</Badge>
+                        )}
+                        {freelancer.isWorkedWith && (
+                          <Badge className="bg-green-100 text-xs text-green-700">Worked With</Badge>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          {/* Jobs Tab */}
+          <TabsContent value="jobs" className="space-y-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex-1">
+                <h2 className="text-2xl font-bold">My Job Postings</h2>
+                <p className="text-muted-foreground">
+                  Manage your job listings and track applications
+                </p>
+              </div>
+              <Button
+                onClick={() => setShowJobForm(!showJobForm)}
+                data-testid="button-post-job"
+                data-help="action.job.create"
+                className="shrink-0"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Post New Job
+              </Button>
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search by title or location..."
+                  value={jobSearch}
+                  onChange={(e) => setJobSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(["all", "active", "private", "closed"] as const).map((s) => (
+                  <Button
+                    key={s}
+                    variant={jobStatusFilter === s ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setJobStatusFilter(s)}
+                    className={jobStatusFilter === s ? "bg-orange-500 hover:bg-orange-600" : ""}
+                  >
+                    {s === "all"
+                      ? "All"
+                      : s === "active"
+                        ? "Posted"
+                        : s === "private"
+                          ? "Unposted"
+                          : "Closed"}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div id="job-form-section">
+              {(showJobForm || editingJob) && (
+                <JobForm
+                  key={
+                    editingJob
+                      ? `edit-${editingJob.id}`
+                      : duplicatingFromJob
+                        ? `duplicate-${duplicatingFromJob.id}`
+                        : "new"
+                  }
+                  initialData={editingJob ?? duplicatingFromJob ?? undefined}
+                  onSubmit={handleJobSubmit}
+                  onCancel={handleCancelEdit}
+                  isSubmitting={createJobMutation.isPending || updateJobMutation.isPending}
+                  isEditing={!!editingJob}
+                />
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {jobsLoading ? (
+                <div className="flex justify-center p-8">Loading jobs...</div>
+              ) : (
+                (() => {
+                  const filteredJobs = myJobs.filter((job: Job) => {
+                    const searchLower = jobSearch.toLowerCase().trim();
+                    const matchesSearch =
+                      !searchLower ||
+                      job.title.toLowerCase().includes(searchLower) ||
+                      job.location.toLowerCase().includes(searchLower) ||
+                      job.company.toLowerCase().includes(searchLower);
+                    const matchesStatus =
+                      jobStatusFilter === "all" || job.status === jobStatusFilter;
+                    return matchesSearch && matchesStatus;
+                  });
+                  return filteredJobs.length > 0 ? (
+                    filteredJobs.map((job: Job) => (
+                      <JobCard
+                        key={job.id}
+                        job={job}
+                        hiredApplicants={getHiredApplicantsForJob(job.id)}
+                        applicantCount={getApplicantCountForJob(job.id)}
+                        invitedCount={getInvitedCountForJob(job.id)}
+                        onEdit={handleJobEdit}
+                        onDelete={handleJobDelete}
+                        onPublish={handlePublishJob}
+                        onUnpublish={handleJobUnpublish}
+                        onInvite={handleJobInvite}
+                        onClose={handleJobClose}
+                        onReopen={handleJobReopen}
+                        onDuplicate={handleJobDuplicate}
+                        onViewDetail={setSelectedJobDetailId}
+                        onViewInvited={handleViewInvited}
+                        onExpandToggle={toggleJobExpansion}
+                        isExpanded={expandedJobs.has(job.id)}
+                        showHiredSection={true}
+                        currentUserId={user?.id || 0}
+                      />
+                    ))
+                  ) : myJobs.length > 0 ? (
+                    <Card>
+                      <CardContent className="p-8 text-center">
+                        <Search className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
+                        <h3 className="mb-2 text-lg font-medium">No Matching Jobs</h3>
+                        <p className="text-muted-foreground">
+                          Try adjusting your search or filters.
+                        </p>
+                      </CardContent>
+                    </Card>
+                  ) : (
+                    <Card>
+                      <CardContent className="p-8 text-center">
+                        <Briefcase className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
+                        <h3 className="mb-2 text-lg font-medium">No Jobs Posted Yet</h3>
+                        <p className="mb-4 text-muted-foreground">
+                          Start by posting your first job to find talented crew members.
+                        </p>
+                        <Button
+                          onClick={() => setShowJobForm(true)}
+                          data-testid="button-post-first-job"
+                        >
+                          Post Your First Job
+                        </Button>
                       </CardContent>
                     </Card>
                   );
-                })}
-              </div>
+                })()
+              )}
+            </div>
+          </TabsContent>
 
-              {isCrewSearching && crewSearchTotalPages > 1 && (
-                <div className="flex items-center justify-between gap-4 pt-2">
-                  <p className="text-sm text-muted-foreground">
-                    Showing {(crewSearchPage - 1) * 21 + 1}–
-                    {Math.min(crewSearchPage * 21, crewSearchTotal)} of {crewSearchTotal} results
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setCrewSearchPage((p) => Math.max(1, p - 1))}
-                      disabled={crewSearchPage <= 1}
-                    >
-                      <ChevronLeft className="mr-1 h-4 w-4" />
-                      Previous
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setCrewSearchPage((p) => Math.min(crewSearchTotalPages, p + 1))
-                      }
-                      disabled={crewSearchPage >= crewSearchTotalPages}
-                    >
-                      Next
-                      <ChevronRight className="ml-1 h-4 w-4" />
-                    </Button>
+          {/* Job Detail Dialog */}
+          <Dialog
+            open={selectedJobDetailId !== null}
+            onOpenChange={(open) => {
+              if (!open) setSelectedJobDetailId(null);
+            }}
+          >
+            <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle className="text-xl">
+                  {jobDetailLoading ? "Loading..." : jobDetailData?.job?.title || "Job Details"}
+                </DialogTitle>
+              </DialogHeader>
+              {jobDetailLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary" />
+                </div>
+              ) : jobDetailData ? (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-sm text-muted-foreground">Company</p>
+                      <p className="font-medium">{jobDetailData.job.company}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground">Location</p>
+                      <p className="font-medium">{jobDetailData.job.location}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground">Rate</p>
+                      <p className="font-medium">{jobDetailData.job.rate}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground">Status</p>
+                      <Badge
+                        variant={
+                          jobDetailData.job.status === "active"
+                            ? "default"
+                            : jobDetailData.job.status === "closed"
+                              ? "destructive"
+                              : "outline"
+                        }
+                        className={
+                          jobDetailData.job.status === "active"
+                            ? "bg-green-600 hover:bg-green-700"
+                            : ""
+                        }
+                      >
+                        {jobDetailData.job.status === "active"
+                          ? "Posted"
+                          : jobDetailData.job.status === "private"
+                            ? "Unposted"
+                            : jobDetailData.job.status}
+                      </Badge>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground">Event Date</p>
+                      <p className="font-medium">
+                        {jobDetailData.job.event_date || "Not set"}
+                        {jobDetailData.job.end_date ? ` - ${jobDetailData.job.end_date}` : ""}
+                      </p>
+                    </div>
+                    {jobDetailData.job.start_time && (
+                      <div>
+                        <p className="text-sm text-muted-foreground">Time</p>
+                        <p className="font-medium">
+                          {jobDetailData.job.start_time}
+                          {jobDetailData.job.end_time ? ` - ${jobDetailData.job.end_time}` : ""}
+                        </p>
+                      </div>
+                    )}
+                    {jobDetailData.job.duration_type === "days" && jobDetailData.job.days && (
+                      <div>
+                        <p className="text-sm text-muted-foreground">Duration</p>
+                        <p className="font-medium">{jobDetailData.job.days} days</p>
+                      </div>
+                    )}
+                    {jobDetailData.job.duration_type === "hours" && jobDetailData.job.hours && (
+                      <div>
+                        <p className="text-sm text-muted-foreground">Duration</p>
+                        <p className="font-medium">{jobDetailData.job.hours} hours</p>
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-sm text-muted-foreground">Created</p>
+                      <p className="font-medium">
+                        {new Date(jobDetailData.job.created_at).toLocaleDateString("en-GB")}
+                      </p>
+                    </div>
+                  </div>
+
+                  {jobDetailData.job.description && (
+                    <div>
+                      <p className="mb-1 text-sm text-muted-foreground">Description</p>
+                      <p className="whitespace-pre-wrap rounded-md bg-muted/50 p-3 text-sm">
+                        {jobDetailData.job.description}
+                      </p>
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="mb-3 flex items-center gap-3">
+                      <h3 className="font-semibold">Applications</h3>
+                      <Badge variant="secondary">{jobDetailData.job.application_count} total</Badge>
+                      {jobDetailData.job.hired_count > 0 && (
+                        <Badge className="bg-green-600 hover:bg-green-700">
+                          {jobDetailData.job.hired_count} hired
+                        </Badge>
+                      )}
+                    </div>
+                    {jobDetailData.applications.length > 0 ? (
+                      <div className="rounded-md border">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Freelancer</TableHead>
+                              <TableHead>Title</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead>Applied</TableHead>
+                              <TableHead>Profile</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {jobDetailData.applications.map((app) => (
+                              <TableRow
+                                key={app.id}
+                                className={
+                                  app.status === "hired" ? "bg-green-50 dark:bg-green-950/20" : ""
+                                }
+                              >
+                                <TableCell className="py-2">
+                                  <p className="text-sm font-medium">{app.freelancer_name}</p>
+                                  <a
+                                    href={`/profile/${app.freelancer_id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs text-primary hover:underline"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {app.freelancer_email}
+                                  </a>
+                                </TableCell>
+                                <TableCell className="py-2 text-sm">
+                                  {app.freelancer_title || "-"}
+                                </TableCell>
+                                <TableCell className="py-2">
+                                  <Badge
+                                    variant={
+                                      app.status === "hired"
+                                        ? "default"
+                                        : app.status === "declined"
+                                          ? "destructive"
+                                          : "secondary"
+                                    }
+                                    className={
+                                      app.status === "hired"
+                                        ? "bg-green-600 hover:bg-green-700"
+                                        : ""
+                                    }
+                                  >
+                                    {app.status}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="py-2 text-xs">
+                                  {new Date(app.applied_at).toLocaleDateString("en-GB")}
+                                </TableCell>
+                                <TableCell className="py-2">
+                                  <a
+                                    href={`/profile/${app.freelancer_id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs text-blue-600 hover:underline"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    View Profile
+                                  </a>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No applications yet.</p>
+                    )}
                   </div>
                 </div>
-              )}
-            </>
-          )}
-        </TabsContent>
+              ) : null}
+            </DialogContent>
+          </Dialog>
 
-        {/* Jobs Tab */}
-        <TabsContent value="jobs" className="space-y-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex-1">
-              <h2 className="text-2xl font-bold">My Job Postings</h2>
-              <p className="text-muted-foreground">
-                Manage your job listings and track applications
-              </p>
+          {/* Freelancer Profile Dialog */}
+          <Dialog
+            open={selectedFreelancerId !== null}
+            onOpenChange={(open) => {
+              if (!open) setSelectedFreelancerId(null);
+            }}
+          >
+            <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle className="text-xl">
+                  {freelancerProfileLoading
+                    ? "Loading..."
+                    : freelancerProfileData
+                      ? `${freelancerProfileData.first_name} ${freelancerProfileData.last_name}`
+                      : "Freelancer Profile"}
+                </DialogTitle>
+              </DialogHeader>
+              {freelancerProfileLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary" />
+                </div>
+              ) : freelancerProfileData ? (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-4">
+                    {freelancerProfileData.profile_image_url ? (
+                      <img
+                        src={freelancerProfileData.profile_image_url}
+                        alt={`${freelancerProfileData.first_name} ${freelancerProfileData.last_name}`}
+                        className="h-16 w-16 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-orange-100">
+                        <User className="h-8 w-8 text-orange-600" />
+                      </div>
+                    )}
+                    <div>
+                      <h3 className="text-lg font-semibold">
+                        {freelancerProfileData.first_name} {freelancerProfileData.last_name}
+                      </h3>
+                      {freelancerProfileData.title && (
+                        <p className="text-muted-foreground">{freelancerProfileData.title}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    {freelancerProfileData.location && (
+                      <div>
+                        <p className="text-sm text-muted-foreground">Location</p>
+                        <p className="font-medium">{freelancerProfileData.location}</p>
+                      </div>
+                    )}
+                    {freelancerProfileData.experience_years != null && (
+                      <div>
+                        <p className="text-sm text-muted-foreground">Experience</p>
+                        <p className="font-medium">
+                          {freelancerProfileData.experience_years} years
+                        </p>
+                      </div>
+                    )}
+                    {freelancerProfileData.daily_rate != null && (
+                      <div>
+                        <p className="text-sm text-muted-foreground">Day Rate</p>
+                        <p className="font-medium">£{freelancerProfileData.daily_rate}</p>
+                      </div>
+                    )}
+                  </div>
+                  {freelancerProfileData.bio && (
+                    <div>
+                      <p className="mb-1 text-sm text-muted-foreground">About</p>
+                      <p className="whitespace-pre-wrap rounded-md bg-muted/50 p-3 text-sm">
+                        {freelancerProfileData.bio}
+                      </p>
+                    </div>
+                  )}
+                  {freelancerProfileData.skills && freelancerProfileData.skills.length > 0 && (
+                    <div>
+                      <p className="mb-2 text-sm text-muted-foreground">Skills</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {freelancerProfileData.skills.map((skill) => (
+                          <Badge key={skill} variant="secondary">
+                            {skill}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex justify-end">
+                    <a
+                      href={`/profile/${selectedFreelancerId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-blue-600 hover:underline"
+                    >
+                      View full profile →
+                    </a>
+                  </div>
+                </div>
+              ) : null}
+            </DialogContent>
+          </Dialog>
+
+          {/* Messages Tab */}
+          <TabsContent value="messages" className="space-y-6">
+            <div className="mb-6 flex items-center justify-between">
+              <div>
+                <h2 className="text-2xl font-bold">Messages</h2>
+                <p className="text-muted-foreground">
+                  Create new connections and grow your network
+                </p>
+              </div>
             </div>
-            <Button
-              onClick={() => setShowJobForm(!showJobForm)}
-              data-help="action.job.create"
-              data-testid="button-post-job"
-              className="shrink-0"
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Post New Job
-            </Button>
-          </div>
+            <MessagingInterface initialConversationId={activeConversationId} />
+          </TabsContent>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search by title or location..."
-                value={jobSearch}
-                onChange={(e) => setJobSearch(e.target.value)}
-                className="pl-9"
-              />
+          {/* Applications Tab */}
+          <TabsContent value="applications" className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">Applications</h2>
+              <p className="text-muted-foreground">Review and manage job applications</p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {(["all", "active", "private", "closed"] as const).map((s) => (
-                <Button
-                  key={s}
-                  variant={jobStatusFilter === s ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setJobStatusFilter(s)}
-                  className={jobStatusFilter === s ? "bg-orange-500 hover:bg-orange-600" : ""}
-                >
-                  {s === "all"
-                    ? "All"
-                    : s === "active"
-                      ? "Posted"
-                      : s === "private"
-                        ? "Unposted"
-                        : "Closed"}
-                </Button>
-              ))}
+
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search by name or job title..."
+                  value={appSearch}
+                  onChange={(e) => setAppSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(["all", "applied", "invited", "hired", "declined"] as const).map((s) => (
+                  <Button
+                    key={s}
+                    variant={appStatusFilter === s ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setAppStatusFilter(s)}
+                    className={appStatusFilter === s ? "bg-orange-500 hover:bg-orange-600" : ""}
+                  >
+                    {s.charAt(0).toUpperCase() + s.slice(1)}
+                  </Button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          <div id="job-form-section">
-            {(showJobForm || editingJob) && (
-              <JobForm
-                key={
-                  editingJob
-                    ? `edit-${editingJob.id}`
-                    : duplicatingFromJob
-                      ? `duplicate-${duplicatingFromJob.id}`
-                      : "new"
-                }
-                initialData={editingJob ?? duplicatingFromJob ?? undefined}
-                onSubmit={handleJobSubmit}
-                onCancel={handleCancelEdit}
-                isSubmitting={createJobMutation.isPending || updateJobMutation.isPending}
-                isEditing={!!editingJob}
-              />
-            )}
-          </div>
-
-          <div className="space-y-4">
-            {jobsLoading ? (
-              <div className="flex justify-center p-8">Loading jobs...</div>
+            {applicationsLoading ? (
+              <div className="flex justify-center p-8">
+                <div>Loading applications...</div>
+              </div>
             ) : (
               (() => {
-                const filteredJobs = myJobs.filter((job: Job) => {
-                  const searchLower = jobSearch.toLowerCase().trim();
+                const filteredApps = applications.filter((app: JobApplication) => {
+                  const searchLower = appSearch.toLowerCase().trim();
+                  const freelancerName =
+                    `${app.freelancer_profile?.first_name || ""} ${app.freelancer_profile?.last_name || ""}`.toLowerCase();
                   const matchesSearch =
                     !searchLower ||
-                    job.title.toLowerCase().includes(searchLower) ||
-                    job.location.toLowerCase().includes(searchLower) ||
-                    job.company.toLowerCase().includes(searchLower);
-                  const matchesStatus = jobStatusFilter === "all" || job.status === jobStatusFilter;
+                    freelancerName.includes(searchLower) ||
+                    (app.job_title || "").toLowerCase().includes(searchLower) ||
+                    (app.job_company || "").toLowerCase().includes(searchLower);
+                  const matchesStatus = appStatusFilter === "all" || app.status === appStatusFilter;
                   return matchesSearch && matchesStatus;
                 });
-                return filteredJobs.length > 0 ? (
-                  filteredJobs.map((job: Job) => (
-                    <JobCard
-                      key={job.id}
-                      job={job}
-                      hiredApplicants={getHiredApplicantsForJob(job.id)}
-                      applicantCount={getApplicantCountForJob(job.id)}
-                      invitedCount={getInvitedCountForJob(job.id)}
-                      onEdit={handleJobEdit}
-                      onDelete={handleJobDelete}
-                      onPublish={handlePublishJob}
-                      onUnpublish={handleJobUnpublish}
-                      onInvite={handleJobInvite}
-                      onClose={handleJobClose}
-                      onComplete={handleJobComplete}
-                      onReopen={handleJobReopen}
-                      onDuplicate={handleJobDuplicate}
-                      onViewDetail={setSelectedJobDetailId}
-                      onViewInvited={handleViewInvited}
-                      onExpandToggle={toggleJobExpansion}
-                      isExpanded={expandedJobs.has(job.id)}
-                      showHiredSection={true}
-                      currentUserId={user?.id || 0}
-                    />
-                  ))
-                ) : myJobs.length > 0 ? (
+                return filteredApps.length > 0 ? (
+                  <div className="space-y-4">
+                    {filteredApps.map((application: JobApplication) => (
+                      <ApplicationCard
+                        key={application.id}
+                        application={application}
+                        userType="recruiter"
+                        currentUserId={user.id}
+                      />
+                    ))}
+                  </div>
+                ) : applications.length > 0 ? (
                   <Card>
                     <CardContent className="p-8 text-center">
                       <Search className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-                      <h3 className="mb-2 text-lg font-medium">No Matching Jobs</h3>
+                      <h3 className="mb-2 text-lg font-medium">No Matching Applications</h3>
                       <p className="text-muted-foreground">Try adjusting your search or filters.</p>
                     </CardContent>
                   </Card>
                 ) : (
                   <Card>
                     <CardContent className="p-8 text-center">
-                      <Briefcase className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-                      <h3 className="mb-2 text-lg font-medium">No Jobs Posted Yet</h3>
-                      <p className="mb-4 text-muted-foreground">
-                        Start by posting your first job to find talented crew members.
+                      <Users className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
+                      <h3 className="mb-2 text-lg font-medium">No Applications Yet</h3>
+                      <p className="text-muted-foreground">
+                        Job applications will appear here when freelancers apply to your posted
+                        jobs.
                       </p>
-                      <Button
-                        onClick={() => setShowJobForm(true)}
-                        data-testid="button-post-first-job"
-                      >
-                        Post Your First Job
-                      </Button>
                     </CardContent>
                   </Card>
                 );
               })()
             )}
-          </div>
-        </TabsContent>
+          </TabsContent>
 
-        {/* Job Detail Dialog */}
-        <Dialog
-          open={selectedJobDetailId !== null}
+          {/* Bookings Tab */}
+          <TabsContent value="bookings" className="space-y-6">
+            <MyBookings />
+          </TabsContent>
+
+          {/* Calendar Tab */}
+          <TabsContent value="calendar">
+            <BookingCalendar
+              onDateClick={(date) => {
+                sessionStorage.removeItem("job_new");
+                setCalendarJobDate(date);
+                setCalendarJobDialogOpen(true);
+              }}
+            />
+          </TabsContent>
+
+          {/* Availability Tab */}
+          <TabsContent value="availability" className="space-y-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 className="text-2xl font-bold">Availability Enquiries</h2>
+                <p className="text-muted-foreground">
+                  Check freelancer availability before confirming a booking
+                </p>
+              </div>
+            </div>
+            <CrewAvailabilityPanel />
+          </TabsContent>
+
+          {/* IR35 Tab */}
+          <TabsContent value="ir35" className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">IR35 Guidance</h2>
+              <p className="text-muted-foreground">
+                UK IR35 guidance, HMRC CEST links, and per-booking status recording
+              </p>
+            </div>
+            <Ir35GuidanceTab />
+          </TabsContent>
+
+          {/* Team Tab */}
+          {isTeamsTier && (
+            <TabsContent value="team" className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold">Team Management</h2>
+                <p className="text-muted-foreground">
+                  Manage members, roles, and delegate access for your team
+                </p>
+              </div>
+              <TeamManagementPanel />
+            </TabsContent>
+          )}
+
+          {/* Billing Tab */}
+          <TabsContent value="billing" className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">Billing & Subscription</h2>
+              <p className="text-muted-foreground">Manage your EventLink FMS subscription</p>
+            </div>
+            <BillingPanel />
+          </TabsContent>
+        </Tabs>
+
+        {/* Invite Modal */}
+        {selectedJobForInvite && (
+          <InviteFreelancerModal
+            isOpen={inviteModalOpen}
+            onClose={() => {
+              setInviteModalOpen(false);
+              setSelectedJobForInvite(null);
+            }}
+            jobId={selectedJobForInvite.id}
+            jobTitle={selectedJobForInvite.title}
+            alreadyInvitedIds={applications
+              .filter((app: JobApplication) => app.job_id === selectedJobForInvite.id)
+              .map((app: JobApplication) => app.freelancer_id)}
+            existingApplications={applications
+              .filter((app: JobApplication) => app.job_id === selectedJobForInvite.id)
+              .map((app: JobApplication) => ({
+                freelancer_id: app.freelancer_id,
+                status: app.status,
+              }))}
+          />
+        )}
+
+        {/* View Invited Dialog */}
+        {viewInvitedJob && (
+          <InvitedFreelancersDialog
+            isOpen={!!viewInvitedJob}
+            onClose={() => setViewInvitedJob(null)}
+            jobTitle={viewInvitedJob.title}
+            invitedApplications={getInvitedApplicationsForJob(viewInvitedJob.id)}
+          />
+        )}
+
+        {/* Send Availability Enquiry Modal */}
+        <SendEnquiryModal
+          open={sendEnquiryOpen}
           onOpenChange={(open) => {
-            if (!open) setSelectedJobDetailId(null);
+            setSendEnquiryOpen(open);
+            if (!open) setPreselectedCrewIds([]);
+          }}
+          preselectedFreelancerIds={preselectedCrewIds}
+          onGoToCreateJob={() => {
+            setSendEnquiryOpen(false);
+            setActiveTab("jobs");
+            setShowJobForm(true);
+          }}
+        />
+
+        {/* Calendar date-click: Create Job Dialog */}
+        <Dialog
+          open={calendarJobDialogOpen}
+          onOpenChange={(open) => {
+            setCalendarJobDialogOpen(open);
+            if (!open) setCalendarJobDate(null);
           }}
         >
-          <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
-              <DialogTitle className="text-xl">
-                {jobDetailLoading ? "Loading..." : jobDetailData?.job?.title || "Job Details"}
-              </DialogTitle>
+              <DialogTitle>Post a Job</DialogTitle>
             </DialogHeader>
-            {jobDetailLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary" />
-              </div>
-            ) : jobDetailData ? (
-              <div className="space-y-6">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Company</p>
-                    <p className="font-medium">{jobDetailData.job.company}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Location</p>
-                    <p className="font-medium">{jobDetailData.job.location}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Rate</p>
-                    <p className="font-medium">{jobDetailData.job.rate}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Status</p>
-                    <Badge
-                      variant={
-                        jobDetailData.job.status === "active"
-                          ? "default"
-                          : jobDetailData.job.status === "closed"
-                            ? "destructive"
-                            : "outline"
-                      }
-                      className={
-                        jobDetailData.job.status === "active"
-                          ? "bg-green-600 hover:bg-green-700"
-                          : ""
-                      }
-                    >
-                      {jobDetailData.job.status === "active"
-                        ? "Posted"
-                        : jobDetailData.job.status === "private"
-                          ? "Unposted"
-                          : jobDetailData.job.status}
-                    </Badge>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Event Date</p>
-                    <p className="font-medium">
-                      {jobDetailData.job.event_date || "Not set"}
-                      {jobDetailData.job.end_date ? ` - ${jobDetailData.job.end_date}` : ""}
-                    </p>
-                  </div>
-                  {jobDetailData.job.start_time && (
-                    <div>
-                      <p className="text-sm text-muted-foreground">Time</p>
-                      <p className="font-medium">
-                        {jobDetailData.job.start_time}
-                        {jobDetailData.job.end_time ? ` - ${jobDetailData.job.end_time}` : ""}
-                      </p>
-                    </div>
-                  )}
-                  {jobDetailData.job.duration_type === "days" && jobDetailData.job.days && (
-                    <div>
-                      <p className="text-sm text-muted-foreground">Duration</p>
-                      <p className="font-medium">{jobDetailData.job.days} days</p>
-                    </div>
-                  )}
-                  {jobDetailData.job.duration_type === "hours" && jobDetailData.job.hours && (
-                    <div>
-                      <p className="text-sm text-muted-foreground">Duration</p>
-                      <p className="font-medium">{jobDetailData.job.hours} hours</p>
-                    </div>
-                  )}
-                  <div>
-                    <p className="text-sm text-muted-foreground">Created</p>
-                    <p className="font-medium">
-                      {new Date(jobDetailData.job.created_at).toLocaleDateString("en-GB")}
-                    </p>
-                  </div>
-                </div>
-
-                {jobDetailData.job.description && (
-                  <div>
-                    <p className="mb-1 text-sm text-muted-foreground">Description</p>
-                    <p className="whitespace-pre-wrap rounded-md bg-muted/50 p-3 text-sm">
-                      {jobDetailData.job.description}
-                    </p>
-                  </div>
-                )}
-
-                <div>
-                  <div className="mb-3 flex items-center gap-3">
-                    <h3 className="font-semibold">Applications</h3>
-                    <Badge variant="secondary">{jobDetailData.job.application_count} total</Badge>
-                    {jobDetailData.job.hired_count > 0 && (
-                      <Badge className="bg-green-600 hover:bg-green-700">
-                        {jobDetailData.job.hired_count} hired
-                      </Badge>
-                    )}
-                  </div>
-                  {jobDetailData.applications.length > 0 ? (
-                    <div className="rounded-md border">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Freelancer</TableHead>
-                            <TableHead>Title</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead>Applied</TableHead>
-                            <TableHead>Profile</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {jobDetailData.applications.map((app) => (
-                            <TableRow
-                              key={app.id}
-                              className={
-                                app.status === "hired" ? "bg-green-50 dark:bg-green-950/20" : ""
-                              }
-                            >
-                              <TableCell className="py-2">
-                                <p className="text-sm font-medium">{app.freelancer_name}</p>
-                                <a
-                                  href={`/profile/${app.freelancer_id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-xs text-primary hover:underline"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  {app.freelancer_email}
-                                </a>
-                              </TableCell>
-                              <TableCell className="py-2 text-sm">
-                                {app.freelancer_title || "-"}
-                              </TableCell>
-                              <TableCell className="py-2">
-                                <Badge
-                                  variant={
-                                    app.status === "hired"
-                                      ? "default"
-                                      : app.status === "rejected"
-                                        ? "destructive"
-                                        : "secondary"
-                                  }
-                                  className={
-                                    app.status === "hired" ? "bg-green-600 hover:bg-green-700" : ""
-                                  }
-                                >
-                                  {app.status === "rejected"
-                                    ? "Declined"
-                                    : app.status.charAt(0).toUpperCase() + app.status.slice(1)}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="py-2 text-xs">
-                                {new Date(app.applied_at).toLocaleDateString("en-GB")}
-                              </TableCell>
-                              <TableCell className="py-2">
-                                <a
-                                  href={`/profile/${app.freelancer_id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-xs text-blue-600 hover:underline"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  View Profile
-                                </a>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">No applications yet.</p>
-                  )}
-                </div>
-              </div>
-            ) : null}
+            {calendarJobDialogOpen && (
+              <JobForm
+                initialData={
+                  calendarJobDate
+                    ? { event_date: format(calendarJobDate, "yyyy-MM-dd") }
+                    : undefined
+                }
+                onSubmit={handleJobSubmit}
+                onCancel={() => setCalendarJobDialogOpen(false)}
+                isSubmitting={createJobMutation.isPending}
+              />
+            )}
           </DialogContent>
         </Dialog>
-
-        {/* Messages Tab */}
-        <TabsContent value="messages" className="space-y-6">
-          <div className="mb-6 flex items-center justify-between">
-            <div>
-              <h2 className="text-2xl font-bold">Messages</h2>
-              <p className="text-muted-foreground">Create new connections and grow your network</p>
-            </div>
-          </div>
-          <MessagingInterface initialConversationId={activeConversationId} />
-        </TabsContent>
-
-        {/* Applications Tab */}
-        <TabsContent value="applications" className="space-y-6">
-          <div>
-            <h2 className="text-2xl font-bold">Applications</h2>
-            <p className="text-muted-foreground">Review and manage job applications</p>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search by name or job title..."
-                value={appSearch}
-                onChange={(e) => setAppSearch(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {(["all", "applied", "invited", "hired", "rejected", "hidden"] as const).map((s) => (
-                <Button
-                  key={s}
-                  variant={appStatusFilter === s ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setAppStatusFilter(s)}
-                  className={appStatusFilter === s ? "bg-orange-500 hover:bg-orange-600" : ""}
-                >
-                  {s === "rejected" ? "Declined" : s.charAt(0).toUpperCase() + s.slice(1)}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          {(appStatusFilter === "hidden" ? hiddenApplicationsLoading : applicationsLoading) ? (
-            <div className="flex justify-center p-8">
-              <div>Loading applications...</div>
-            </div>
-          ) : (
-            (() => {
-              const isHiddenView = appStatusFilter === "hidden";
-              // Applications for closed jobs are removed from the Applications tab
-              // entirely — those records stay accessible from the My Jobs tab. This
-              // keeps the Applications tab scoped to active jobs. (The Hidden view
-              // already only returns live-job applications from the server.)
-              const closedJobIds = new Set(
-                (myJobs as Job[]).filter((j) => j.status === "closed").map((j) => j.id)
-              );
-              // The Hidden filter draws from a dedicated query (recruiter-hidden
-              // applications on live jobs); every other filter uses the main list.
-              const sourceApps: JobApplication[] = isHiddenView
-                ? hiddenApplications
-                : applications.filter((app: JobApplication) => !closedJobIds.has(app.job_id));
-              const filteredApps = sourceApps.filter((app: JobApplication) => {
-                const searchLower = appSearch.toLowerCase().trim();
-                const freelancerName =
-                  `${app.freelancer_profile?.first_name || ""} ${app.freelancer_profile?.last_name || ""}`.toLowerCase();
-                const matchesSearch =
-                  !searchLower ||
-                  freelancerName.includes(searchLower) ||
-                  (app.job_title || "").toLowerCase().includes(searchLower) ||
-                  (app.job_company || "").toLowerCase().includes(searchLower);
-                // "Declined" covers both employer-declined (rejected) and
-                // freelancer-declined invitations. "Hidden" is served by its own
-                // source above, so it always matches here.
-                const matchesStatus =
-                  appStatusFilter === "all" ||
-                  isHiddenView ||
-                  (appStatusFilter === "rejected"
-                    ? app.status === "rejected" || app.status === "declined"
-                    : app.status === appStatusFilter);
-                return matchesSearch && matchesStatus;
-              });
-              return filteredApps.length > 0 ? (
-                <div className="space-y-4">
-                  {filteredApps.map((application: JobApplication) => (
-                    <ApplicationCard
-                      key={application.id}
-                      application={application}
-                      userType="recruiter"
-                      currentUserId={user.id}
-                    />
-                  ))}
-                </div>
-              ) : sourceApps.length > 0 ? (
-                <Card>
-                  <CardContent className="p-8 text-center">
-                    <Search className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-                    <h3 className="mb-2 text-lg font-medium">No Matching Applications</h3>
-                    <p className="text-muted-foreground">Try adjusting your search or filters.</p>
-                  </CardContent>
-                </Card>
-              ) : isHiddenView ? (
-                <Card>
-                  <CardContent className="p-8 text-center">
-                    <Users className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-                    <h3 className="mb-2 text-lg font-medium">No Hidden Applications</h3>
-                    <p className="text-muted-foreground">
-                      Applications you hide from live jobs will appear here.
-                    </p>
-                  </CardContent>
-                </Card>
-              ) : (
-                <Card>
-                  <CardContent className="p-8 text-center">
-                    <Users className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-                    <h3 className="mb-2 text-lg font-medium">No Applications Yet</h3>
-                    <p className="text-muted-foreground">
-                      Job applications will appear here when freelancers apply to your posted jobs.
-                    </p>
-                  </CardContent>
-                </Card>
-              );
-            })()
-          )}
-        </TabsContent>
-
-        {/* Bookings Tab */}
-        <TabsContent value="bookings" className="space-y-6">
-          <MyBookings />
-        </TabsContent>
-
-        {showTeamTabForUser && (
-          <TabsContent value="team">
-            <TeamManagement />
-          </TabsContent>
-        )}
-      </Tabs>
-
-      {/* Invite Modal */}
-      {selectedJobForInvite && (
-        <InviteFreelancerModal
-          isOpen={inviteModalOpen}
-          onClose={() => {
-            setInviteModalOpen(false);
-            setSelectedJobForInvite(null);
-          }}
-          jobId={selectedJobForInvite.id}
-          jobTitle={selectedJobForInvite.title}
-          alreadyInvitedIds={applications
-            .filter((app: JobApplication) => app.job_id === selectedJobForInvite.id)
-            .map((app: JobApplication) => app.freelancer_id)}
-          existingApplications={applications
-            .filter((app: JobApplication) => app.job_id === selectedJobForInvite.id)
-            .map((app: JobApplication) => ({
-              freelancer_id: app.freelancer_id,
-              status: app.status,
-            }))}
-        />
-      )}
-
-      {/* View Invited Dialog */}
-      {viewInvitedJob && (
-        <InvitedFreelancersDialog
-          isOpen={!!viewInvitedJob}
-          onClose={() => setViewInvitedJob(null)}
-          jobTitle={viewInvitedJob.title}
-          invitedApplications={getInvitedApplicationsForJob(viewInvitedJob.id)}
-        />
-      )}
-
-      {/* Crew member preview */}
-      <CrewMemberModal
-        freelancer={selectedCrewMember}
-        open={!!selectedCrewMember}
-        onClose={() => setSelectedCrewMember(null)}
-        onViewFullProfile={(id) => {
-          setSelectedCrewMember(null);
-          setLocation(`/profile/${id}`);
-        }}
-        jobs={
-          selectedCrewMember
-            ? applications
-                .filter(
-                  (app: JobApplication) =>
-                    app.freelancer_id === selectedCrewMember.user_id && app.status === "hired"
-                )
-                .map((app: JobApplication) => ({
-                  job_id: app.job_id,
-                  job_title: app.job_title,
-                  job_company: app.job_company,
-                  status: app.status,
-                  applied_at:
-                    typeof app.applied_at === "string"
-                      ? app.applied_at
-                      : app.applied_at
-                        ? new Date(app.applied_at).toISOString()
-                        : null,
-                }))
-            : []
-        }
-      />
+      </div>
     </div>
   );
 }
