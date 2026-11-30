@@ -38,6 +38,7 @@ import { registerInvoiceRoutes } from "./api/routes/invoice.route.js";
 import { registerQRRoutes } from "./api/routes/qr.route.js";
 import { registerSlugRoutes } from "./api/routes/slug.route.js";
 import { registerStripeRoutes } from "./api/routes/stripe.route.js";
+import subscriptionRouter from "./api/routes/subscription.route.js";
 import { registerExpenseRoutes } from "./api/routes/expense.route.js";
 import { registerReceiptRoutes } from "./api/routes/receipt.route.js";
 import { registerMileageRoutes } from "./api/routes/mileage.route.js";
@@ -224,6 +225,7 @@ export async function registerRoutes(
   registerSafetyRoutes(app);
   registerEmailStatusRoutes(app);
   registerStripeRoutes(app);
+  app.use("/api/subscription", subscriptionRouter);
   registerExpenseRoutes(app);
   registerReceiptRoutes(app);
   registerMileageRoutes(app);

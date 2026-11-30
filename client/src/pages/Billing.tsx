@@ -25,15 +25,20 @@ export default function Billing() {
 
   const isRecruiter = user?.role === "recruiter";
 
+  if (isRecruiter) {
+    return (
+      <Layout>
+        <div className="container mx-auto max-w-3xl px-4 py-16">
+          <h1 className="mb-8 text-3xl font-bold">FMS Subscription</h1>
+          <BillingPanel />
+        </div>
+      </Layout>
+    );
+  }
+
   return (
     <Layout>
       <div className="container mx-auto max-w-5xl px-4 py-16">
-        {isRecruiter && (
-          <div className="mb-12">
-            <h2 className="mb-4 text-2xl font-bold">FMS Subscription</h2>
-            <BillingPanel />
-          </div>
-        )}
         {/* Header */}
         <div className="mb-12 text-center">
           <h1 className="mb-3 text-4xl font-bold">Simple, transparent pricing</h1>

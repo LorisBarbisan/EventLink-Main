@@ -50,6 +50,13 @@ export const getSubscriptionStatus = async (req: Request, res: Response) => {
       return res.json({ subscribed: true, tier: "pro", status: "active" });
     }
 
+    // Allow specific emails to bypass Stripe (comma-separated env var)
+    const alwaysPro = (process.env.FMS_ALWAYS_PRO_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean);
+    const user = await storage.getUser(employerId);
+    if (user?.email && alwaysPro.includes(user.email)) {
+      return res.json({ subscribed: true, tier: "pro", status: "active" });
+    }
+
     const sub = await storage.getSubscription(employerId);
     if (!sub) return res.json({ subscribed: false, tier: null, status: null });
     return res.json({
