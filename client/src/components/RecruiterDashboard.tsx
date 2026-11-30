@@ -32,6 +32,7 @@ import { FreelancerHistoryPool } from "./fms/FreelancerHistoryPool";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useBadgeCounts } from "@/hooks/useBadgeCounts";
+import { useFmsSubscription } from "@/hooks/useFmsSubscription";
 import { useProfile } from "@/hooks/useProfile";
 import {} from "@/lib/employerContext";
 import { apiRequest } from "@/lib/queryClient";
@@ -367,17 +368,8 @@ export default function SimplifiedRecruiterDashboard() {
   });
 
   // Subscription tier for conditional team tab
-  const { data: subData, isLoading: subLoading } = useQuery<{
-    subscribed: boolean;
-    tier: string | null;
-    status: string | null;
-  }>({
-    queryKey: ["/api/subscription/status"],
-    queryFn: () => apiRequest("/api/subscription/status"),
-    enabled: !!user?.id,
-  });
-  const isTeamsTier = subData?.tier === "teams";
-  const isSubscribed = !subLoading && subData?.subscribed === true;
+  const { isSubscribed, isLoading: subLoading, tier: subTier } = useFmsSubscription();
+  const isTeamsTier = subTier === "teams";
 
   // If not subscribed and on an FMS-only tab, reset to jobs
   useEffect(() => {
