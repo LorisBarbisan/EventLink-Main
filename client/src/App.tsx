@@ -21,6 +21,9 @@ const AdminHelp = lazy(() => import("./pages/AdminHelp"));
 const Auth = lazy(() => import("./pages/Auth"));
 const ContactUs = lazy(() => import("./pages/ContactUs"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
+// Phone receipt capture: its own small chunk, never the Books one
+const Capture = lazy(() => import("./pages/Capture"));
+const CredentialBackfill = lazy(() => import("./pages/CredentialBackfill"));
 const About = lazy(() => import("./pages/About"));
 const FAQ = lazy(() => import("./pages/FAQ"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
@@ -47,12 +50,18 @@ const MyBookings = lazy(() => import("./pages/employer/MyBookings"));
 const MyJobs = lazy(() => import("./pages/freelancer/MyJobs"));
 const JoinTeam = lazy(() => import("./pages/JoinTeam"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
+const ManageBusiness = lazy(() => import("./pages/ManageBusiness"));
+const Billing = lazy(() => import("./pages/Billing"));
+const FreelancerCard = lazy(() => import("./pages/FreelancerCard"));
 const PostJob = lazy(() => import("./pages/PostJob"));
 const AvailabilityResponse = lazy(() => import("./pages/AvailabilityResponse"));
 const BriefAcknowledgePage = lazy(() => import("./pages/BriefAcknowledgePage"));
 const Pricing = lazy(() => import("./pages/Pricing"));
 const AcceptInvitePage = lazy(() => import("./pages/AcceptInvitePage"));
 const ConfirmJob = lazy(() => import("./pages/ConfirmJob"));
+const ConfirmOffer = lazy(() => import("./pages/ConfirmOffer"));
+const SendJob = lazy(() => import("./pages/SendJob"));
 const GuestApplicationView = lazy(() => import("./pages/GuestApplicationView"));
 
 function PageLoader() {
@@ -76,6 +85,8 @@ function AppRouter() {
           <Route path="/forgot-password" component={ForgotPassword} />
           <Route path="/reset-password" component={ResetPassword} />
           <Route path="/dashboard" component={Dashboard} />
+          <Route path="/capture" component={Capture} />
+          <Route path="/credentials" component={CredentialBackfill} />
           <Route path="/profile" component={Profile} />
           <Route path="/profile/:userId" component={Profile} />
           {/* Slug-based profile URLs e.g. /u/james-smith-sound-engineer */}
@@ -103,6 +114,10 @@ function AppRouter() {
           <Route path="/freelancer/bookings" component={MyJobs} />
           <Route path="/join-team" component={JoinTeam} />
           <Route path="/privacy" component={PrivacyPolicy} />
+          <Route path="/terms" component={TermsOfUse} />
+          <Route path="/manage-business" component={ManageBusiness} />
+          <Route path="/billing" component={Billing} />
+          <Route path="/card/:userId" component={FreelancerCard} />
           <Route path="/post-job" component={PostJob} />
           <Route path="/availability/respond/:token" component={AvailabilityResponse} />
           <Route path="/availability/responded" component={AvailabilityResponse} />
@@ -111,6 +126,8 @@ function AppRouter() {
           <Route path="/fms-pricing" component={Pricing} />
           <Route path="/team/accept-invite/:token" component={AcceptInvitePage} />
           <Route path="/confirm-job" component={ConfirmJob} />
+          <Route path="/confirm-offer" component={ConfirmOffer} />
+          <Route path="/send-job/:slug" component={SendJob} />
           <Route path="/applications/guest-view" component={GuestApplicationView} />
           <Route component={NotFound} />
         </Switch>

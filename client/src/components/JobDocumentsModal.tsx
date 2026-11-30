@@ -131,6 +131,7 @@ export function JobDocumentsModal({
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <Button
+                    aria-label="Download document"
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8"
@@ -141,6 +142,7 @@ export function JobDocumentsModal({
                   </Button>
                   {isOwner && (
                     <Button
+                      aria-label="Remove document"
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 text-destructive hover:text-destructive"

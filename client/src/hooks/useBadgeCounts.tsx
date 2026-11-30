@@ -19,10 +19,10 @@ interface UseBadgeCountsProps {
 
 export function useBadgeCounts({
   enabled = true,
-  refetchInterval = 1500,
+  _refetchInterval = 1500,
 }: UseBadgeCountsProps = {}) {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
+  const _queryClient = useQueryClient();
 
   // Fetch badge counts from API
   const {

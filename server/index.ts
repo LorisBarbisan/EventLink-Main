@@ -1,8 +1,12 @@
 import cors from "cors";
+import { sendgridEventWebhook } from "./api/routes/email-events.route";
+import { LOCK, runExclusive, scheduleExclusive } from "./api/utils/scheduled-lock";
+import { allowedOrigins, isAllowedOrigin } from "./api/utils/cors-origins";
 import dotenv from "dotenv";
 import express, { NextFunction, type Request, Response } from "express";
 import helmet from "helmet";
 import { ogTagMiddleware } from "./api/middleware/ogTags";
+import { canonicalHost } from "./api/middleware/canonical-host";
 import { reconcileAdminUsers } from "./api/utils/reconcile-admin-users";
 import { seedProductionJobs } from "./api/utils/seed-production-jobs";
 import { backfillSlugs, backfillCountry, correctCountries } from "./api/utils/backfill-slugs";
@@ -10,19 +14,47 @@ import { registerJobNotificationScheduler } from "./api/services/job-notificatio
 import { registerGuestJobNudgeScheduler } from "./api/services/guest-job-nudge.service";
 
 import { registerProfileNudgeScheduler } from "./api/services/profile-nudge-scheduler.service";
+import { registerInvoiceChaserScheduler } from "./api/services/invoice-chaser.service";
+import { registerCredentialReminderScheduler } from "./api/services/credential-reminder-scheduler.service";
+import { registerCalendarScheduler } from "./api/services/calendarScheduler.service";
+import { sweepStuckParseJobs } from "./api/services/import-parse-worker.service";
+import { sweepStuckCommits } from "./api/services/import-commit.service";
+import { sweepArchived } from "./api/services/undo.service";
+import { pruneBooksEvents } from "./api/services/books-usage.service";
+import { pruneOldReports } from "./api/services/safety.service";
+import { seedSystemMappings } from "./api/services/import-seed.service";
+import { ensureAdditiveSchema } from "./api/utils/ensure-additive-schema";
 
 import { sanitizeLogData } from "./api/utils/sanitize-log-data";
 import { registerRoutes } from "./routes-modular";
 import { storage } from "./storage";
 import { log, serveStatic, setupVite } from "./vite";
+import { apiNotFound } from "./api/middleware/api-not-found";
+import { handleWebhook } from "./api/controllers/stripe.controller";
+import { flushErrors, initErrorReporting, reportError } from "./api/utils/error-reporting";
+import { sql } from "drizzle-orm";
+import { db } from "./api/config/db";
 dotenv.config();
+
+// ── Error reporting, before anything else can fail ─────────────────────────
+initErrorReporting();
+// A rejection nobody awaited: report it and carry on.
+process.on("unhandledRejection", (reason) => {
+  reportError(reason, { tags: { kind: "unhandledRejection" } });
+});
+// An exception that escaped everything: the process is in an unknown state.
+// Get the report off the box first, then exit and let Railway restart cleanly.
+process.on("uncaughtException", (err) => {
+  reportError(err, { tags: { kind: "uncaughtException" } });
+  flushErrors(2000).finally(() => process.exit(1));
+});
 
 const app = express();
 
 // CRITICAL: Enable trust proxy for production deployment behind reverse proxy (Railway)
 // This fixes rate limiting and IP detection issues in production
 if (process.env.NODE_ENV === "production") {
-  app.set("trust proxy", true); // Trust Railway's reverse proxy chain
+  app.set("trust proxy", 1); // Trust one hop — Railway's reverse proxy
   console.log("✅ Trust proxy enabled for production");
 } else {
   // More specific trust proxy for development to avoid rate limiting warnings
@@ -30,7 +62,11 @@ if (process.env.NODE_ENV === "production") {
   console.log("✅ Trust proxy enabled for development");
 }
 
-// Security middleware - disable CSP in development
+// app.eventlink.one → SITE_URL (301, GET/HEAD only). First, so nothing renders
+// on the old host. Needs trust proxy above to read the forwarded host.
+app.use(canonicalHost);
+
+// Security headers — the ONE helmet configuration (routes-modular.ts has none)
 if (process.env.NODE_ENV === "production") {
   app.use(
     helmet({
@@ -60,16 +96,16 @@ if (process.env.NODE_ENV === "production") {
           ],
           connectSrc: [
             "'self'",
-            "https://api.eventlink.com",
             "https://api.linkedin.com",
             "https://storage.googleapis.com",
             "https://www.google-analytics.com",
             "https://analytics.google.com",
             "https://region1.google-analytics.com",
             "https://px.ads.linkedin.com",
+            // Sentry browser SDK sends error envelopes here (our org is on the EU region)
+            "https://*.ingest.de.sentry.io",
             "wss://localhost:*",
-            "wss://*.replit.dev",
-            "wss://*.replit.app",
+            "wss://*.up.railway.app",
             "wss://eventlink.one",
           ],
           frameSrc: [
@@ -98,8 +134,6 @@ if (process.env.NODE_ENV === "production") {
 }
 
 // Additional production security headers
-// NOTE: Do NOT add HTTPS redirect here — Replit's reverse proxy handles SSL termination.
-// The app must serve plain HTTP; redirecting to HTTPS breaks Replit's health checks.
 if (process.env.NODE_ENV === "production") {
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -111,21 +145,32 @@ if (process.env.NODE_ENV === "production") {
   });
 }
 
-app.use("/api/subscription/webhook", express.raw({ type: "application/json" }));
+// Stripe webhook must receive raw body — register BEFORE express.json()
+app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), handleWebhook);
+// SendGrid event webhook: signed over the raw body, so also before express.json()
+app.post(
+  "/api/webhooks/sendgrid",
+  express.raw({ type: "application/json", limit: "5mb" }),
+  sendgridEventWebhook
+);
+
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: false, limit: "10mb" }));
 
-// CORS configuration to allow Authorization header
+// CORS — the single allowlist (server/api/utils/cors-origins.ts)
+if (process.env.NODE_ENV === "production" && !process.env.APP_URL) {
+  console.error(
+    "⚠️  APP_URL is not set in production: CORS falls back to eventlink.one and Railway only, and Stripe return links will be wrong."
+  );
+}
+const corsAllowlist = allowedOrigins(process.env as { NODE_ENV?: string; APP_URL?: string });
 app.use(
   cors({
-    origin:
-      process.env.NODE_ENV === "production"
-        ? [
-            process.env.REPLIT_DEV_DOMAIN || "",
-            "https://*.replit.app",
-            "https://*.replit.dev",
-          ].filter(Boolean)
-        : true, // Allow all origins in development
+    origin: (origin, callback) => {
+      // Same-origin and non-browser requests send no Origin header
+      if (!origin) return callback(null, true);
+      callback(null, isAllowedOrigin(origin, corsAllowlist));
+    },
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
@@ -135,13 +180,18 @@ app.use(
 );
 
 // Keep only one health check endpoint
-app.get("/health", (req, res) => {
-  res.status(200).json({
-    status: "healthy",
-    service: "EventLink",
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-  });
+// Health: can the service do its job? The database must answer within 2s.
+// Unauthenticated and cheap; says nothing about version or environment.
+app.get("/health", async (_req, res) => {
+  try {
+    await Promise.race([
+      db.execute(sql`SELECT 1`),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("db timeout")), 2000)),
+    ]);
+    res.set("Cache-Control", "no-store").status(200).json({ status: "ok" });
+  } catch {
+    res.set("Cache-Control", "no-store").status(503).json({ status: "unavailable" });
+  }
 });
 
 app.use((req, res, next) => {
@@ -160,8 +210,14 @@ app.use((req, res, next) => {
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
 
-      // Add sanitized response info (no PII exposure)
-      if (capturedJsonResponse) {
+      // Add sanitized response info (no PII exposure). Never for financial
+      // routes: their numbers are the sensitive part, and status + duration
+      // are what we debug with.
+      const financial =
+        /^\/api\/(books|earnings|expenses|invoices|billing-profile|mileage|kit|imports?|tax)(\/|$)/.test(
+          path
+        );
+      if (capturedJsonResponse && !financial) {
         const sanitizedResponse = sanitizeLogData(capturedJsonResponse);
         if (Object.keys(sanitizedResponse).length > 0) {
           logLine += ` :: ${JSON.stringify(sanitizedResponse)}`;
@@ -180,6 +236,10 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Ensure additive schema (new columns/tables) exists BEFORE any query runs, so
+  // a deploy can't be ahead of the database and break reads/writes. Idempotent.
+  await ensureAdditiveSchema();
+
   // Reconcile admin users on startup
   await reconcileAdminUsers();
   await seedProductionJobs();
@@ -189,23 +249,101 @@ app.use((req, res, next) => {
   registerJobNotificationScheduler();
   registerGuestJobNudgeScheduler();
   registerProfileNudgeScheduler();
+  registerInvoiceChaserScheduler();
+  registerCredentialReminderScheduler();
+  registerCalendarScheduler();
+  // Seed system import mappings for QuickBooks / Xero / FreeAgent
+  seedSystemMappings().catch((err) =>
+    console.error("[import-seed] failed to seed system mappings:", err)
+  );
+
+  // Sweep stuck import parse/commit jobs every 15 minutes
+  setInterval(
+    () => {
+      runExclusive(LOCK.IMPORT_STUCK_SWEEP, async () => {
+        await sweepStuckParseJobs().catch((err) =>
+          reportError(err, {
+            tags: { kind: "scheduled-job", job: "interval" },
+            extra: { where: "[import-sweeper] parse sweep failed:" },
+          })
+        );
+        await sweepStuckCommits().catch((err) =>
+          reportError(err, {
+            tags: { kind: "scheduled-job", job: "interval" },
+            extra: { where: "[import-sweeper] commit sweep failed:" },
+          })
+        );
+      }).catch((err) =>
+        reportError(err, {
+          tags: { kind: "scheduled-job", job: "interval" },
+          extra: { where: "[import-sweeper] lock failed:" },
+        })
+      );
+    },
+    15 * 60 * 1000
+  );
+
+  // Hard-delete earnings/expenses archived more than 30 days ago, nightly 03:30 UK
+  scheduleExclusive(
+    LOCK.UNDO_SWEEP,
+    "30 3 * * *",
+    () => {
+      sweepArchived().catch((err) =>
+        reportError(err, {
+          tags: { kind: "scheduled-job", job: "undo-sweep" },
+          extra: { where: "failed:" },
+        })
+      );
+    },
+    { timezone: "Europe/London" }
+  );
+
+  // Books usage log retention: 24 months, nightly 03:45 UK
+  scheduleExclusive(
+    LOCK.BOOKS_EVENTS_PRUNE,
+    "45 3 * * *",
+    () => {
+      pruneBooksEvents().catch((err) =>
+        reportError(err, {
+          tags: { kind: "scheduled-job", job: "books-usage" },
+          extra: { where: "prune failed:" },
+        })
+      );
+    },
+    { timezone: "Europe/London" }
+  );
+
+  // Safety report retention: six years, nightly 03:50 UK
+  scheduleExclusive(
+    LOCK.REPORTS_PRUNE,
+    "50 3 * * *",
+    () => {
+      pruneOldReports().catch((err) =>
+        reportError(err, {
+          tags: { kind: "scheduled-job", job: "safety" },
+          extra: { where: "prune failed:" },
+        })
+      );
+    },
+    { timezone: "Europe/London" }
+  );
 
   // OG tag middleware for social media crawlers (must be before Vite catch-all)
   app.use(ogTagMiddleware);
 
   const { httpServer: server, wss } = await registerRoutes(app);
-  // Return 404 JSON for unmatched /api routes — must be before the SPA catch-all
-  app.use("/api", (_req: Request, res: Response) => {
-    res.status(404).json({ error: "Not found" });
-  });
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
 
     res.status(status).json({ message });
-    console.error("Server error:", err);
+    if (status >= 500) reportError(err, { tags: { kind: "request" } });
+    else console.error("Server error:", err);
   });
+
+  // An unknown /api path gets a JSON 404 rather than the SPA catch-all below
+  app.use("/api", apiNotFound);
 
   if (process.env.NODE_ENV === "development") {
     app.use((req, res, next) => {
@@ -264,9 +402,12 @@ app.use((req, res, next) => {
     setInterval(
       async () => {
         try {
-          await storage.closeExpiredJobs();
+          await runExclusive(LOCK.JOB_EXPIRY_HOURLY, () => storage.closeExpiredJobs());
         } catch (err) {
-          console.error("Periodic job expiry check failed:", err);
+          reportError(err, {
+            tags: { kind: "scheduled-job", job: "interval" },
+            extra: { where: "Periodic job expiry check failed:" },
+          });
         }
       },
       60 * 60 * 1000

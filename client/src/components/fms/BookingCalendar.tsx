@@ -15,9 +15,9 @@ const locales = { "en-GB": enGB };
 const localizer = dateFnsLocalizer({ format, parse, startOfWeek, getDay, locales });
 
 export const STATUS_COLOURS: Record<string, string> = {
-  enquired:  "#FFA500",
+  enquired: "#FFA500",
   confirmed: "#1A6B3C",
-  briefed:   "#1E3A5F",
+  briefed: "#1E3A5F",
   completed: "#6B7280",
   cancelled: "#EF4444",
 };
@@ -25,9 +25,9 @@ export const STATUS_COLOURS: Record<string, string> = {
 const JOB_COLOUR = "#E8610A"; // EventLink orange for job events
 
 const STATUS_LABELS: Record<string, string> = {
-  enquired:  "Enquired (booking)",
+  enquired: "Enquired (booking)",
   confirmed: "Confirmed (booking)",
-  briefed:   "Briefed (booking)",
+  briefed: "Briefed (booking)",
   completed: "Completed (booking)",
   cancelled: "Cancelled (booking)",
 };
@@ -131,7 +131,7 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
       <CalendarSyncPanel />
       <div className="h-[700px]">
         {/* Colour legend */}
-        <div className="flex flex-wrap gap-3 mb-4">
+        <div className="mb-4 flex flex-wrap gap-3">
           <div className="flex items-center gap-1.5">
             <div
               className="h-3 w-3 rounded-sm border border-white/30"
@@ -145,13 +145,13 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
               <span className="text-xs text-muted-foreground">{STATUS_LABELS[status]}</span>
             </div>
           ))}
-          <span className="ml-auto text-xs text-muted-foreground hidden sm:block">
+          <span className="ml-auto hidden text-xs text-muted-foreground sm:block">
             Click empty day to create a job • Click event for details • Right-click for options
           </span>
         </div>
 
         {isLoading ? (
-          <div className="flex items-center justify-center h-full">
+          <div className="flex h-full items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
         ) : (

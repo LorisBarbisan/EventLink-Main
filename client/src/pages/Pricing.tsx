@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -67,8 +66,7 @@ export default function Pricing() {
     onSuccess: (data: any) => {
       if (data?.url) window.location.href = data.url;
     },
-    onError: () =>
-      toast({ title: "Could not start checkout", variant: "destructive" }),
+    onError: () => toast({ title: "Could not start checkout", variant: "destructive" }),
   });
 
   const handleCta = (tier: "pro" | "teams") => {
@@ -83,28 +81,17 @@ export default function Pricing() {
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
       <header className="border-b bg-white">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
-          <button
-            onClick={() => setLocation("/")}
-            className="text-xl font-bold text-[#1E3A5F]"
-          >
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
+          <button onClick={() => setLocation("/")} className="text-xl font-bold text-[#1E3A5F]">
             EventLink
           </button>
           <div className="flex items-center gap-3">
             {user ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLocation("/dashboard")}
-              >
+              <Button variant="outline" size="sm" onClick={() => setLocation("/dashboard")}>
                 Dashboard
               </Button>
             ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLocation("/auth")}
-              >
+              <Button variant="outline" size="sm" onClick={() => setLocation("/auth")}>
                 Sign In
               </Button>
             )}
@@ -112,46 +99,48 @@ export default function Pricing() {
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 py-16">
+      <main className="mx-auto max-w-5xl px-4 py-16">
         {/* Hero */}
-        <div className="text-center mb-14">
-          <h1 className="text-4xl font-bold text-[#1E3A5F] mb-4">
-            Unlock the EventLink FMS
-          </h1>
-          <p className="text-lg text-muted-foreground max-w-xl mx-auto">
+        <div className="mb-14 text-center">
+          <h1 className="mb-4 text-4xl font-bold text-[#1E3A5F]">Unlock the EventLink FMS</h1>
+          <p className="mx-auto max-w-xl text-lg text-muted-foreground">
             The complete crew management system for UK event professionals.
           </p>
-          <p className="text-sm text-orange-600 font-medium mt-3">
+          <p className="mt-3 text-sm font-medium text-orange-600">
             14-day free trial — no commitment, cancel anytime.
           </p>
         </div>
 
         {/* Pricing Cards */}
-        <div className="grid md:grid-cols-2 gap-8 mb-16">
+        <div className="mb-16 grid gap-8 md:grid-cols-2">
           {/* Pro Card */}
-          <div className="bg-white rounded-2xl border-2 border-orange-500 shadow-sm p-8 flex flex-col">
-            <div className="flex items-start justify-between mb-4">
+          <div className="flex flex-col rounded-2xl border-2 border-orange-500 bg-white p-8 shadow-sm">
+            <div className="mb-4 flex items-start justify-between">
               <div>
                 <h2 className="text-2xl font-bold text-[#1E3A5F]">Pro</h2>
-                <p className="text-sm text-muted-foreground mt-1">Up to 3 users · 14-day free trial</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Up to 3 users · 14-day free trial
+                </p>
               </div>
-              <Badge className="bg-orange-100 text-orange-700 border-0 shrink-0">Most Popular</Badge>
+              <Badge className="shrink-0 border-0 bg-orange-100 text-orange-700">
+                Most Popular
+              </Badge>
             </div>
             <div className="mb-6">
               <span className="text-4xl font-bold">£49</span>
               <span className="text-muted-foreground">/month</span>
             </div>
-            <ul className="space-y-3 mb-8 flex-1">
+            <ul className="mb-8 flex-1 space-y-3">
               {PRO_FEATURES.map((f) => (
                 <li key={f} className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="w-4 h-4 text-orange-500 shrink-0" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-orange-500" />
                   {f}
                 </li>
               ))}
             </ul>
             <Button
               size="lg"
-              className="w-full bg-orange-500 hover:bg-orange-600 text-white gap-2"
+              className="w-full gap-2 bg-orange-500 text-white hover:bg-orange-600"
               onClick={() => handleCta("pro")}
               disabled={checkoutMutation.isPending}
             >
@@ -167,29 +156,33 @@ export default function Pricing() {
           </div>
 
           {/* Teams Card */}
-          <div className="bg-white rounded-2xl border border-[#1E3A5F] shadow-sm p-8 flex flex-col">
-            <div className="flex items-start justify-between mb-4">
+          <div className="flex flex-col rounded-2xl border border-[#1E3A5F] bg-white p-8 shadow-sm">
+            <div className="mb-4 flex items-start justify-between">
               <div>
                 <h2 className="text-2xl font-bold text-[#1E3A5F]">Teams</h2>
-                <p className="text-sm text-muted-foreground mt-1">Up to 10 users · 14-day free trial</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Up to 10 users · 14-day free trial
+                </p>
               </div>
-              <Badge className="bg-[#1E3A5F]/10 text-[#1E3A5F] border-0 shrink-0">For growing teams</Badge>
+              <Badge className="shrink-0 border-0 bg-[#1E3A5F]/10 text-[#1E3A5F]">
+                For growing teams
+              </Badge>
             </div>
             <div className="mb-6">
               <span className="text-4xl font-bold">£99</span>
               <span className="text-muted-foreground">/month</span>
             </div>
-            <ul className="space-y-3 mb-8 flex-1">
+            <ul className="mb-8 flex-1 space-y-3">
               {TEAMS_FEATURES.map((f) => (
                 <li key={f} className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="w-4 h-4 text-[#1E3A5F] shrink-0" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-[#1E3A5F]" />
                   {f}
                 </li>
               ))}
             </ul>
             <Button
               size="lg"
-              className="w-full bg-[#1E3A5F] hover:bg-[#16304f] text-white gap-2"
+              className="w-full gap-2 bg-[#1E3A5F] text-white hover:bg-[#16304f]"
               onClick={() => handleCta("teams")}
               disabled={checkoutMutation.isPending}
             >
@@ -206,29 +199,25 @@ export default function Pricing() {
         </div>
 
         {/* Sign in nudge */}
-        <p className="text-center text-sm text-muted-foreground mb-12">
+        <p className="mb-12 text-center text-sm text-muted-foreground">
           Already subscribed?{" "}
           <button
             onClick={() => setLocation("/auth")}
-            className="text-orange-600 hover:underline font-medium"
+            className="font-medium text-orange-600 hover:underline"
           >
             Sign in to access your dashboard.
           </button>
         </p>
 
         {/* FAQ */}
-        <div className="max-w-2xl mx-auto">
-          <h2 className="text-2xl font-bold text-center mb-8 text-[#1E3A5F]">
+        <div className="mx-auto max-w-2xl">
+          <h2 className="mb-8 text-center text-2xl font-bold text-[#1E3A5F]">
             Frequently Asked Questions
           </h2>
           <Accordion type="single" collapsible className="space-y-2">
             {FAQ.map((item, i) => (
-              <AccordionItem
-                key={i}
-                value={`faq-${i}`}
-                className="bg-white rounded-lg border px-4"
-              >
-                <AccordionTrigger className="text-sm font-medium text-left">
+              <AccordionItem key={i} value={`faq-${i}`} className="rounded-lg border bg-white px-4">
+                <AccordionTrigger className="text-left text-sm font-medium">
                   {item.q}
                 </AccordionTrigger>
                 <AccordionContent className="text-sm text-muted-foreground">

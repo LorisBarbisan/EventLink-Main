@@ -1,6 +1,6 @@
 import { useLocation } from "wouter";
 import { format } from "date-fns";
-import { Calendar, Clock, MapPin, Briefcase, PoundSterling } from "lucide-react";
+import { Calendar, Clock, MapPin, PoundSterling } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -11,9 +11,9 @@ import {
 import { Button } from "@/components/ui/button";
 
 const STATUS_COLOURS: Record<string, { bg: string; label: string }> = {
-  enquired:  { bg: "#FFF3E0", label: "#E65100" },
+  enquired: { bg: "#FFF3E0", label: "#E65100" },
   confirmed: { bg: "#E8F5E9", label: "#1A6B3C" },
-  briefed:   { bg: "#E8EAF6", label: "#1E3A5F" },
+  briefed: { bg: "#E8EAF6", label: "#1E3A5F" },
   completed: { bg: "#F3F4F6", label: "#374151" },
   cancelled: { bg: "#FEE2E2", label: "#DC2626" },
 };
@@ -41,7 +41,7 @@ interface Props {
 function DetailRow({ icon: Icon, value }: { icon: any; value: string }) {
   return (
     <div className="flex items-start gap-2.5 text-sm">
-      <Icon className="h-4 w-4 text-muted-foreground mt-0.5 flex-shrink-0" />
+      <Icon className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground" />
       <span className="text-gray-700">{value}</span>
     </div>
   );
@@ -50,11 +50,7 @@ function DetailRow({ icon: Icon, value }: { icon: any; value: string }) {
 function Avatar({ name, photo }: { name: string; photo: string | null }) {
   if (photo) {
     return (
-      <img
-        src={photo}
-        alt={name}
-        className="w-10 h-10 rounded-full object-cover flex-shrink-0"
-      />
+      <img src={photo} alt={name} className="h-10 w-10 flex-shrink-0 rounded-full object-cover" />
     );
   }
   const initials = name
@@ -64,7 +60,7 @@ function Avatar({ name, photo }: { name: string; photo: string | null }) {
     .slice(0, 2)
     .toUpperCase();
   return (
-    <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-sm font-semibold text-gray-600 flex-shrink-0">
+    <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-gray-200 text-sm font-semibold text-gray-600">
       {initials}
     </div>
   );
@@ -75,7 +71,11 @@ export function BookingEventPopup({ booking, open, onOpenChange }: Props) {
   const colours = STATUS_COLOURS[booking.status] ?? STATUS_COLOURS.completed;
 
   const formatDate = (d: string) => {
-    try { return format(new Date(d), "EEE d MMMM yyyy"); } catch { return d; }
+    try {
+      return format(new Date(d), "EEE d MMMM yyyy");
+    } catch {
+      return d;
+    }
   };
 
   return (
@@ -89,11 +89,11 @@ export function BookingEventPopup({ booking, open, onOpenChange }: Props) {
                 {booking.freelancerName || "Unnamed freelancer"}
               </DialogTitle>
               {booking.freelancerTitle && (
-                <p className="text-xs text-muted-foreground mt-0.5">{booking.freelancerTitle}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{booking.freelancerTitle}</p>
               )}
             </div>
             <span
-              className="ml-auto px-2 py-0.5 rounded-full text-xs font-semibold capitalize flex-shrink-0"
+              className="ml-auto flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold capitalize"
               style={{ background: colours.bg, color: colours.label }}
             >
               {booking.status}
@@ -102,23 +102,15 @@ export function BookingEventPopup({ booking, open, onOpenChange }: Props) {
         </DialogHeader>
 
         <div className="space-y-2.5 py-1">
-          {booking.eventDate && (
-            <DetailRow icon={Calendar} value={formatDate(booking.eventDate)} />
-          )}
-          {booking.callTime && (
-            <DetailRow icon={Clock} value={`Call time: ${booking.callTime}`} />
-          )}
-          {booking.venueAddress && (
-            <DetailRow icon={MapPin} value={booking.venueAddress} />
-          )}
-          {booking.agreedRate && (
-            <DetailRow icon={PoundSterling} value={booking.agreedRate} />
-          )}
+          {booking.eventDate && <DetailRow icon={Calendar} value={formatDate(booking.eventDate)} />}
+          {booking.callTime && <DetailRow icon={Clock} value={`Call time: ${booking.callTime}`} />}
+          {booking.venueAddress && <DetailRow icon={MapPin} value={booking.venueAddress} />}
+          {booking.agreedRate && <DetailRow icon={PoundSterling} value={booking.agreedRate} />}
         </div>
 
         {booking.employerNotes && (
           <div className="rounded-md bg-gray-50 px-3 py-2.5 text-sm">
-            <p className="text-xs font-medium text-muted-foreground mb-1">Notes</p>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Notes</p>
             <p className="text-gray-700">{booking.employerNotes}</p>
           </div>
         )}

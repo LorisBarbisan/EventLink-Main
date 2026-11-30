@@ -41,7 +41,7 @@ export function BriefStatusBadge({ bookingId, bookingStatus, booking, job }: Pro
       <>
         <button
           onClick={() => setModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium border border-orange-400 text-orange-600 rounded-full hover:bg-orange-50 transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-full border border-orange-400 px-3 py-1 text-xs font-medium text-orange-600 transition-colors hover:bg-orange-50"
         >
           <FileText className="h-3 w-3" />
           Send Brief
@@ -60,7 +60,7 @@ export function BriefStatusBadge({ bookingId, bookingStatus, booking, job }: Pro
   if (brief.status === "acknowledged") {
     return (
       <div className="space-y-1">
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-medium bg-green-100 text-green-700 rounded-full">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
           <CheckCircle2 className="h-3 w-3" />
           Brief acknowledged
         </span>
@@ -70,7 +70,7 @@ export function BriefStatusBadge({ bookingId, bookingStatus, booking, job }: Pro
           </p>
         )}
         {brief.acknowledgementNote && (
-          <p className="text-xs text-gray-500 italic">"{brief.acknowledgementNote}"</p>
+          <p className="text-xs italic text-gray-500">&quot;{brief.acknowledgementNote}&quot;</p>
         )}
       </div>
     );
@@ -79,14 +79,12 @@ export function BriefStatusBadge({ bookingId, bookingStatus, booking, job }: Pro
   // Brief sent, awaiting acknowledgement
   return (
     <div className="space-y-1">
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-700 rounded-full">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-700">
         <Clock className="h-3 w-3" />
         Brief sent — awaiting acknowledgement
       </span>
       {brief.sentAt && (
-        <p className="text-xs text-gray-400">
-          Sent {format(new Date(brief.sentAt), "d MMM yyyy")}
-        </p>
+        <p className="text-xs text-gray-400">Sent {format(new Date(brief.sentAt), "d MMM yyyy")}</p>
       )}
     </div>
   );

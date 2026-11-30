@@ -46,7 +46,7 @@ export function InvitedFreelancersDialog({
       }
       return applicationId;
     },
-    onSuccess: (applicationId) => {
+    onSuccess: () => {
       toast({
         title: "Invitation withdrawn",
         description: "The freelancer has been notified.",
@@ -147,6 +147,7 @@ export function InvitedFreelancersDialog({
                           </Badge>
                           {canRemove && (
                             <Button
+                              aria-label="Withdraw invitation"
                               variant="ghost"
                               size="icon"
                               className="h-7 w-7 text-gray-400 hover:bg-red-50 hover:text-red-600"

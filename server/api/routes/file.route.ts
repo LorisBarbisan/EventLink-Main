@@ -8,7 +8,6 @@ import {
   getMessageAttachments,
   getObjectAccess,
   getUploadURL,
-  reportAttachment,
   uploadCV,
 } from "../controllers/file.controller";
 import {
@@ -16,6 +15,8 @@ import {
   downloadDocument,
   getDocuments,
   getDocumentTypes,
+  getIncompleteCredentials,
+  saveCredentialDates,
   uploadDocument,
 } from "../controllers/document.controller";
 import { authenticateJWT, authenticateOptionalJWT } from "../middleware/auth.middleware";
@@ -50,9 +51,6 @@ export function registerFileRoutes(app: Express) {
   // Download attachment (secure access)
   app.get("/api/attachments/:attachmentId/download", authenticateJWT, downloadAttachment);
 
-  // Report attachment
-  app.post("/api/attachments/:attachmentId/report", authenticateJWT, reportAttachment);
-
   // FREELANCER DOCUMENTS/CERTIFICATIONS
 
   // Get document types
@@ -61,10 +59,16 @@ export function registerFileRoutes(app: Express) {
   // Upload document
   app.post("/api/documents", authenticateJWT, uploadDocument);
 
-  // Get freelancer documents (public - visible to all viewers)
-  app.get("/api/documents/:freelancerId", getDocuments);
+  // Credential backfill — the signed-in freelancer's undated credentials, and a
+  // batch save. Registered before "/:freelancerId" so the literal path wins.
+  app.get("/api/documents/incomplete", authenticateJWT, getIncompleteCredentials);
+  app.post("/api/documents/backfill", authenticateJWT, saveCredentialDates);
 
-  // Download document — JWT required OR valid ?pt= public profile token
+  // Freelancer's credential list — same access rule as the download below:
+  // employers and admins, the owner, or (signed out) a public profile / share token
+  app.get("/api/documents/:freelancerId", authenticateOptionalJWT, getDocuments);
+
+  // Download document — JWT optional (owner access) OR valid ?pt= public profile token
   app.get("/api/documents/:documentId/download", authenticateOptionalJWT, downloadDocument);
 
   // Delete document

@@ -1,6 +1,17 @@
 import sgMail from "@sendgrid/mail";
+import { SITE_URL } from "../config/site";
 
-const SENDGRID_FROM_EMAIL = process.env.SENDGRID_FROM_EMAIL || "noreply@eventlink.one";
+const SENDGRID_FROM_EMAIL = (() => {
+  const raw = process.env.SENDGRID_FROM_EMAIL?.trim();
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (raw && EMAIL_RE.test(raw)) return raw;
+  if (raw)
+    console.warn(
+      // Never echo the value: a misplaced secret here would land in the deploy log
+      `⚠️ SENDGRID_FROM_EMAIL is not a valid address (${raw.length} chars, starts "${raw.slice(0, 4)}") — falling back to noreply@eventlink.one`
+    );
+  return "noreply@eventlink.one";
+})();
 
 async function getUncachableSendGridClient() {
   const apiKey = process.env.SENDGRID_API_KEY;
@@ -14,6 +25,14 @@ async function getUncachableSendGridClient() {
   };
 }
 
+interface EmailAttachment {
+  content: string; // base64-encoded file content
+  filename: string;
+  type: string; // MIME type
+  disposition?: "attachment" | "inline";
+  contentId?: string; // only for inline attachments
+}
+
 interface EmailParams {
   to: string;
   from?: string; // Optional - will use connector's verified email if not provided
@@ -22,6 +41,18 @@ interface EmailParams {
   subject: string;
   text?: string;
   html?: string;
+  attachments?: EmailAttachment[];
+  /** Send even if the address is marked as bouncing — only for emails the
+   *  person has just asked for (verification, password reset). */
+  ignoreSuppression?: boolean;
+}
+
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB of base64-encoded content
+
+function sanitizeFilename(name: string): string {
+  // Strip path separators and control characters
+  // eslint-disable-next-line no-control-regex
+  return name.replace(/[/\\]/g, "_").replace(/[\x00-\x1f\x7f]/g, "");
 }
 
 // Enhanced email validation
@@ -38,11 +69,29 @@ export async function sendEmail(params: EmailParams): Promise<boolean> {
     throw error;
   }
 
+  // An address that hard-bounced or complained gets no more email
+  if (!params.ignoreSuppression) {
+    try {
+      const { isSuppressed } = await import("../services/email-suppression.service");
+      if (await isSuppressed(params.to)) {
+        console.log(
+          `[sendEmail] skipped: recipient is suppressed (subject="${params.subject?.slice(0, 40)}")`
+        );
+        return false;
+      }
+    } catch (err) {
+      console.error("[sendEmail] suppression check failed (sending anyway):", err);
+    }
+  }
+
   try {
     const { client, fromEmail } = await getUncachableSendGridClient();
 
-    // Use connector's verified email as sender
-    const senderEmail = params.from || fromEmail;
+    // Use connector's verified email as sender (trim to guard against env var whitespace)
+    const senderEmail = (params.from || fromEmail).trim();
+    console.log(
+      `[sendEmail] from="${senderEmail}" to="${params.to}" subject="${params.subject?.substring(0, 60)}"`
+    );
 
     const emailData: any = {
       to: params.to,
@@ -85,6 +134,31 @@ export async function sendEmail(params: EmailParams): Promise<boolean> {
 
     if (params.html) {
       emailData.html = params.html;
+    }
+
+    if (params.attachments?.length) {
+      const safeAttachments: any[] = [];
+      for (const a of params.attachments) {
+        const totalBytes = Buffer.byteLength(a.content, "base64");
+        if (totalBytes > MAX_ATTACHMENT_BYTES) {
+          console.warn(
+            `⚠️ Attachment '${a.filename}' (${totalBytes} bytes) exceeds cap — omitting from email to ${params.to}`
+          );
+          continue;
+        }
+        const safeFilename = sanitizeFilename(a.filename);
+        safeAttachments.push({
+          content: a.content,
+          filename: safeFilename,
+          type: a.type,
+          disposition: a.disposition ?? "attachment",
+          ...(a.contentId ? { content_id: a.contentId } : {}),
+        });
+        console.log(`📎 Attaching '${safeFilename}' (${a.type}, ${totalBytes} bytes)`);
+      }
+      if (safeAttachments.length) {
+        emailData.attachments = safeAttachments;
+      }
     }
 
     await client.send(emailData);
@@ -299,6 +373,7 @@ The EventLink Team
   `;
 
   return await sendEmail({
+    ignoreSuppression: true,
     to: email,
     subject: "Complete Your EventLink Registration - Verification Required",
     html: htmlContent,
@@ -507,6 +582,7 @@ The EventLink Team
   `;
 
   return await sendEmail({
+    ignoreSuppression: true,
     to: email,
     subject: "Password Reset Request – EventLink",
     html: htmlContent,
@@ -666,7 +742,7 @@ export async function sendWelcomeEmail(params: {
 
   const { freelancerWelcomeEmail, employerWelcomeEmail } = await import("./emailTemplates");
 
-  const baseUrl = "https://eventlink.one";
+  const baseUrl = SITE_URL;
   const unsubscribeUrl = params.unsubscribeToken
     ? `${baseUrl}/unsubscribe?token=${params.unsubscribeToken}`
     : `${baseUrl}/unsubscribe`;

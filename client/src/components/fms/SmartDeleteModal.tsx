@@ -1,10 +1,5 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -22,7 +17,7 @@ interface Props {
 
 export function SmartDeleteModal({ open, onOpenChange, jobId, jobTitle, onDeleted }: Props) {
   const { toast } = useToast();
-  const [step, setStep] = useState<"summary" | "deleting">("summary");
+  const [_step, _setStep] = useState<"summary" | "deleting">("summary");
 
   const { data: summary, isLoading: summaryLoading } = useQuery<{
     enquiryCount: number;
@@ -85,28 +80,34 @@ export function SmartDeleteModal({ open, onOpenChange, jobId, jobTitle, onDelete
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
               You are about to delete{" "}
-              <span className="font-medium text-foreground">"{jobTitle}"</span>.
+              <span className="font-medium text-foreground">&quot;{jobTitle}&quot;</span>.
             </p>
 
             {hasActiveActivity && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-900/20 space-y-3">
+              <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-900/20">
                 <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-amber-600 flex-shrink-0" />
+                  <AlertTriangle className="h-4 w-4 flex-shrink-0 text-amber-600" />
                   <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
                     This job has active activity
                   </p>
                 </div>
                 <div className="space-y-2 text-sm text-amber-700 dark:text-amber-300">
                   {(summary?.enquiryCount ?? 0) > 0 && (
-                    <p>• {summary!.enquiryCount} open availability enquir{summary!.enquiryCount === 1 ? "y" : "ies"}</p>
+                    <p>
+                      • {summary!.enquiryCount} open availability enquir
+                      {summary!.enquiryCount === 1 ? "y" : "ies"}
+                    </p>
                   )}
                   {(summary?.confirmedBookingCount ?? 0) > 0 && (
                     <div>
-                      <p>• {summary!.confirmedBookingCount} confirmed booking{summary!.confirmedBookingCount === 1 ? "" : "s"}:</p>
-                      <div className="mt-1 ml-3 flex flex-wrap gap-1">
+                      <p>
+                        • {summary!.confirmedBookingCount} confirmed booking
+                        {summary!.confirmedBookingCount === 1 ? "" : "s"}:
+                      </p>
+                      <div className="ml-3 mt-1 flex flex-wrap gap-1">
                         {summary!.confirmedBookings.map((b) => (
                           <Badge key={b.id} variant="outline" className="text-xs">
-                            <Users className="h-2.5 w-2.5 mr-1" />
+                            <Users className="mr-1 h-2.5 w-2.5" />
                             {b.freelancerName}
                           </Badge>
                         ))}
@@ -126,7 +127,7 @@ export function SmartDeleteModal({ open, onOpenChange, jobId, jobTitle, onDelete
                     disabled={cancelAndDeleteMutation.isPending}
                   >
                     {cancelAndDeleteMutation.isPending && (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
                     Cancel Bookings & Delete Job
                   </Button>
@@ -136,7 +137,7 @@ export function SmartDeleteModal({ open, onOpenChange, jobId, jobTitle, onDelete
                     disabled={closeJobMutation.isPending}
                   >
                     {closeJobMutation.isPending && (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     )}
                     Close Job Instead (keep bookings)
                   </Button>
@@ -148,7 +149,7 @@ export function SmartDeleteModal({ open, onOpenChange, jobId, jobTitle, onDelete
                   disabled={cancelAndDeleteMutation.isPending}
                 >
                   {cancelAndDeleteMutation.isPending && (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   )}
                   Delete Job
                 </Button>

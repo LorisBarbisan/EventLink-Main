@@ -34,9 +34,9 @@ export function EnquiryArchiveModal({
             Archive enquiry?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            <span className="font-medium text-foreground">{enquiryTitle}</span>{" "}
-            will be moved out of your active list into the archive. You can
-            reactivate it at any time from the Archived view.
+            <span className="font-medium text-foreground">{enquiryTitle}</span> will be moved out of
+            your active list into the archive. You can reactivate it at any time from the Archived
+            view.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -44,7 +44,7 @@ export function EnquiryArchiveModal({
           <AlertDialogAction
             onClick={onConfirm}
             disabled={isPending}
-            className="bg-gray-700 hover:bg-gray-800 text-white"
+            className="bg-gray-700 text-white hover:bg-gray-800"
           >
             {isPending ? "Archiving…" : "Archive"}
           </AlertDialogAction>

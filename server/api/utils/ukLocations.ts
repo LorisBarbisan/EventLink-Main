@@ -102,7 +102,7 @@ export function searchLocalLocations(query: string, limit: number = 8) {
   for (const location of commonUKLocations) {
     if (
       location.name.toLowerCase().startsWith(searchTerm) &&
-      !results.some(r => r.name === location.name)
+      !results.some((r) => r.name === location.name)
     ) {
       results.push({
         name: location.name,
@@ -117,7 +117,7 @@ export function searchLocalLocations(query: string, limit: number = 8) {
   for (const location of commonUKLocations) {
     if (
       location.name.toLowerCase().includes(searchTerm) &&
-      !results.some(r => r.name === location.name)
+      !results.some((r) => r.name === location.name)
     ) {
       results.push({
         name: location.name,

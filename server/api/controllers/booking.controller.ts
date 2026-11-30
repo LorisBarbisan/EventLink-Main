@@ -12,10 +12,13 @@ import {
   users,
   freelancer_profiles,
   recruiter_profiles,
+  earnings_entries,
   type BookingStatus,
   bookingStatusValues,
 } from "../../../shared/schema";
 import { eq, and, desc, or } from "drizzle-orm";
+import { seedEntryFromBooking } from "../services/earnings.service";
+import { storage } from "../../storage";
 
 // The platform stores no phone numbers; the client renders phone conditionally,
 // so booking endpoints return null to keep the response shape stable.
@@ -169,35 +172,71 @@ export async function getFreelancerBookings(req: Request, res: Response) {
           title: jobs.title,
           location: jobs.location,
           eventDate: jobs.event_date,
+          endDate: jobs.end_date,
           payRate: jobs.rate,
+          posterType: jobs.poster_type,
+          status: jobs.status,
         },
         employer: {
           id: users.id,
           firstName: users.first_name,
           lastName: users.last_name,
+          email: users.email,
           companyName: recruiter_profiles.company_name,
           accountPhotoUrl: users.profile_photo_url,
           companyLogoUrl: recruiter_profiles.company_logo_url,
         },
+        earningsEntryId: earnings_entries.id,
+        entryStatus: earnings_entries.status,
+        entryGrossPence: earnings_entries.gross_amount_pence,
+        entryPaidPence: earnings_entries.paid_amount_pence,
+        entryPaidDate: earnings_entries.paid_date,
+        entryWorkDate: earnings_entries.work_date,
       })
       .from(bookings)
       .innerJoin(jobs, eq(bookings.jobId, jobs.id))
       .innerJoin(users, eq(bookings.employerId, users.id))
       .leftJoin(recruiter_profiles, eq(recruiter_profiles.user_id, users.id))
+      .leftJoin(earnings_entries, eq(earnings_entries.booking_id, bookings.id))
       .where(eq(bookings.freelancerId, freelancerId))
       .orderBy(desc(bookings.updatedAt));
 
-    const results = rows.map(({ booking, job, employer }) => ({
-      booking,
-      job,
-      employer: {
-        id: employer.id,
-        firstName: employer.firstName,
-        lastName: employer.lastName,
-        companyName: employer.companyName,
-        profilePicture: employer.companyLogoUrl ?? employer.accountPhotoUrl,
-      },
-    }));
+    const results = rows.map(
+      ({
+        booking,
+        job,
+        employer,
+        earningsEntryId,
+        entryStatus,
+        entryGrossPence,
+        entryPaidPence,
+        entryPaidDate,
+        entryWorkDate,
+      }) => ({
+        booking: {
+          ...booking,
+          earnings_entry_id: earningsEntryId ?? null,
+          entry_status: entryStatus ?? null,
+          entry_gross_pence: entryGrossPence ?? null,
+          entry_paid_pence: entryPaidPence ?? null,
+          entry_paid_date: entryPaidDate ?? null,
+          // The job may have no date; the earnings entry for it usually does
+          entry_work_date: entryWorkDate ?? null,
+        },
+        job,
+        // A direct offer ("Send me a job"): a private, guest-posted job. These
+        // arrived with no application and the employer may have no password yet.
+        isDirectOffer: job.posterType === "guest" && job.status === "private",
+        employer: {
+          id: employer.id,
+          firstName: employer.firstName,
+          lastName: employer.lastName,
+          email: employer.email,
+          companyName: employer.companyName,
+          profilePicture: employer.companyLogoUrl ?? employer.accountPhotoUrl,
+        },
+      })
+    );
 
     return res.json(results);
   } catch (error) {
@@ -248,9 +287,22 @@ export async function getBookingById(req: Request, res: Response) {
       return res.status(404).json({ error: "Booking not found or access denied" });
     }
 
+    const [employer] = await db
+      .select({
+        id: users.id,
+        firstName: users.first_name,
+        lastName: users.last_name,
+        companyName: recruiter_profiles.company_name,
+      })
+      .from(users)
+      .leftJoin(recruiter_profiles, eq(recruiter_profiles.user_id, users.id))
+      .where(eq(users.id, row.booking.employerId))
+      .limit(1);
+
     const result = {
       ...row,
       freelancer: { ...row.freelancer, phone: NO_PHONE },
+      employer: employer ?? null,
     };
 
     const history = await db
@@ -331,10 +383,114 @@ export async function updateBookingStatus(req: Request, res: Response) {
       note: note ?? null,
     });
 
+    if (["confirmed", "briefed", "completed"].includes(toStatus)) {
+      const [job] = await db
+        .select({
+          id: jobs.id,
+          title: jobs.title,
+          company: jobs.company,
+          recruiter_id: jobs.recruiter_id,
+          currency: jobs.currency,
+          event_date: jobs.event_date,
+          end_date: jobs.end_date,
+        })
+        .from(jobs)
+        .where(eq(jobs.id, updated.jobId));
+      if (job) {
+        seedEntryFromBooking(updated, job).catch((err) =>
+          console.error(`seedEntryFromBooking failed for booking ${bookingId}:`, err)
+        );
+      }
+    }
+
+    if (toStatus === "cancelled") {
+      storage
+        .getEarningsEntryByBooking(bookingId)
+        .then((entry) => {
+          if (entry && !entry.invoice_id) {
+            storage
+              .updateEarningsEntry(entry.id, { archived: true })
+              .catch((err) =>
+                console.error(`archive earnings entry failed for booking ${bookingId}:`, err)
+              );
+          }
+        })
+        .catch((err) =>
+          console.error(`getEarningsEntryByBooking failed for booking ${bookingId}:`, err)
+        );
+    }
+
     return res.json(updated);
   } catch (error) {
     console.error("updateBookingStatus error:", error);
     return res.status(500).json({ error: "Failed to update booking status" });
+  }
+}
+
+// ── Report a direct offer (freelancer only) ───────────────
+// The freelancer flags an offer they consider abusive. This records the report
+// for admin oversight; it is not a moderation gate and does not change status.
+export async function reportBooking(req: Request, res: Response) {
+  try {
+    const userId = req.user!.id;
+    const bookingId = parseInt(req.params.id);
+    const { reason } = req.body as { reason?: string };
+
+    if (isNaN(bookingId)) {
+      return res.status(400).json({ error: "Invalid booking ID" });
+    }
+
+    // Only the freelancer the offer was sent to can report it.
+    const [booking] = await db
+      .select()
+      .from(bookings)
+      .where(and(eq(bookings.id, bookingId), eq(bookings.freelancerId, userId)));
+
+    if (!booking) {
+      return res.status(404).json({ error: "Offer not found or access denied" });
+    }
+
+    const [updated] = await db
+      .update(bookings)
+      .set({
+        reported_at: new Date(),
+        report_reason: typeof reason === "string" && reason.trim() ? reason.trim() : "Reported",
+        updatedAt: new Date(),
+      })
+      .where(eq(bookings.id, bookingId))
+      .returning();
+
+    // A report is the only abuse control on the direct-offer link, so it must
+    // reach an admin rather than terminate in a column. Fire-and-forget: a
+    // notification failure must not fail the report.
+    const reasonText =
+      updated.report_reason && updated.report_reason !== "Reported"
+        ? `: "${updated.report_reason}"`
+        : "";
+    storage
+      .listAdminUserIds()
+      .then((adminIds) =>
+        Promise.all(
+          adminIds.map((adminId) =>
+            storage.createNotification({
+              user_id: adminId,
+              type: "system",
+              title: "Direct offer reported",
+              message: `A freelancer reported a direct offer${reasonText}. Review it in the admin direct-offers list.`,
+              priority: "high",
+              related_entity_type: "job",
+              related_entity_id: booking.jobId,
+              action_url: "/admin",
+            } as any)
+          )
+        )
+      )
+      .catch((err) => console.error("Failed to notify admins of reported offer:", err));
+
+    return res.json({ ok: true, booking: updated });
+  } catch (error) {
+    console.error("reportBooking error:", error);
+    return res.status(500).json({ error: "Failed to report the offer" });
   }
 }
 

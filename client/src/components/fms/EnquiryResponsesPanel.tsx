@@ -93,8 +93,7 @@ function ResponseBadge({ value }: { value: ResponseValue }) {
     return <Badge className="bg-green-500 text-white hover:bg-green-500">Yes</Badge>;
   if (value === "maybe")
     return <Badge className="bg-amber-500 text-white hover:bg-amber-500">Maybe</Badge>;
-  if (value === "no")
-    return <Badge className="bg-red-500 text-white hover:bg-red-500">No</Badge>;
+  if (value === "no") return <Badge className="bg-red-500 text-white hover:bg-red-500">No</Badge>;
   return (
     <Badge variant="outline" className="text-muted-foreground">
       Awaiting response
@@ -107,7 +106,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
+export function EnquiryResponsesPanel({ enquiryId, _onClose }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -129,8 +128,7 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
   // ── Mutations ────────────────────────────────────────────
 
   const cancelMutation = useMutation({
-    mutationFn: () =>
-      apiRequest(`/api/enquiries/${enquiryId}/cancel`, { method: "PATCH" }),
+    mutationFn: () => apiRequest(`/api/enquiries/${enquiryId}/cancel`, { method: "PATCH" }),
     onSuccess: () => {
       toast({ title: "Enquiry cancelled", description: "All freelancers have been notified." });
       queryClient.invalidateQueries({ queryKey: ["/api/enquiries"] });
@@ -211,39 +209,31 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
 
   function handleCancel() {
     if (
-      window.confirm(
-        "Cancel this availability enquiry? All freelancers will be notified by email."
-      )
+      window.confirm("Cancel this availability enquiry? All freelancers will be notified by email.")
     ) {
       cancelMutation.mutate();
     }
   }
 
   function handleRemove(fId: number, name: string) {
-    if (
-      window.confirm(
-        `Remove ${name} from this enquiry? They will be notified by email.`
-      )
-    ) {
+    if (window.confirm(`Remove ${name} from this enquiry? They will be notified by email.`)) {
       removeMutation.mutate(fId);
     }
   }
 
   function toggleAddId(id: number) {
-    setSelectedAddIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedAddIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
   // ── Loading ──────────────────────────────────────────────
 
   if (isLoading) {
     return (
-      <div className="p-5 space-y-3">
+      <div className="space-y-3 p-5">
         {[1, 2, 3].map((i) => (
           <div key={i} className="flex items-center gap-3">
             <Skeleton className="h-10 w-10 rounded-full" />
-            <div className="space-y-1 flex-1">
+            <div className="flex-1 space-y-1">
               <Skeleton className="h-4 w-1/3" />
               <Skeleton className="h-3 w-1/4" />
             </div>
@@ -267,12 +257,12 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
   const availableCrew = crew.filter((c) => !existingFreelancerIds.has(c.user_id));
 
   return (
-    <div className="p-5 space-y-5">
+    <div className="space-y-5 p-5">
       {/* ── Enquiry header ── */}
       <div className="space-y-3">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="space-y-1 flex-1 min-w-0">
-            <h4 className="font-semibold text-base truncate">{enquiry.eventTitle}</h4>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h4 className="truncate text-base font-semibold">{enquiry.eventTitle}</h4>
             <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
               <span className="flex items-center gap-1">
                 <CalendarDays className="h-3.5 w-3.5" />
@@ -307,11 +297,11 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
 
           {/* Action buttons — active only */}
           {isActive && (
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex flex-shrink-0 items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 text-xs gap-1"
+                className="h-8 gap-1 text-xs"
                 onClick={() => setAddOpen(true)}
               >
                 <UserPlus className="h-3.5 w-3.5" />
@@ -320,7 +310,7 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 text-xs gap-1"
+                className="h-8 gap-1 text-xs"
                 onClick={() => setEditOpen(true)}
               >
                 <Pencil className="h-3.5 w-3.5" />
@@ -329,7 +319,7 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 text-xs gap-1 text-destructive border-destructive/40 hover:bg-destructive/10"
+                className="h-8 gap-1 border-destructive/40 text-xs text-destructive hover:bg-destructive/10"
                 onClick={handleCancel}
                 disabled={cancelMutation.isPending}
               >
@@ -361,7 +351,7 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
 
       {/* ── Response rows ── */}
       {sorted.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-4">No responses yet.</p>
+        <p className="py-4 text-center text-sm text-muted-foreground">No responses yet.</p>
       ) : (
         <div className="divide-y">
           {sorted.map(({ response: resp, profile, user }) => {
@@ -377,12 +367,12 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
                 className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4"
               >
                 {/* Avatar + name */}
-                <div className="flex items-center gap-3 flex-1 min-w-0">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
                   {photo ? (
                     <img
                       src={photo}
                       alt={fullName}
-                      className="h-10 w-10 rounded-full object-cover flex-shrink-0"
+                      className="h-10 w-10 flex-shrink-0 rounded-full object-cover"
                     />
                   ) : (
                     <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-orange-100">
@@ -390,10 +380,8 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
                     </div>
                   )}
                   <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{fullName}</p>
-                    {title && (
-                      <p className="text-xs text-muted-foreground truncate">{title}</p>
-                    )}
+                    <p className="truncate text-sm font-medium">{fullName}</p>
+                    {title && <p className="truncate text-xs text-muted-foreground">{title}</p>}
                   </div>
                 </div>
 
@@ -401,8 +389,8 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
                 <div className="flex flex-col gap-1 sm:items-end">
                   <ResponseBadge value={resp.response} />
                   {resp.responseNote && (
-                    <p className="text-xs italic text-muted-foreground max-w-xs text-right">
-                      "{resp.responseNote}"
+                    <p className="max-w-xs text-right text-xs italic text-muted-foreground">
+                      &quot;{resp.responseNote}&quot;
                     </p>
                   )}
                   {resp.respondedAt && (
@@ -414,7 +402,7 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
 
                 {/* Book Now / Booked chip */}
                 {resp.response === "yes" && (
-                  <div className="sm:ml-2 flex-shrink-0">
+                  <div className="flex-shrink-0 sm:ml-2">
                     {resp.convertedToBookingId ? (
                       <Badge className="bg-green-100 text-green-700 hover:bg-green-100">
                         Booked
@@ -424,7 +412,7 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
                         size="sm"
                         disabled={convertMutation.isPending}
                         onClick={() => convertMutation.mutate(resp.id)}
-                        className="bg-orange-500 hover:bg-orange-600 h-8 text-xs"
+                        className="h-8 bg-orange-500 text-xs hover:bg-orange-600"
                       >
                         {convertMutation.isPending && (
                           <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />
@@ -440,7 +428,7 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-8 w-8 p-0 flex-shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    className="h-8 w-8 flex-shrink-0 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => handleRemove(resp.freelancerId, fullName)}
                     disabled={removeMutation.isPending}
                     title={`Remove ${fullName}`}
@@ -466,23 +454,29 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
       )}
 
       {/* ── Add Freelancers Dialog ── */}
-      <Dialog open={addOpen} onOpenChange={(o) => { setAddOpen(o); if (!o) setSelectedAddIds([]); }}>
+      <Dialog
+        open={addOpen}
+        onOpenChange={(o) => {
+          setAddOpen(o);
+          if (!o) setSelectedAddIds([]);
+        }}
+      >
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Add Freelancers</DialogTitle>
           </DialogHeader>
           {availableCrew.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-4 text-center">
+            <p className="py-4 text-center text-sm text-muted-foreground">
               {crew.length === 0
                 ? "No crew members saved yet."
                 : "All your saved crew are already on this enquiry."}
             </p>
           ) : (
-            <div className="divide-y max-h-72 overflow-y-auto">
+            <div className="max-h-72 divide-y overflow-y-auto">
               {availableCrew.map((c) => (
                 <label
                   key={c.user_id}
-                  className="flex items-center gap-3 py-3 cursor-pointer hover:bg-muted/40 px-1 rounded"
+                  className="flex cursor-pointer items-center gap-3 rounded px-1 py-3 hover:bg-muted/40"
                 >
                   <Checkbox
                     checked={selectedAddIds.includes(c.user_id)}
@@ -492,27 +486,32 @@ export function EnquiryResponsesPanel({ enquiryId, onClose }: Props) {
                     <img
                       src={c.profile_image_url}
                       alt={`${c.first_name} ${c.last_name}`}
-                      className="h-8 w-8 rounded-full object-cover flex-shrink-0"
+                      className="h-8 w-8 flex-shrink-0 rounded-full object-cover"
                     />
                   ) : (
-                    <div className="h-8 w-8 rounded-full bg-orange-100 flex items-center justify-center flex-shrink-0">
+                    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-orange-100">
                       <User className="h-4 w-4 text-orange-600" />
                     </div>
                   )}
                   <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">
+                    <p className="truncate text-sm font-medium">
                       {c.first_name} {c.last_name}
                     </p>
-                    {c.title && (
-                      <p className="text-xs text-muted-foreground truncate">{c.title}</p>
-                    )}
+                    {c.title && <p className="truncate text-xs text-muted-foreground">{c.title}</p>}
                   </div>
                 </label>
               ))}
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => { setAddOpen(false); setSelectedAddIds([]); }}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setAddOpen(false);
+                setSelectedAddIds([]);
+              }}
+            >
               Cancel
             </Button>
             <Button
@@ -573,7 +572,7 @@ function EditEnquiryDialog({ enquiry, open, onOpenChange, onSave, isPending }: E
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Enquiry Details</DialogTitle>
         </DialogHeader>

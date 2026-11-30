@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SafetyMenu } from "@/components/SafetyMenu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -16,7 +17,7 @@ import {
   Message,
 } from "@/lib/utils/user";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, MessageCircle, Send } from "lucide-react";
+import { ArrowLeft, MessageCircle, Paperclip, Send } from "lucide-react";
 
 const URL_REGEX = /https?:\/\/[^\s<>"']+/g;
 
@@ -337,6 +338,7 @@ export function MessagingInterface({ initialConversationId }: Props) {
           {/* Chat header */}
           <div className="flex items-center gap-3 border-b border-border bg-background px-4 py-3">
             <Button
+              aria-label="Back to conversations"
               variant="ghost"
               size="icon"
               className="h-8 w-8 lg:hidden"
@@ -383,6 +385,14 @@ export function MessagingInterface({ initialConversationId }: Props) {
                       </p>
                     </div>
                   </a>
+                )}
+                {!isUserDeleted(activeConv.otherUser) && (
+                  <SafetyMenu
+                    userId={activeConv.otherUser.id}
+                    name={getDisplayName(activeConv.otherUser)}
+                    conversationId={activeConv.id}
+                    className="ml-auto h-8 w-8 shrink-0"
+                  />
                 )}
               </>
             ) : (
@@ -447,6 +457,55 @@ export function MessagingInterface({ initialConversationId }: Props) {
                             <p className="whitespace-pre-wrap break-words leading-relaxed">
                               {renderWithLinks(msg.content, isMyMessage)}
                             </p>
+                            {msg.attachments?.map((att) => (
+                              <button
+                                key={att.id}
+                                type="button"
+                                className={`mt-2 flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium underline-offset-2 hover:underline ${
+                                  isMyMessage
+                                    ? "bg-primary-foreground/10 text-primary-foreground"
+                                    : "bg-black/5 text-amber-900"
+                                }`}
+                                onClick={async () => {
+                                  // PDFs open in a new browser tab. The tab is opened now,
+                                  // inside the click, so the popup blocker allows it.
+                                  const isPdf = /\.pdf$/i.test(att.original_filename);
+                                  const tab = isPdf ? window.open("", "_blank") : null;
+                                  try {
+                                    const res = await fetch(`/api/attachments/${att.id}/download`, {
+                                      headers: {
+                                        Authorization: `Bearer ${localStorage.getItem("auth_token")}`,
+                                      },
+                                    });
+                                    if (!res.ok) throw new Error(await res.text());
+                                    const raw = await res.blob();
+                                    const blob = isPdf
+                                      ? new Blob([raw], { type: "application/pdf" })
+                                      : raw;
+                                    const url = URL.createObjectURL(blob);
+                                    if (tab) {
+                                      tab.location.href = url;
+                                    } else {
+                                      const a = document.createElement("a");
+                                      a.href = url;
+                                      a.download = att.original_filename;
+                                      a.click();
+                                    }
+                                    // Revoking at once can cut the open or download short
+                                    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                                  } catch {
+                                    tab?.close();
+                                    toast({
+                                      title: "Could not download attachment",
+                                      variant: "destructive",
+                                    });
+                                  }
+                                }}
+                              >
+                                <Paperclip className="h-3 w-3 shrink-0" />
+                                {att.original_filename}
+                              </button>
+                            ))}
                             <p
                               className={`mt-1 text-[10px] ${
                                 isSystemMessage
@@ -496,6 +555,7 @@ export function MessagingInterface({ initialConversationId }: Props) {
                     className="rounded-full border-none bg-muted focus-visible:ring-1"
                   />
                   <Button
+                    aria-label="Send message"
                     size="icon"
                     onClick={handleSendMessage}
                     disabled={!newMessage.trim()}

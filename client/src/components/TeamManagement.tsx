@@ -255,6 +255,7 @@ export function TeamManagement() {
                             )}
                           {member.userId !== user?.companyId && member.userId !== user?.id && (
                             <Button
+                              aria-label="Remove team member"
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8 text-destructive hover:text-destructive"

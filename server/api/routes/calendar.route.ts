@@ -1,55 +1,40 @@
-﻿import express from "express";
-import { authenticateJWT } from "../middleware/auth.middleware.js";
-import { requireRole } from "../middleware/role.middleware.js";
-import { requireFmsAccess } from "../middleware/subscription.middleware.js";
+import { Router } from "express";
+import { authenticateJWT } from "../middleware/auth.middleware";
 import {
   getCalendarStatus,
-  connectGoogle,
+  initiateGoogleConnect,
   googleCallback,
-  connectOutlook,
-  outlookCallback,
-  syncCalendar,
-  disconnectCalendar,
-} from "../controllers/calendar.controller.js";
+  triggerSync,
+  disconnect,
+  updatePreferences,
+  googleWebhookHandler,
+  listAvailability,
+  setAvailability,
+  deleteAvailability,
+  getExternalEvents,
+} from "../controllers/calendar.controller";
 
-const calendarRouter = express.Router();
+const calendarRouter = Router();
 
-calendarRouter.get(
-  "/status",
-  authenticateJWT,
-  requireRole("recruiter"),
-  requireFmsAccess(),
-  getCalendarStatus
-);
-calendarRouter.get(
-  "/google/connect",
-  authenticateJWT,
-  requireRole("recruiter"),
-  requireFmsAccess(),
-  connectGoogle
-);
+// Status & preferences (authenticated)
+calendarRouter.get("/status", authenticateJWT, getCalendarStatus);
+calendarRouter.patch("/preferences", authenticateJWT, updatePreferences);
+calendarRouter.post("/sync", authenticateJWT, triggerSync);
+calendarRouter.delete("/disconnect", authenticateJWT, disconnect);
+
+// OAuth flows (redirect — no auth middleware; uid rides in state)
+calendarRouter.get("/google/connect", authenticateJWT, initiateGoogleConnect);
 calendarRouter.get("/google/callback", googleCallback);
-calendarRouter.get(
-  "/outlook/connect",
-  authenticateJWT,
-  requireRole("recruiter"),
-  requireFmsAccess(),
-  connectOutlook
-);
-calendarRouter.get("/outlook/callback", outlookCallback);
-calendarRouter.post(
-  "/sync",
-  authenticateJWT,
-  requireRole("recruiter"),
-  requireFmsAccess(),
-  syncCalendar
-);
-calendarRouter.delete(
-  "/disconnect",
-  authenticateJWT,
-  requireRole("recruiter"),
-  requireFmsAccess(),
-  disconnectCalendar
-);
+
+// Webhooks (unauthenticated — Google push notifications)
+calendarRouter.post("/webhook/google", googleWebhookHandler);
+
+// External calendar events (opt-in read)
+calendarRouter.get("/external-events", authenticateJWT, getExternalEvents);
+
+// Availability
+calendarRouter.get("/availability", authenticateJWT, listAvailability);
+calendarRouter.put("/availability", authenticateJWT, setAvailability);
+calendarRouter.delete("/availability/:date", authenticateJWT, deleteAvailability);
 
 export default calendarRouter;

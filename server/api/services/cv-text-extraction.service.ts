@@ -19,17 +19,23 @@ export class CvTextExtractionService {
       // Prefer direct GCS download (no Replit signed-URL sidecar). Fall back to signed GET URL.
       try {
         buffer = await ObjectStorageService.downloadObjectBuffer(cvFileUrl);
-        console.log(`📥 Downloaded CV via GCS (${buffer.length} bytes), contentType: ${contentType}`);
+        console.log(
+          `📥 Downloaded CV via GCS (${buffer.length} bytes), contentType: ${contentType}`
+        );
       } catch (directErr) {
         console.warn("📥 GCS direct download failed, trying signed URL:", directErr);
         const signedGetUrl = await ObjectStorageService.getDownloadUrl(cvFileUrl);
         const dlResponse = await fetch(signedGetUrl);
         if (!dlResponse.ok) {
-          throw new Error(`Failed to download CV from storage: ${dlResponse.status} ${await dlResponse.text().catch(() => "")}`);
+          throw new Error(
+            `Failed to download CV from storage: ${dlResponse.status} ${await dlResponse.text().catch(() => "")}`
+          );
         }
         const arrayBuffer = await dlResponse.arrayBuffer();
         buffer = Buffer.from(arrayBuffer);
-        console.log(`📥 Downloaded CV via signed URL: ${buffer.length} bytes, contentType: ${contentType}`);
+        console.log(
+          `📥 Downloaded CV via signed URL: ${buffer.length} bytes, contentType: ${contentType}`
+        );
       }
     }
 
@@ -43,9 +49,7 @@ export class CvTextExtractionService {
       contentType?.includes("vnd.openxmlformats") ||
       cvFileUrl.toLowerCase().includes(".docx");
 
-    const isDoc =
-      contentType?.includes("msword") ||
-      cvFileUrl.toLowerCase().includes(".doc");
+    const isDoc = contentType?.includes("msword") || cvFileUrl.toLowerCase().includes(".doc");
 
     let rawText = "";
 
@@ -58,15 +62,17 @@ export class CvTextExtractionService {
     }
 
     if (!rawText || rawText.trim().length < 20) {
-      throw new Error("Could not extract readable text from CV. The file may be image-based or corrupt.");
+      throw new Error(
+        "Could not extract readable text from CV. The file may be image-based or corrupt."
+      );
     }
 
     console.log(`📄 Raw text extracted: ${rawText.length} chars`);
     const cleanText = this.cleanText(rawText);
     const lines = cleanText
       .split("\n")
-      .map(l => l.trim())
-      .filter(l => l.length > 0);
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
 
     return { rawText, cleanText, lines };
   }
@@ -96,16 +102,19 @@ export class CvTextExtractionService {
   }
 
   private cleanText(raw: string): string {
-    return raw
-      .replace(/\r\n/g, "\n")
-      .replace(/\r/g, "\n")
-      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, " ")
-      .replace(/[•·▪▸►–—]/g, "-")
-      .replace(/[""'']/g, '"')
-      .replace(/\t/g, "  ")
-      .replace(/ {3,}/g, "  ")
-      .replace(/\n{4,}/g, "\n\n\n")
-      .trim();
+    return (
+      raw
+        .replace(/\r\n/g, "\n")
+        .replace(/\r/g, "\n")
+        // eslint-disable-next-line no-control-regex
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, " ")
+        .replace(/[•·▪▸►–—]/g, "-")
+        .replace(/[""'']/g, '"')
+        .replace(/\t/g, "  ")
+        .replace(/ {3,}/g, "  ")
+        .replace(/\n{4,}/g, "\n\n\n")
+        .trim()
+    );
   }
 }
 

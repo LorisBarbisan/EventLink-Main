@@ -92,8 +92,8 @@ export const handleWebhook = async (req: Request, res: Response) => {
           tier,
           status: sub.status as any,
           trialEndsAt: sub.trial_end ? new Date(sub.trial_end * 1000) : null,
-          currentPeriodEnd: sub.current_period_end
-            ? new Date(sub.current_period_end * 1000)
+          currentPeriodEnd: (sub as any).current_period_end
+            ? new Date((sub as any).current_period_end * 1000)
             : null,
           cancelAtPeriodEnd: sub.cancel_at_period_end,
         });
@@ -101,8 +101,7 @@ export const handleWebhook = async (req: Request, res: Response) => {
           try {
             const employer = await storage.getUser(employerId);
             const profile = await storage.getRecruiterProfile(employerId);
-            const teamName =
-              profile?.company_name ?? employer?.first_name ?? "My Team";
+            const teamName = profile?.company_name ?? employer?.first_name ?? "My Team";
             await storage.createTeamAccount(employerId, teamName);
           } catch (teamErr: any) {
             console.error("Auto-create team account failed:", teamErr.message);

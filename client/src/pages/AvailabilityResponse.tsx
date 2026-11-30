@@ -3,7 +3,17 @@ import { useParams, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, CheckCircle, XCircle, CalendarDays, Clock, MapPin, Briefcase, DollarSign, AlertCircle } from "lucide-react";
+import {
+  Loader2,
+  CheckCircle,
+  XCircle,
+  CalendarDays,
+  Clock,
+  MapPin,
+  Briefcase,
+  DollarSign,
+  AlertCircle,
+} from "lucide-react";
 
 type ResponseValue = "yes" | "no" | "maybe" | null;
 
@@ -37,23 +47,24 @@ const RESPONSE_LABELS: Record<string, string> = {
 
 // ── Confirmation page (/availability/responded) ───────────
 function RespondedPage() {
-  const [searchParams] = typeof window !== "undefined"
-    ? [new URLSearchParams(window.location.search)]
-    : [new URLSearchParams()];
+  const [searchParams] =
+    typeof window !== "undefined"
+      ? [new URLSearchParams(window.location.search)]
+      : [new URLSearchParams()];
   const r = searchParams.get("r") as ResponseValue;
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="flex min-h-screen flex-col bg-gray-50">
       <header className="bg-gradient-to-r from-[#D8690E] to-[#ff8c42] px-6 py-5">
-        <h1 className="text-2xl font-bold text-white text-center">EventLink</h1>
+        <h1 className="text-center text-2xl font-bold text-white">EventLink</h1>
       </header>
       <main className="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center">
         <CheckCircle className="mb-5 h-16 w-16 text-green-500" />
         <h2 className="mb-2 text-2xl font-bold">Response recorded</h2>
         {r && (
           <p className="mb-4 text-lg text-muted-foreground">
-            <span className="font-medium text-foreground">{RESPONSE_LABELS[r] ?? r}</span> — we've
-            let the employer know.
+            <span className="font-medium text-foreground">{RESPONSE_LABELS[r] ?? r}</span> —
+            we&apos;ve let the employer know.
           </p>
         )}
         <p className="text-sm text-muted-foreground">You can close this page.</p>
@@ -115,11 +126,7 @@ function ResponseForm() {
     submitResponse(oneClickR, undefined, true);
   }, [loadState]);
 
-  async function submitResponse(
-    response: ResponseValue,
-    noteText?: string,
-    redirect = false
-  ) {
+  async function submitResponse(response: ResponseValue, noteText?: string, redirect = false) {
     if (!response) return;
     setSubmitState("pending");
     try {
@@ -142,9 +149,9 @@ function ResponseForm() {
   // ── Loading ──────────────────────────────────────────────
   if (loadState === "loading" || (oneClickR && submitState === "pending")) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col">
+      <div className="flex min-h-screen flex-col bg-gray-50">
         <header className="bg-gradient-to-r from-[#D8690E] to-[#ff8c42] px-6 py-5">
-          <h1 className="text-2xl font-bold text-white text-center">EventLink</h1>
+          <h1 className="text-center text-2xl font-bold text-white">EventLink</h1>
         </header>
         <main className="flex flex-1 flex-col items-center justify-center gap-4">
           <Loader2 className="h-10 w-10 animate-spin text-orange-500" />
@@ -157,9 +164,9 @@ function ResponseForm() {
   // ── Error ────────────────────────────────────────────────
   if (loadState === "error") {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col">
+      <div className="flex min-h-screen flex-col bg-gray-50">
         <header className="bg-gradient-to-r from-[#D8690E] to-[#ff8c42] px-6 py-5">
-          <h1 className="text-2xl font-bold text-white text-center">EventLink</h1>
+          <h1 className="text-center text-2xl font-bold text-white">EventLink</h1>
         </header>
         <main className="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center">
           <AlertCircle className="mb-4 h-12 w-12 text-destructive" />
@@ -175,9 +182,9 @@ function ResponseForm() {
   // ── Confirmed / done ─────────────────────────────────────
   if (submitState === "done" && confirmedResponse) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col">
+      <div className="flex min-h-screen flex-col bg-gray-50">
         <header className="bg-gradient-to-r from-[#D8690E] to-[#ff8c42] px-6 py-5">
-          <h1 className="text-2xl font-bold text-white text-center">EventLink</h1>
+          <h1 className="text-center text-2xl font-bold text-white">EventLink</h1>
         </header>
         <main className="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center">
           <CheckCircle className="mb-5 h-16 w-16 text-green-500" />
@@ -186,7 +193,7 @@ function ResponseForm() {
             <span className="font-medium text-foreground">
               {RESPONSE_LABELS[confirmedResponse]}
             </span>{" "}
-            — we've let the employer know.
+            — we&apos;ve let the employer know.
           </p>
           <p className="text-sm text-muted-foreground">You can close this page.</p>
           <div className="mt-10 text-xs text-muted-foreground">
@@ -201,12 +208,12 @@ function ResponseForm() {
   const alreadyResponded = !!data!.response.response;
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="flex min-h-screen flex-col bg-gray-50">
       <header className="bg-gradient-to-r from-[#D8690E] to-[#ff8c42] px-6 py-5">
-        <h1 className="text-2xl font-bold text-white text-center">EventLink</h1>
+        <h1 className="text-center text-2xl font-bold text-white">EventLink</h1>
       </header>
 
-      <main className="flex-1 px-4 py-8 max-w-lg mx-auto w-full">
+      <main className="mx-auto w-full max-w-lg flex-1 px-4 py-8">
         {/* Already-responded notice */}
         {alreadyResponded && (
           <div className="mb-5 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -225,52 +232,72 @@ function ResponseForm() {
         </h2>
 
         {/* Event details card */}
-        <div className="mb-6 rounded-lg border bg-white overflow-hidden shadow-sm">
-          <div className="bg-orange-50 px-4 py-3 border-b">
-            <h3 className="font-semibold text-base">{enquiry.eventTitle}</h3>
+        <div className="mb-6 overflow-hidden rounded-lg border bg-white shadow-sm">
+          <div className="border-b bg-orange-50 px-4 py-3">
+            <h3 className="text-base font-semibold">{enquiry.eventTitle}</h3>
           </div>
           <div className="divide-y text-sm">
-            <DetailRow icon={<CalendarDays className="h-4 w-4" />} label="Date" value={enquiry.eventDate} />
+            <DetailRow
+              icon={<CalendarDays className="h-4 w-4" />}
+              label="Date"
+              value={enquiry.eventDate}
+            />
             {enquiry.callTime && (
-              <DetailRow icon={<Clock className="h-4 w-4" />} label="Call time" value={enquiry.callTime} />
+              <DetailRow
+                icon={<Clock className="h-4 w-4" />}
+                label="Call time"
+                value={enquiry.callTime}
+              />
             )}
             {enquiry.venueAddress && (
-              <DetailRow icon={<MapPin className="h-4 w-4" />} label="Venue" value={enquiry.venueAddress} />
+              <DetailRow
+                icon={<MapPin className="h-4 w-4" />}
+                label="Venue"
+                value={enquiry.venueAddress}
+              />
             )}
             {enquiry.roleRequired && (
-              <DetailRow icon={<Briefcase className="h-4 w-4" />} label="Role" value={enquiry.roleRequired} />
+              <DetailRow
+                icon={<Briefcase className="h-4 w-4" />}
+                label="Role"
+                value={enquiry.roleRequired}
+              />
             )}
             {enquiry.agreedRate && (
-              <DetailRow icon={<DollarSign className="h-4 w-4" />} label="Rate" value={enquiry.agreedRate} />
+              <DetailRow
+                icon={<DollarSign className="h-4 w-4" />}
+                label="Rate"
+                value={enquiry.agreedRate}
+              />
             )}
           </div>
           {enquiry.additionalNotes && (
-            <div className="px-4 py-3 border-t bg-blue-50 text-sm text-blue-800">
+            <div className="border-t bg-blue-50 px-4 py-3 text-sm text-blue-800">
               {enquiry.additionalNotes}
             </div>
           )}
         </div>
 
         {/* Response buttons — stacked for mobile-first */}
-        <div className="flex flex-col gap-3 mb-4">
+        <div className="mb-4 flex flex-col gap-3">
           <Button
             size="lg"
             className={`w-full justify-start gap-3 text-base font-semibold ${
               selected === "yes"
-                ? "bg-green-600 hover:bg-green-700 text-white ring-2 ring-green-300"
-                : "bg-green-600 hover:bg-green-700 text-white opacity-90"
+                ? "bg-green-600 text-white ring-2 ring-green-300 hover:bg-green-700"
+                : "bg-green-600 text-white opacity-90 hover:bg-green-700"
             }`}
             onClick={() => setSelected("yes")}
             disabled={submitState === "pending"}
           >
-            ✓ Yes, I'm available
+            ✓ Yes, I&apos;m available
           </Button>
           <Button
             size="lg"
             className={`w-full justify-start gap-3 text-base font-semibold ${
               selected === "maybe"
-                ? "bg-orange-500 hover:bg-orange-600 text-white ring-2 ring-orange-300"
-                : "bg-orange-500 hover:bg-orange-600 text-white opacity-90"
+                ? "bg-orange-500 text-white ring-2 ring-orange-300 hover:bg-orange-600"
+                : "bg-orange-500 text-white opacity-90 hover:bg-orange-600"
             }`}
             onClick={() => setSelected("maybe")}
             disabled={submitState === "pending"}
@@ -307,7 +334,7 @@ function ResponseForm() {
         {selected && (
           <Button
             size="lg"
-            className="w-full bg-[#1E3A5F] hover:bg-[#152d4a] text-white text-base font-semibold"
+            className="w-full bg-[#1E3A5F] text-base font-semibold text-white hover:bg-[#152d4a]"
             disabled={submitState === "pending"}
             onClick={() => submitResponse(selected, note || undefined)}
           >
@@ -317,7 +344,7 @@ function ResponseForm() {
         )}
       </main>
 
-      <footer className="py-6 text-center text-xs text-muted-foreground border-t bg-white">
+      <footer className="border-t bg-white py-6 text-center text-xs text-muted-foreground">
         EventLink — The UK Events Industry Network
       </footer>
     </div>
@@ -335,8 +362,8 @@ function DetailRow({
 }) {
   return (
     <div className="flex items-center gap-3 px-4 py-2.5">
-      <span className="text-muted-foreground shrink-0">{icon}</span>
-      <span className="text-muted-foreground w-24 shrink-0">{label}</span>
+      <span className="shrink-0 text-muted-foreground">{icon}</span>
+      <span className="w-24 shrink-0 text-muted-foreground">{label}</span>
       <span className="font-medium">{value}</span>
     </div>
   );

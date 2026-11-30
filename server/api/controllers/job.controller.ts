@@ -1,19 +1,23 @@
 import {
   insertJobSchema,
   insertFreelancerJobSchema,
-  insertJobLinkViewSchema,
   availability_enquiries,
   bookings as bookings_table,
-  jobs as jobs_table,
-  users,
+  jobs as users,
 } from "@shared/schema";
+import {
+  completeJobRecords,
+  jobsDueForCompletion,
+  snoozeJobCompletion,
+} from "../services/job-completion.service";
+import { filledPositions } from "../services/hire.service";
 import type { Request, Response } from "express";
 import { storage } from "../../storage";
 import { db } from "../config/db";
 import { eq, and, ne, inArray, sql } from "drizzle-orm";
 import { sendUrgentJobNotification } from "../services/job-notification-scheduler.service";
 import { sendJobClosureEmails } from "../services/job-closure-email.service";
-import { ownsEmployerCompany } from "../utils/team.util";
+import { getEmployerCompanyId, ownsEmployerCompany } from "../utils/team.util";
 import { assignBatchWindow } from "../utils/batch-window.util";
 
 // Get job by ID
@@ -48,7 +52,13 @@ export async function getJobById(req: Request, res: Response) {
       if (!isOwner && currentUser.role === "freelancer") {
         const apps = await storage.getFreelancerApplications(currentUser.id);
         const hasInviteOrApplication = apps.some((app) => app.job_id === jobId);
-        if (!hasInviteOrApplication) {
+        // A booking is a stronger claim on a job than an application — a direct
+        // offer arrives as an `enquired` booking with no application — so it
+        // also proves the freelancer was invited to this private job.
+        const hasBooking = hasInviteOrApplication
+          ? true
+          : Boolean(await storage.getBookingByJobAndFreelancer(jobId, currentUser.id));
+        if (!hasInviteOrApplication && !hasBooking) {
           return res.status(403).json({ error: "This job is only accessible via invitation." });
         }
       }
@@ -96,6 +106,15 @@ export async function getJobPresets(req: Request, res: Response) {
 export async function getJobsByRecruiter(req: Request, res: Response) {
   try {
     const recruiterId = parseInt(req.params.recruiterId);
+    const user = (req as any).user;
+    // Every status, unpublished included: only the company itself or an admin.
+    // 404 rather than 403, so it doesn't confirm which ids exist.
+    if (
+      Number.isNaN(recruiterId) ||
+      (user.role !== "admin" && getEmployerCompanyId(req) !== recruiterId)
+    ) {
+      return res.status(404).json({ error: "Not found" });
+    }
     const jobs = await storage.getJobsByRecruiterId(recruiterId);
     res.set("Cache-Control", "no-store");
     res.json(jobs);
@@ -239,7 +258,10 @@ export async function createFreelancerJob(req: Request, res: Response) {
 // Update job
 export async function updateJob(req: Request, res: Response) {
   try {
-    const jobId = parseInt(req.params.jobId);
+    const jobId = Number(req.params.jobId);
+    if (!Number.isInteger(jobId) || jobId <= 0) {
+      return res.status(400).json({ error: "Invalid job id" });
+    }
 
     // Check if user is authorized to update this job
     if (!(req as any).user) {
@@ -261,6 +283,16 @@ export async function updateJob(req: Request, res: Response) {
     const result = insertJobSchema.partial().safeParse(req.body);
     if (!result.success) {
       return res.status(400).json({ error: "Invalid input", details: result.error.issues });
+    }
+
+    // Can't need fewer people than are already hired
+    if (result.data.positions !== undefined) {
+      const filled = await filledPositions(jobId);
+      if (result.data.positions < filled) {
+        return res.status(400).json({
+          error: `${filled} ${filled === 1 ? "person is" : "people are"} already hired, so the job needs at least ${filled}.`,
+        });
+      }
     }
 
     const updatedJob = await storage.updateJob(jobId, result.data);
@@ -446,6 +478,102 @@ export async function closeJob(req: Request, res: Response) {
   }
 }
 
+// Crew count for a job: how many it needs, how many are hired (derived)
+export async function getJobCrew(req: Request, res: Response) {
+  try {
+    const jobId = parseInt(req.params.jobId);
+    if (Number.isNaN(jobId)) return res.status(400).json({ error: "Invalid job ID" });
+    const job = await storage.getJobById(jobId);
+    if (!job) return res.status(404).json({ error: "Job not found" });
+    const user = (req as any).user;
+    const effectiveId = (req as any).companyId ?? user.id;
+    const isFreelancerOwner = job.is_freelancer_posted && job.posted_by_user_id === user.id;
+    if (user.role !== "admin" && job.recruiter_id !== effectiveId && !isFreelancerOwner) {
+      return res.status(403).json({ error: "Not authorized" });
+    }
+    const filled = await filledPositions(jobId);
+    return res.json({
+      positions: Math.max(1, Number((job as any).positions ?? 1)),
+      filled,
+      status: job.status,
+    });
+  } catch (err) {
+    console.error("getJobCrew error:", err);
+    return res.status(500).json({ error: "Failed to load crew count" });
+  }
+}
+
+// The day-after prompt: the employer's finished jobs not yet marked completed
+export async function getJobsDueForCompletion(req: Request, res: Response) {
+  try {
+    const user = (req as any).user;
+    const effectiveId = (req as any).companyId ?? user.id;
+    return res.json(await jobsDueForCompletion(effectiveId));
+  } catch (err) {
+    console.error("getJobsDueForCompletion error:", err);
+    return res.status(500).json({ error: "Failed to load finished jobs" });
+  }
+}
+
+// "Not yet": don't ask again today (it completes on its own after 7 days)
+export async function snoozeCompletion(req: Request, res: Response) {
+  try {
+    const jobId = parseInt(req.params.jobId);
+    if (Number.isNaN(jobId)) return res.status(400).json({ error: "Invalid job ID" });
+    const job = await storage.getJobById(jobId);
+    if (!job) return res.status(404).json({ error: "Job not found" });
+    const effectiveId = (req as any).companyId ?? (req as any).user.id;
+    if (job.recruiter_id !== effectiveId) return res.status(403).json({ error: "Not authorized" });
+    await snoozeJobCompletion(jobId);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("snoozeCompletion error:", err);
+    return res.status(500).json({ error: "Failed" });
+  }
+}
+
+// Mark a job as completed (event happened successfully)
+export async function completeJob(req: Request, res: Response) {
+  try {
+    const jobId = parseInt(req.params.jobId);
+    if (Number.isNaN(jobId)) return res.status(400).json({ error: "Invalid job ID" });
+    if (!(req as any).user) return res.status(401).json({ error: "Not authenticated" });
+
+    const job = await storage.getJobById(jobId);
+    if (!job) return res.status(404).json({ error: "Job not found" });
+
+    const userId = (req as any).user.id;
+    const effectiveId = (req as any).companyId ?? userId;
+    const isFreelancerOwner = job.is_freelancer_posted && job.posted_by_user_id === userId;
+
+    // Also allow a freelancer who has a hired booking on this job
+    let isHiredFreelancer = false;
+    if ((req as any).user.role === "freelancer") {
+      const applications = await storage.getJobApplications(jobId);
+      isHiredFreelancer = applications.some(
+        (a) => a.freelancer_id === userId && a.status === "hired"
+      );
+    }
+
+    if (
+      (req as any).user.role !== "admin" &&
+      job.recruiter_id !== effectiveId &&
+      !isFreelancerOwner &&
+      !isHiredFreelancer
+    ) {
+      return res.status(403).json({ error: "Not authorized" });
+    }
+
+    await completeJobRecords(jobId);
+    const updatedJob = await storage.getJobById(jobId);
+
+    return res.json(updatedJob);
+  } catch (err) {
+    console.error("completeJob error:", err);
+    return res.status(500).json({ error: "Failed to complete job" });
+  }
+}
+
 // Reopen a closed job (sets status back to 'private' — not posted until recruiter manually publishes)
 export async function reopenJob(req: Request, res: Response) {
   try {
@@ -542,7 +670,10 @@ export async function deleteJob(req: Request, res: Response) {
       });
     }
 
-    await storage.deleteJob(jobId);
+    // Soft delete: hides the job from all listings but keeps the row, so
+    // freelancers who applied retain their application history (a hard delete
+    // cascades job_applications away).
+    await storage.softDeleteJob(jobId);
 
     res.set("Cache-Control", "no-store");
     res.json({

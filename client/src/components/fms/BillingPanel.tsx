@@ -70,7 +70,7 @@ export function BillingPanel() {
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="p-6 space-y-3">
+        <CardContent className="space-y-3 p-6">
           <Skeleton className="h-6 w-48" />
           <Skeleton className="h-4 w-72" />
           <Skeleton className="h-9 w-40" />
@@ -80,14 +80,16 @@ export function BillingPanel() {
   }
 
   // NOT SUBSCRIBED
-  if (!sub || !sub.subscribed && sub.status !== "past_due" && sub.status !== "canceled") {
+  if (!sub || (!sub.subscribed && sub.status !== "past_due" && sub.status !== "canceled")) {
     return (
       <Card>
-        <CardContent className="p-6 text-center space-y-4">
+        <CardContent className="space-y-4 p-6 text-center">
           <CreditCard className="mx-auto h-12 w-12 text-muted-foreground" />
           <div>
-            <p className="font-semibold text-lg">You're not currently subscribed to EventLink FMS</p>
-            <p className="text-sm text-muted-foreground mt-1">
+            <p className="text-lg font-semibold">
+              You&apos;re not currently subscribed to EventLink FMS
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
               Start your 14-day free trial to unlock all crew management features.
             </p>
           </div>
@@ -106,16 +108,16 @@ export function BillingPanel() {
   if (sub.status === "trialing") {
     return (
       <Card>
-        <CardContent className="p-6 space-y-4">
+        <CardContent className="space-y-4 p-6">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-green-600" />
-            <Badge className="bg-green-100 text-green-700 border-0">Free Trial Active</Badge>
+            <Badge className="border-0 bg-green-100 text-green-700">Free Trial Active</Badge>
           </div>
           <div>
             <p className="font-semibold">
               Your {tierLabel(sub.tier)} trial ends on {formatDate(sub.trialEndsAt)}.
             </p>
-            <p className="text-sm text-muted-foreground mt-1">
+            <p className="mt-1 text-sm text-muted-foreground">
               After this date your card will be charged {tierPrice(sub.tier)} per month.
             </p>
           </div>
@@ -136,14 +138,14 @@ export function BillingPanel() {
   if (sub.status === "active") {
     return (
       <Card>
-        <CardContent className="p-6 space-y-4">
-          <div className="flex items-center gap-2 flex-wrap">
+        <CardContent className="space-y-4 p-6">
+          <div className="flex flex-wrap items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-green-600" />
-            <Badge className="bg-green-100 text-green-700 border-0">
+            <Badge className="border-0 bg-green-100 text-green-700">
               {tierLabel(sub.tier)} — Active
             </Badge>
             {sub.cancelAtPeriodEnd && (
-              <Badge className="bg-amber-100 text-amber-700 border-0">
+              <Badge className="border-0 bg-amber-100 text-amber-700">
                 Cancels on {formatDate(sub.currentPeriodEnd)}
               </Badge>
             )}
@@ -175,10 +177,10 @@ export function BillingPanel() {
   if (sub.status === "past_due") {
     return (
       <Card className="border-red-200">
-        <CardContent className="p-6 space-y-4">
+        <CardContent className="space-y-4 p-6">
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-red-600" />
-            <Badge className="bg-red-100 text-red-700 border-0">Payment Failed</Badge>
+            <Badge className="border-0 bg-red-100 text-red-700">Payment Failed</Badge>
           </div>
           <p className="text-sm text-muted-foreground">
             Your last payment failed. Please update your payment method to maintain access.
@@ -199,7 +201,7 @@ export function BillingPanel() {
   // CANCELED
   return (
     <Card>
-      <CardContent className="p-6 space-y-4">
+      <CardContent className="space-y-4 p-6">
         <div className="flex items-center gap-2">
           <XCircle className="h-5 w-5 text-gray-400" />
           <Badge variant="secondary">Subscription Cancelled</Badge>
@@ -207,7 +209,10 @@ export function BillingPanel() {
         <p className="text-sm text-muted-foreground">
           Your subscription has ended. Resubscribe to regain FMS access.
         </p>
-        <Button onClick={() => setLocation("/pricing")} className="bg-orange-500 hover:bg-orange-600">
+        <Button
+          onClick={() => setLocation("/pricing")}
+          className="bg-orange-500 hover:bg-orange-600"
+        >
           Resubscribe
         </Button>
       </CardContent>

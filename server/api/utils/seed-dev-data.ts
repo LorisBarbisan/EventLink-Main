@@ -9,7 +9,6 @@ dotenv.config();
 import { db } from "../config/db";
 import {
   freelancer_profiles,
-  job_applications,
   recruiter_profiles,
   teamMembers,
   users,

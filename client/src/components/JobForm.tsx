@@ -1,22 +1,16 @@
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { CountrySelect } from "@/components/ui/country-select";
+import { CountrySelect, countryCodeFor, DEFAULT_COUNTRY } from "@/components/ui/country-select";
 import { GlobalLocationInput } from "@/components/ui/global-location-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import type { JobFormData } from "@shared/types";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 const CURRENCIES = [
   { code: "GBP", symbol: "£", label: "GBP (£)" },
@@ -59,7 +53,7 @@ export function JobForm({
     {
       title: initialData?.title || "",
       location: initialData?.location || "",
-      country: initialData?.country || "",
+      country: initialData?.country || DEFAULT_COUNTRY,
       currency: initialData?.currency || "GBP",
       rate: initialData?.rate || "",
       description: initialData?.description || "",
@@ -67,6 +61,7 @@ export function JobForm({
       end_date: initialData?.end_date || "",
       start_time: initialData?.start_time || "",
       end_time: initialData?.end_time || "",
+      positions: String(initialData?.positions ?? 1),
     }
   );
 
@@ -90,8 +85,15 @@ export function JobForm({
 
   const currencySymbol = CURRENCIES.find((c) => c.code === formData.currency)?.symbol || "£";
 
+  const positionsNum = Number(formData.positions ?? "1");
+  const positionsValid = Number.isInteger(positionsNum) && positionsNum >= 1 && positionsNum <= 50;
   const isValid =
-    formData.title && formData.location && formData.country && formData.rate && formData.event_date;
+    formData.title &&
+    formData.location &&
+    formData.country &&
+    formData.rate &&
+    formData.event_date &&
+    positionsValid;
 
   return (
     <Card>
@@ -142,10 +144,11 @@ export function JobForm({
           </div>
         </div>
 
-        <div>
+        <div data-help="form.postJob.location">
           <GlobalLocationInput
             id="job-location"
             label="City / Location *"
+            countryCode={countryCodeFor(formData.country)}
             value={formData.location}
             onChange={(v) => handleInputChange("location", v)}
             placeholder="Start typing a city..."
@@ -156,21 +159,18 @@ export function JobForm({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div>
             <Label htmlFor="job-currency">Currency</Label>
-            <Select
+            <SearchableSelect
               value={formData.currency || "GBP"}
-              onValueChange={(v) => handleInputChange("currency", v)}
-            >
-              <SelectTrigger id="job-currency">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {CURRENCIES.map((c) => (
-                  <SelectItem key={c.code} value={c.code}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={(v) => handleInputChange("currency", v)}
+              id="job-currency"
+              options={CURRENCIES.map((c) => ({
+                value: c.code,
+                label: c.label,
+                keywords: [c.symbol],
+              }))}
+              searchPlaceholder="Type a currency code or symbol"
+              emptyLabel="No currencies match"
+            />
           </div>
           <div>
             <Label htmlFor="job-rate" data-help="form.postJob.rate">
@@ -195,6 +195,21 @@ export function JobForm({
               onChange={(e) => handleInputChange("event_date", e.target.value)}
               data-testid="input-start-date"
             />
+          </div>
+          <div>
+            <Label htmlFor="positions">How many people do you need?</Label>
+            <Input
+              id="positions"
+              type="number"
+              min={1}
+              max={50}
+              step={1}
+              value={formData.positions ?? "1"}
+              onChange={(e) => handleInputChange("positions", e.target.value)}
+            />
+            {!positionsValid && (
+              <p className="mt-1 text-xs text-destructive">Between 1 and 50 people.</p>
+            )}
           </div>
         </div>
 

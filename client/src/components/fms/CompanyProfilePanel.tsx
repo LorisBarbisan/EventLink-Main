@@ -23,7 +23,6 @@ import {
   Globe,
   Linkedin,
   Instagram,
-  Twitter,
   Phone,
   MapPin,
   Shield,
@@ -169,7 +168,7 @@ function TagSelector({
   options,
   selected,
   onChange,
-  placeholder,
+  _placeholder,
 }: {
   options: string[];
   selected: string[];
@@ -237,7 +236,7 @@ function ProfileCompletionBar({ profile }: { profile: any }) {
       </div>
       {pct < 100 && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Complete your profile so freelancers know who they're working with.
+          Complete your profile so freelancers know who they&apos;re working with.
         </p>
       )}
     </div>
@@ -354,7 +353,8 @@ export function CompanyProfilePanel() {
         <div>
           <h2 className="text-xl font-semibold">Edit Company Profile</h2>
           <p className="text-sm text-muted-foreground">
-            Public details are visible to freelancers. Accounting & legal fields are for your records only and are never shown publicly.
+            Public details are visible to freelancers. Accounting & legal fields are for your
+            records only and are never shown publicly.
           </p>
         </div>
         <div className="flex gap-2">

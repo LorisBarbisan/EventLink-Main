@@ -20,7 +20,7 @@ export default function Settings() {
     return (
       <Layout>
         <div className="container mx-auto px-4 py-8">
-          <div className="max-w-2xl mx-auto space-y-6">
+          <div className="mx-auto max-w-2xl space-y-6">
             <Skeleton className="h-8 w-48" />
             <Skeleton className="h-64 w-full" />
             <Skeleton className="h-32 w-full" />
@@ -37,7 +37,7 @@ export default function Settings() {
   return (
     <Layout>
       <div className="container mx-auto px-4 py-8">
-        <div className="max-w-2xl mx-auto space-y-6">
+        <div className="mx-auto max-w-2xl space-y-6">
           <div>
             <h1 className="text-3xl font-bold">Settings</h1>
             <p className="text-muted-foreground">Manage your account settings and preferences.</p>

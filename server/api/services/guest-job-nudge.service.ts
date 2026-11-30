@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "crypto";
-import cron from "node-cron";
+import { reportError } from "../utils/error-reporting";
+import { LOCK, scheduleExclusive } from "../utils/scheduled-lock";
 import { storage } from "../../storage";
 import { sendGuestJobNudge } from "./guest-job-email.service";
 
@@ -40,11 +41,14 @@ async function processNudges(): Promise<void> {
 
 export function registerGuestJobNudgeScheduler(): void {
   // Run at the top of every hour
-  cron.schedule("0 * * * *", async () => {
+  scheduleExclusive(LOCK.GUEST_JOB_NUDGE, "0 * * * *", async () => {
     try {
       await processNudges();
     } catch (err) {
-      console.error("[guest-nudge] Scheduler error:", err);
+      reportError(err, {
+        tags: { kind: "scheduled-job" },
+        extra: { where: "[guest-nudge] Scheduler error:" },
+      });
     }
   });
 

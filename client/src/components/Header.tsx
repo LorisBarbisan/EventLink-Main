@@ -10,31 +10,28 @@ import { useAuth } from "@/hooks/useAuth";
 import { useInsuranceAccess } from "@/hooks/useIsUkFreelancer";
 import { Menu, MessageSquare, Plus, ShieldCheck, Star } from "lucide-react";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 
 interface HeaderProps {
   onFeedbackClick: () => void;
+  dark?: boolean;
 }
 
-export const Header = ({ onFeedbackClick }: HeaderProps) => {
+export const Header = ({ onFeedbackClick, dark = false }: HeaderProps) => {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
   const [showInviteDialog, setShowInviteDialog] = useState(false);
   const [showInsuranceDialog, setShowInsuranceDialog] = useState(false);
   const insuranceAccess = useInsuranceAccess();
 
-  const { data: subData } = useQuery<{ subscribed: boolean }>({
-    queryKey: ["/api/subscription/status"],
-    enabled: user?.role === "recruiter",
-    staleTime: 60_000,
-  });
-  const isFmsSubscribed = user?.role === "recruiter" && subData?.subscribed === true;
-
-  // Freelancers get the gradient action buttons on the right, so the nav sits
-  // beside them (right-aligned). Everyone else (logged out, employers, admins)
-  // has a lighter right side, so the nav is centred instead.
   const isFreelancer = user?.role === "freelancer";
+
+  const bg = dark ? "#192743" : "#F4F2EE";
+  const logoText = dark ? "text-white" : "text-foreground";
+  const navLinkClass = dark
+    ? "text-sm text-white/70 transition-colors hover:text-white lg:text-base"
+    : "text-sm text-muted-foreground transition-colors hover:text-foreground lg:text-base";
+  const borderClass = dark ? "border-b border-white/10 shadow-sm" : "border-b shadow-sm";
 
   const logo = (
     <Link
@@ -43,30 +40,18 @@ export const Header = ({ onFeedbackClick }: HeaderProps) => {
       data-testid="link-logo"
     >
       <EventLinkLogo size={48} />
-      <span
-        className="hidden text-2xl font-bold md:inline"
-        style={{ color: isFmsSubscribed ? "#E8610A" : "hsl(var(--foreground))" }}
-      >
-        EventLink
-      </span>
+      <span className={`hidden text-2xl font-bold md:inline ${logoText}`}>EventLink</span>
     </Link>
   );
 
   const navLinks = (
-    <nav
-      className="hidden items-center space-x-3 sm:flex lg:space-x-4 xl:space-x-6"
-      style={isFmsSubscribed ? { color: "rgba(255,255,255,0.80)" } : {}}
-    >
-      <Link
-        to="/jobs"
-        className="whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground lg:text-base"
-        data-testid="link-jobs"
-      >
+    <nav className="hidden items-center space-x-3 sm:flex lg:space-x-4 xl:space-x-6">
+      <Link to="/jobs" className={`whitespace-nowrap ${navLinkClass}`} data-testid="link-jobs">
         Find Jobs
       </Link>
       <Link
         to="/freelancers"
-        className="whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground lg:text-base"
+        className={`whitespace-nowrap ${navLinkClass}`}
         data-testid="link-freelancers"
       >
         Find Crew
@@ -79,14 +64,14 @@ export const Header = ({ onFeedbackClick }: HeaderProps) => {
             setLocation("/auth");
           }
         }}
-        className="text-sm text-muted-foreground transition-colors hover:text-foreground lg:text-base"
+        className={navLinkClass}
         data-testid="button-dashboard"
       >
         Dashboard
       </button>
       <button
         onClick={onFeedbackClick}
-        className="flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground lg:text-base"
+        className={`flex items-center gap-1 ${navLinkClass}`}
         data-testid="button-feedback"
       >
         <MessageSquare className="h-4 w-4" />
@@ -132,8 +117,8 @@ export const Header = ({ onFeedbackClick }: HeaderProps) => {
       )}
 
       {user ? (
-        <div className="flex items-center space-x-1 sm:space-x-2" style={isFmsSubscribed ? { color: "#ffffff" } : {}}>
-          <NotificationSystem userId={user.id} />
+        <div className="flex items-center space-x-1 sm:space-x-2">
+          <NotificationSystem userId={user.id} dark={dark} />
           <UserMenu />
         </div>
       ) : (
@@ -151,7 +136,13 @@ export const Header = ({ onFeedbackClick }: HeaderProps) => {
 
       <Sheet>
         <SheetTrigger asChild>
-          <Button variant="ghost" size="icon" className="sm:hidden" style={isFmsSubscribed ? { color: "#ffffff" } : {}}>
+          <Button
+            aria-label="Open menu"
+            variant="ghost"
+            size="icon"
+            className="sm:hidden"
+            style={{ color: dark ? "white" : undefined }}
+          >
             <Menu className="h-6 w-6" />
           </Button>
         </SheetTrigger>
@@ -163,14 +154,7 @@ export const Header = ({ onFeedbackClick }: HeaderProps) => {
   );
 
   return (
-    <header
-      className="border-b shadow-sm"
-      style={
-        isFmsSubscribed
-          ? { backgroundColor: "#192743", borderColor: "#253558", borderBottomWidth: "3px", borderBottomStyle: "solid", borderBottomColor: "#E8610A" }
-          : { backgroundColor: "#F4F2EE" }
-      }
-    >
+    <header className={borderClass} style={{ backgroundColor: bg }}>
       <div className="container mx-auto px-3 py-3 sm:px-4 lg:py-4">
         {isFreelancer ? (
           <div className="flex items-center justify-between gap-4">

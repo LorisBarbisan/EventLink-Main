@@ -4,6 +4,7 @@ import {
   createRecruiterProfile,
   getAllFreelancers,
   getAllRecruiterProfiles,
+  getCardToken,
   getFreelancerProfile,
   getProfilePhoto,
   getRecruiterProfile,
@@ -12,7 +13,7 @@ import {
   updateFreelancerProfile,
   updateRecruiterProfile,
 } from "../controllers/profile.controller";
-import { authenticateJWT } from "../middleware/auth.middleware";
+import { authenticateJWT, authenticateOptionalJWT } from "../middleware/auth.middleware";
 import { resolveCompanyId } from "../middleware/team.middleware";
 
 export function registerProfileRoutes(app: Express) {
@@ -22,8 +23,11 @@ export function registerProfileRoutes(app: Express) {
   // Serve freelancer profile photo as a real image (used by OG tags for social previews)
   app.get("/api/profile-photo/:userId", getProfilePhoto);
 
+  // Get/create card share token for the authenticated freelancer (must be before /:userId)
+  app.get("/api/freelancer/card-token", authenticateJWT, getCardToken);
+
   // Get freelancer profile
-  app.get("/api/freelancer/:userId", getFreelancerProfile);
+  app.get("/api/freelancer/:userId", authenticateOptionalJWT, getFreelancerProfile);
 
   // Create freelancer profile
   app.post("/api/freelancer", authenticateJWT, createFreelancerProfile);

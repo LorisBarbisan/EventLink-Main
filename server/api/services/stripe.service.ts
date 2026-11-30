@@ -6,7 +6,7 @@ if (!stripeKey) {
 }
 
 export const stripe = new Stripe(stripeKey ?? "sk_test_disabled", {
-  apiVersion: "2024-06-20",
+  apiVersion: "2026-09-30.endive",
 });
 
 const PRICE_IDS = {
@@ -42,7 +42,7 @@ export async function createCheckoutSession(
   const session = await stripe.checkout.sessions.create({
     customer: customerId,
     mode: "subscription",
-    payment_method_types: ["card"],
+
     line_items: [{ price: priceId, quantity: 1 }],
     subscription_data: {
       trial_period_days: 14,

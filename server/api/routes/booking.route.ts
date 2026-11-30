@@ -15,6 +15,7 @@ import {
   getBookingById,
   updateBookingStatus,
   updateBookingDetails,
+  reportBooking,
   getBookingsByJob,
   getBookingsSummary,
   getCalendarBookings,
@@ -36,6 +37,7 @@ router.get("/calendar", ...fms, getCalendarBookings);
 
 // ── Freelancer routes ─────────────────────────────────────
 router.get("/freelancer", requireRole("freelancer"), getFreelancerBookings);
+router.post("/:id/report", requireRole("freelancer"), reportBooking);
 
 // ── Shared routes (both parties) ──────────────────────────
 router.get("/:id", getBookingById);

@@ -8,6 +8,7 @@ import bcrypt from "bcryptjs";
 import { canManageTeam, resolveTeamContextForUser } from "../utils/team.util";
 import { computeUserRole, generateJWTToken } from "../utils/auth.util";
 import { storage } from "../../storage";
+import { SITE_URL } from "../config/site";
 
 // ── Helpers ───────────────────────────────────────────────
 
@@ -179,7 +180,8 @@ export async function inviteTeamMember(req: Request, res: Response) {
       return res.json({ success: true, message: "Member is already active" });
     }
 
-    const inviteUrl = `https://eventlink.one/join-team?token=${token}`;
+    // Send invitation email
+    const inviteUrl = `${SITE_URL}/join-team?token=${token}`;
     const roleLabel = role.charAt(0).toUpperCase() + role.slice(1);
 
     const html = `
@@ -215,7 +217,7 @@ export async function inviteTeamMember(req: Request, res: Response) {
       <p style="color:#999;font-size:13px;">This invitation expires in 7 days.</p>
     </div>
     <div class="footer">
-      <p>The EventLink Team &middot; <a href="https://eventlink.one">eventlink.one</a></p>
+      <p>The EventLink Team &middot; <a href="${SITE_URL}">eventlink.one</a></p>
       <p>You received this because someone at ${companyName} invited you to EventLink.</p>
     </div>
   </div>

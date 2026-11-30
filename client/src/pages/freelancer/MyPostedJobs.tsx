@@ -4,16 +4,9 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { CountrySelect } from "@/components/ui/country-select";
+import { CountrySelect, countryCodeFor, DEFAULT_COUNTRY } from "@/components/ui/country-select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { GlobalLocationInput } from "@/components/ui/global-location-input";
@@ -53,6 +46,8 @@ import {
   XCircle,
 } from "lucide-react";
 import type { Job } from "@shared/types";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { fmtDate } from "@shared/dates";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
   active: { label: "Live", color: "text-green-700", bg: "bg-green-100" },
@@ -120,7 +115,7 @@ interface PostJobFormData {
 const EMPTY_FORM: PostJobFormData = {
   title: "",
   location: "",
-  country: "",
+  country: DEFAULT_COUNTRY,
   currency: "GBP",
   rate: "",
   description: "",
@@ -241,7 +236,7 @@ export default function MyPostedJobs() {
     setForm({
       title: job.title,
       location: job.location,
-      country: job.country || "",
+      country: job.country || DEFAULT_COUNTRY,
       currency: (job as any).currency || "GBP",
       rate: job.rate,
       description: job.description,
@@ -403,6 +398,7 @@ export default function MyPostedJobs() {
                     <GlobalLocationInput
                       id="location"
                       value={form.location}
+                      countryCode={countryCodeFor(form.country)}
                       onChange={(v) => setForm((f) => ({ ...f, location: v }))}
                       placeholder="Start typing a city..."
                     />
@@ -412,21 +408,18 @@ export default function MyPostedJobs() {
                 <div className="grid grid-cols-3 gap-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="currency">Currency</Label>
-                    <Select
+                    <SearchableSelect
                       value={form.currency}
-                      onValueChange={(v) => setForm((f) => ({ ...f, currency: v }))}
-                    >
-                      <SelectTrigger id="currency">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {CURRENCIES.map((c) => (
-                          <SelectItem key={c.code} value={c.code}>
-                            {c.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      onChange={(v) => setForm((f) => ({ ...f, currency: v }))}
+                      id="currency"
+                      options={CURRENCIES.map((c) => ({
+                        value: c.code,
+                        label: c.label,
+                        keywords: [c.symbol],
+                      }))}
+                      searchPlaceholder="Type a currency code or symbol"
+                      emptyLabel="No currencies match"
+                    />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="rate">Rate * ({currencySymbol})</Label>
@@ -832,23 +825,26 @@ function AllApplicationsView({ jobs, isLoading }: { jobs: Job[]; isLoading: bool
     <div className="space-y-4">
       {jobsWithApps.length > 1 && (
         <div className="flex items-center gap-2">
-          <Label className="shrink-0 text-sm">Filter by job:</Label>
-          <Select
+          <Label htmlFor="posted-jobs-filter" className="shrink-0 text-sm">
+            Filter by job:
+          </Label>
+          <SearchableSelect
+            id="posted-jobs-filter"
             value={String(selectedJobId)}
-            onValueChange={(v) => setSelectedJobId(v === "all" ? "all" : parseInt(v))}
-          >
-            <SelectTrigger className="w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All jobs</SelectItem>
-              {jobsWithApps.map((j) => (
-                <SelectItem key={j.id} value={String(j.id)}>
-                  {j.title}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={(v) => setSelectedJobId(v === "all" ? "all" : parseInt(v))}
+            options={jobsWithApps.map((j) => ({
+              value: String(j.id),
+              label: j.title,
+              sublabel: [j.location, j.event_date ? fmtDate(j.event_date) : null]
+                .filter(Boolean)
+                .join(" · "),
+            }))}
+            pinned={[{ value: "all", label: "All jobs" }]}
+            searchPlaceholder="Type a job, location or date"
+            emptyLabel="No jobs match"
+            className="w-64"
+            aria-label="Filter by job"
+          />
         </div>
       )}
       {filteredJobs.map((job) => (

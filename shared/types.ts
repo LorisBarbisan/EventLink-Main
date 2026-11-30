@@ -12,6 +12,8 @@ export interface User {
   password_reset_token?: string | null;
   password_reset_expires?: Date | null;
   auth_provider?: "email" | "google" | "facebook" | "linkedin";
+  subscription_tier?: "free" | "pro" | null;
+  id_verified?: boolean | null;
   google_id?: string | null;
   facebook_id?: string | null;
   linkedin_id?: string | null;
@@ -38,7 +40,6 @@ export interface FreelancerProfile {
   state_province?: string;
   experience_years?: number;
   skills: string[];
-  portfolio_url?: string;
   linkedin_url?: string;
   website_url?: string;
   availability_status: "available" | "busy" | "unavailable";
@@ -154,11 +155,18 @@ export interface FreelancerFormData {
   state_province: string;
   experience_years: string;
   skills: string[];
-  portfolio_url: string;
   linkedin_url: string;
   website_url: string;
   availability_status: "available" | "busy" | "unavailable";
   profile_photo_url: string;
+  phone?: string;
+  contact_email?: string;
+  card_dark_mode?: boolean;
+  profile_theme?: {
+    accent?: string;
+    font?: "inter" | "playfair" | "poppins" | "space-grotesk";
+    section_order?: string[];
+  };
 }
 
 export interface RecruiterFormData {
@@ -185,4 +193,5 @@ export interface JobFormData {
   end_date?: string; // End date (optional)
   start_time?: string; // Start time (optional)
   end_time?: string; // End time (optional)
+  positions?: string; // How many people the job needs (1–50)
 }

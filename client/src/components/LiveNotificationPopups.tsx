@@ -19,7 +19,7 @@ export function LiveNotificationPopups({ enabled = true }: LiveNotificationPopup
     if (!user?.id || !enabled) return;
 
     // Subscribe to WebSocket events
-    const unsubscribe = subscribe(data => {
+    const unsubscribe = subscribe((data) => {
       // Handle different types of real-time events
       switch (data.type) {
         case "new_message":
