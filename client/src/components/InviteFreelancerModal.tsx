@@ -1,4 +1,5 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { pressable } from "@/lib/a11y";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -143,7 +144,8 @@ export function InviteFreelancerModal({
             </DialogTitle>
           </div>
           <DialogDescription className="text-gray-500 text-sm">
-            Invite freelancers to apply for "{jobTitle}". They will receive an email notification.
+            Invite freelancers to apply for &ldquo;{jobTitle}&rdquo;. They will receive an email
+            notification.
           </DialogDescription>
         </DialogHeader>
 
@@ -188,7 +190,9 @@ export function InviteFreelancerModal({
                                 ? "border-orange-200 bg-orange-50"
                                 : "border-transparent hover:bg-gray-50"
                           }`}
-                          onClick={() => !hasExistingRelation && toggleSelection(freelancer.user_id)}
+                          {...pressable(
+                            () => !hasExistingRelation && toggleSelection(freelancer.user_id)
+                          )}
                         >
                           <div className="flex items-center gap-3">
                             <Avatar className="h-10 w-10">
