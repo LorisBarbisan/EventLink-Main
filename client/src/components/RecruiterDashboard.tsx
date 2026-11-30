@@ -1103,7 +1103,6 @@ export default function SimplifiedRecruiterDashboard() {
                                 e.stopPropagation();
                                 unsaveCrewMutation.mutate(freelancer.user_id);
                               }}
-                              title="Remove from My Crew"
                               aria-label="Remove from My Crew"
                             >
                               <Bookmark className="h-4 w-4 fill-current" />
