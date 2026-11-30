@@ -1,15 +1,30 @@
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { CountrySelect, countryCodeFor, DEFAULT_COUNTRY } from "@/components/ui/country-select";
+import { GlobalLocationInput } from "@/components/ui/global-location-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { UKLocationInput } from "@/components/ui/uk-location-input";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import type { JobFormData } from "@shared/types";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+
+const CURRENCIES = [
+  { code: "GBP", symbol: "£", label: "GBP (£)" },
+  { code: "USD", symbol: "$", label: "USD ($)" },
+  { code: "EUR", symbol: "€", label: "EUR (€)" },
+  { code: "AUD", symbol: "A$", label: "AUD (A$)" },
+  { code: "CAD", symbol: "C$", label: "CAD (C$)" },
+  { code: "ZAR", symbol: "R", label: "ZAR (R)" },
+  { code: "SEK", symbol: "kr", label: "SEK (kr)" },
+  { code: "NOK", symbol: "kr", label: "NOK (kr)" },
+  { code: "DKK", symbol: "kr", label: "DKK (kr)" },
+  { code: "JPY", symbol: "¥", label: "JPY (¥)" },
+  { code: "AED", symbol: "د.إ", label: "AED (د.إ)" },
+];
 
 interface JobFormProps {
   initialData?: any;
@@ -26,54 +41,59 @@ export function JobForm({
   isSubmitting,
   isEditing = false,
 }: JobFormProps) {
-  const persistenceKey = isEditing && initialData?.id
-    ? `job_edit_${initialData.id}`
-    : !isEditing && initialData?.id
-      ? `job_duplicate_${initialData.id}`
-      : "job_new";
+  const persistenceKey =
+    isEditing && initialData?.id
+      ? `job_edit_${initialData.id}`
+      : !isEditing && initialData?.id
+        ? `job_duplicate_${initialData.id}`
+        : "job_new";
 
   const [formData, setFormData, clearFormData, isDirty] = usePersistentState<JobFormData>(
     persistenceKey,
     {
       title: initialData?.title || "",
       location: initialData?.location || "",
+      country: initialData?.country || DEFAULT_COUNTRY,
+      currency: initialData?.currency || "GBP",
       rate: initialData?.rate || "",
       description: initialData?.description || "",
       event_date: initialData?.event_date || "",
       end_date: initialData?.end_date || "",
       start_time: initialData?.start_time || "",
       end_time: initialData?.end_time || "",
+      positions: String(initialData?.positions ?? 1),
     }
   );
 
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
-  const hasAdditionalDetails = !!(initialData?.end_date || initialData?.start_time || initialData?.end_time || initialData?.description);
+  const hasAdditionalDetails = !!(
+    initialData?.end_date ||
+    initialData?.start_time ||
+    initialData?.end_time ||
+    initialData?.description
+  );
   const [showAdditional, setShowAdditional] = useState(hasAdditionalDetails);
 
   const handleInputChange = (field: keyof JobFormData, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleLocationChange = (value: string, _locationData?: any) => {
-    setFormData((prev) => ({ ...prev, location: value }));
-  };
-
   const handleSubmit = (status: "active" | "private") => {
     onSubmit(formData, status);
-    if (!isEditing) {
-      clearFormData();
-    } else {
-      clearFormData();
-    }
+    clearFormData();
   };
 
+  const currencySymbol = CURRENCIES.find((c) => c.code === formData.currency)?.symbol || "£";
+
+  const positionsNum = Number(formData.positions ?? "1");
+  const positionsValid = Number.isInteger(positionsNum) && positionsNum >= 1 && positionsNum <= 50;
   const isValid =
     formData.title &&
     formData.location &&
+    formData.country &&
     formData.rate &&
-    formData.event_date;
-
-  const hasOptionalData = formData.end_date || formData.start_time || formData.end_time || formData.description;
+    formData.event_date &&
+    positionsValid;
 
   return (
     <Card>
@@ -114,20 +134,48 @@ export function JobForm({
             />
           </div>
           <div>
-            <UKLocationInput
-              id="job-location"
-              label="Location *"
-              value={formData.location}
-              onChange={handleLocationChange}
-              placeholder="Start typing a UK location..."
-              data-testid="input-job-location"
+            <Label htmlFor="country">Country *</Label>
+            <CountrySelect
+              id="country"
+              value={formData.country || ""}
+              onChange={(v) => handleInputChange("country", v)}
+              placeholder="Select country..."
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div data-help="form.postJob.location">
+          <GlobalLocationInput
+            id="job-location"
+            label="City / Location *"
+            countryCode={countryCodeFor(formData.country)}
+            value={formData.location}
+            onChange={(v) => handleInputChange("location", v)}
+            placeholder="Start typing a city..."
+            data-testid="input-job-location"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div>
-            <Label htmlFor="job-rate">Rate * (£)</Label>
+            <Label htmlFor="job-currency">Currency</Label>
+            <SearchableSelect
+              value={formData.currency || "GBP"}
+              onChange={(v) => handleInputChange("currency", v)}
+              id="job-currency"
+              options={CURRENCIES.map((c) => ({
+                value: c.code,
+                label: c.label,
+                keywords: [c.symbol],
+              }))}
+              searchPlaceholder="Type a currency code or symbol"
+              emptyLabel="No currencies match"
+            />
+          </div>
+          <div>
+            <Label htmlFor="job-rate" data-help="form.postJob.rate">
+              Rate * ({currencySymbol})
+            </Label>
             <Input
               id="job-rate"
               value={formData.rate}
@@ -137,7 +185,9 @@ export function JobForm({
             />
           </div>
           <div>
-            <Label htmlFor="start-date">Start Date *</Label>
+            <Label htmlFor="start-date" data-help="form.postJob.event_date">
+              Start Date *
+            </Label>
             <Input
               id="start-date"
               type="date"
@@ -146,6 +196,21 @@ export function JobForm({
               data-testid="input-start-date"
             />
           </div>
+          <div>
+            <Label htmlFor="positions">How many people do you need?</Label>
+            <Input
+              id="positions"
+              type="number"
+              min={1}
+              max={50}
+              step={1}
+              value={formData.positions ?? "1"}
+              onChange={(e) => handleInputChange("positions", e.target.value)}
+            />
+            {!positionsValid && (
+              <p className="mt-1 text-xs text-destructive">Between 1 and 50 people.</p>
+            )}
+          </div>
         </div>
 
         <button
@@ -153,7 +218,11 @@ export function JobForm({
           onClick={() => setShowAdditional(!showAdditional)}
           className="flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100"
         >
-          {showAdditional ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          {showAdditional ? (
+            <ChevronDown className="h-4 w-4" />
+          ) : (
+            <ChevronRight className="h-4 w-4" />
+          )}
           Additional Details (optional)
         </button>
 
@@ -196,7 +265,9 @@ export function JobForm({
             </div>
 
             <div>
-              <Label htmlFor="job-description">Job Description</Label>
+              <Label htmlFor="job-description" data-help="form.postJob.description">
+                Job Description
+              </Label>
               <Textarea
                 id="job-description"
                 value={formData.description}
@@ -214,7 +285,11 @@ export function JobForm({
             onClick={() => handleSubmit("private")}
             disabled={isSubmitting || !isValid}
             data-testid="button-post-job"
-            className={isValid ? "bg-gradient-primary text-white hover:bg-primary-hover font-semibold" : "opacity-40"}
+            className={
+              isValid
+                ? "bg-gradient-primary hover:bg-primary-hover font-semibold text-white"
+                : "opacity-40"
+            }
           >
             {isSubmitting ? "Creating..." : isEditing ? "Update Job" : "Create Job"}
           </Button>

@@ -1,5 +1,13 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { format, addDays, startOfToday, eachDayOfInterval, startOfWeek, endOfWeek, addWeeks } from "date-fns";
+import {
+  format,
+  addDays,
+  startOfToday,
+  eachDayOfInterval,
+  startOfWeek,
+  endOfWeek,
+  addWeeks,
+} from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -33,13 +41,12 @@ export function CrewAvailabilityPanel() {
 
   const { data: rows = [], isLoading } = useQuery<CrewRow[]>({
     queryKey: ["/api/availability/crew", from, to],
-    queryFn: () =>
-      apiRequest(`/api/availability/crew?from=${from}&to=${to}`).then((r) => r.json()),
+    queryFn: () => apiRequest(`/api/availability/crew?from=${from}&to=${to}`),
     staleTime: 60_000,
   });
 
   const inviteMutation = useMutation({
-    mutationFn: () => apiRequest("/api/availability/invite", { method: "POST", body: "{}" }).then((r) => r.json()),
+    mutationFn: () => apiRequest("/api/availability/invite", { method: "POST", body: "{}" }),
     onSuccess: (data: { sent: number }) => {
       toast({
         title: "Invitations sent",
@@ -60,20 +67,32 @@ export function CrewAvailabilityPanel() {
 
   // Unique freelancers
   const freelancers = Array.from(
-    new Map(rows.map((r) => [r.freelancerId, { id: r.freelancerId, name: r.freelancer_name, photo: r.profile_photo_url }])).values()
+    new Map(
+      rows.map((r) => [
+        r.freelancerId,
+        { id: r.freelancerId, name: r.freelancer_name, photo: r.profile_photo_url },
+      ])
+    ).values()
   );
 
   // Build 8 weeks
   const weeks: Date[][] = [];
   let weekStart = startOfWeek(today, { weekStartsOn: 1 });
   for (let w = 0; w < 8; w++) {
-    weeks.push(eachDayOfInterval({ start: weekStart, end: endOfWeek(weekStart, { weekStartsOn: 1 }) }));
+    weeks.push(
+      eachDayOfInterval({ start: weekStart, end: endOfWeek(weekStart, { weekStartsOn: 1 }) })
+    );
     weekStart = addWeeks(weekStart, 1);
   }
 
   const allDays = weeks.flat();
 
-  if (isLoading) return <div className="py-8 text-center text-sm text-muted-foreground">Loading crew availability…</div>;
+  if (isLoading)
+    return (
+      <div className="py-8 text-center text-sm text-muted-foreground">
+        Loading crew availability…
+      </div>
+    );
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -100,7 +119,8 @@ export function CrewAvailabilityPanel() {
         {freelancers.length === 0 ? (
           <div className="rounded-lg border border-dashed p-8 text-center">
             <p className="text-sm text-muted-foreground">
-              No crew availability yet. Click <strong>Invite Crew</strong> to ask your saved freelancers to mark their dates.
+              No crew availability yet. Click <strong>Invite Crew</strong> to ask your saved
+              freelancers to mark their dates.
             </p>
           </div>
         ) : (
@@ -116,9 +136,7 @@ export function CrewAvailabilityPanel() {
                       key={format(day, "yyyy-MM-dd")}
                       className={cn(
                         "w-7 px-0.5 text-center font-normal text-muted-foreground",
-                        format(day, "E") === "Sat" || format(day, "E") === "Sun"
-                          ? "opacity-50"
-                          : ""
+                        format(day, "E") === "Sat" || format(day, "E") === "Sun" ? "opacity-50" : ""
                       )}
                     >
                       <div>{format(day, "d")}</div>
@@ -169,9 +187,15 @@ export function CrewAvailabilityPanel() {
         )}
 
         <div className="flex gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm bg-green-500" /> Available</span>
-          <span className="flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm bg-amber-400" /> Tentative</span>
-          <span className="flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm bg-red-500" /> Unavailable</span>
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-3 w-3 rounded-sm bg-green-500" /> Available
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-3 w-3 rounded-sm bg-amber-400" /> Tentative
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-3 w-3 rounded-sm bg-red-500" /> Unavailable
+          </span>
         </div>
       </div>
     </TooltipProvider>

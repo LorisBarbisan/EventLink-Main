@@ -1,4 +1,4 @@
-﻿import { Layout } from "@/components/Layout";
+import { Layout } from "@/components/Layout";
 import { EmailStatusBanner } from "@/components/EmailStatusBanner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/useAuth";
@@ -121,20 +121,6 @@ export default function Dashboard() {
     console.error("⚠️ Unknown user role:", profile.role, "- Defaulting to FreelancerDashboard");
   }
 
-  // RecruiterDashboard gets the dark navy header/footer
-  if (showRecruiterDashboard) {
-    return (
-      <Layout dark>
-        <div className="container mx-auto px-4 py-8">
-          <EmailStatusBanner />
-          <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-            <RecruiterDashboard />
-          </Suspense>
-        </div>
-      </Layout>
-    );
-  }
-
   const darkHeader = showFreelancerDashboard && isPro;
 
   return (
@@ -144,6 +130,8 @@ export default function Dashboard() {
         <Suspense fallback={<Skeleton className="h-64 w-full" />}>
           {showFreelancerDashboard ? (
             <FreelancerDashboard />
+          ) : showRecruiterDashboard ? (
+            <RecruiterDashboard />
           ) : (
             // Fallback: if role is somehow undefined/null, default to freelancer
             <FreelancerDashboard />

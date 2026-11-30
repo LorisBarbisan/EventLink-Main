@@ -11,6 +11,11 @@ import { registerRatingsRoutes } from "./rating.route";
 import referenceRouter from "./reference.route";
 import bookingRouter from "./booking.route";
 import teamRouter from "./team.route";
+import jobDocumentRouter from "./job-document.route";
+import earningsRouter from "./earnings.route";
+import kitRouter from "./kit.route";
+import exportsRouter from "./exports.route";
+import calendarRouter from "./calendar.route";
 
 const router = express.Router();
 
@@ -26,5 +31,10 @@ router.use("/contact", registerContactRoutes);
 router.use("/references", referenceRouter);
 router.use("/bookings", bookingRouter);
 router.use("/team", teamRouter);
+router.use("/job", jobDocumentRouter);
+router.use("/earnings", earningsRouter);
+router.use("/kit", kitRouter);
+router.use("/exports", exportsRouter);
+router.use("/calendar", calendarRouter);
 
 export default router;

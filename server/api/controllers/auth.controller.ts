@@ -1,4 +1,4 @@
-import { insertUserSchema, teamMembers } from "@shared/schema";
+import { insertUserSchema, teamMembers, users } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
 import type { Request, Response } from "express";
@@ -15,10 +15,15 @@ import {
   isTokenBlacklisted,
   verifyJWTToken,
 } from "../utils/auth.util";
-import { sendPasswordResetEmail, sendVerificationEmail, sendWelcomeEmail } from "../utils/emailService";
+import { verifyOAuthState } from "../lib/oauth-state";
+import {
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+  sendWelcomeEmail,
+} from "../utils/emailService";
 import { resolveTeamContextForUser } from "../utils/team.util";
+import { JWT_SECRET } from "../config/env";
 
-const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || "eventlink-secret-key";
 const OAUTH_PENDING_SECRET = JWT_SECRET + "-oauth-pending";
 const OAUTH_PENDING_EXPIRY = "10m";
 
@@ -30,11 +35,9 @@ function generatePendingOAuthToken(data: {
   provider_id: string;
   profile_photo_url: string;
 }): string {
-  return jwt.sign(
-    { ...data, purpose: "oauth_pending_registration" },
-    OAUTH_PENDING_SECRET,
-    { expiresIn: OAUTH_PENDING_EXPIRY }
-  );
+  return jwt.sign({ ...data, purpose: "oauth_pending_registration" }, OAUTH_PENDING_SECRET, {
+    expiresIn: OAUTH_PENDING_EXPIRY,
+  });
 }
 
 function verifyPendingOAuthToken(token: string): {
@@ -58,7 +61,6 @@ function verifyPendingOAuthToken(token: string): {
 export async function handleGoogleCallback(req: Request, res: Response) {
   try {
     const code = req.query.code as string;
-    const state = req.query.state as string;
     const error = req.query.error as string;
 
     if (error) {
@@ -73,6 +75,16 @@ export async function handleGoogleCallback(req: Request, res: Response) {
         "/api/auth/oauth-error?error=server_error&error_description=No authorization code received"
       );
     }
+
+    const { ok } = verifyOAuthState(req, res);
+    if (!ok) {
+      console.error("Google OAuth state verification failed");
+      return res.redirect(
+        "/api/auth/oauth-error?error=invalid_state&error_description=" +
+          encodeURIComponent("Sign-in could not be verified. Please try again.")
+      );
+    }
+    // payload.role is available from verifyOAuthState if role handling moves here later.
 
     const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
     const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || "").trim();
@@ -133,17 +145,6 @@ export async function handleGoogleCallback(req: Request, res: Response) {
     const firstName = userInfo.given_name || "";
     const lastName = userInfo.family_name || "";
     const picture = userInfo.picture || "";
-
-    // Parse role from state
-    let selectedRole: "freelancer" | "recruiter" = "freelancer";
-    try {
-      if (state) {
-        const decoded = JSON.parse(Buffer.from(state, "base64").toString());
-        if (decoded.role === "recruiter" || decoded.role === "freelancer") {
-          selectedRole = decoded.role;
-        }
-      }
-    } catch {}
 
     // Step 3: Find or create user
     let user = await storage.getUserBySocialProvider("google", googleId);
@@ -207,6 +208,8 @@ export async function handleGoogleCallback(req: Request, res: Response) {
         role: userWithRole.role,
         email_verified: userWithRole.email_verified,
         auth_provider: userWithRole.auth_provider || "email",
+        subscription_tier: userWithRole.subscription_tier || "free",
+        id_verified: userWithRole.id_verified ?? false,
       })
     )}`;
 
@@ -221,6 +224,14 @@ export async function handleGoogleCallback(req: Request, res: Response) {
 
 // Facebook OAuth callback
 export function handleFacebookCallback(req: Request, res: Response, next: any) {
+  const { ok } = verifyOAuthState(req, res);
+  if (!ok) {
+    console.error("Facebook OAuth state verification failed");
+    return res.redirect(
+      "/api/auth/oauth-error?error=invalid_state&error_description=" +
+        encodeURIComponent("Sign-in could not be verified. Please try again.")
+    );
+  }
   passport.authenticate("facebook", async (err: any, user: any, info: any) => {
     try {
       if (err) {
@@ -280,7 +291,9 @@ export function handleFacebookCallback(req: Request, res: Response, next: any) {
           last_name: userWithRole.last_name,
           role: userWithRole.role,
           email_verified: userWithRole.email_verified,
-        auth_provider: userWithRole.auth_provider || "email",
+          auth_provider: userWithRole.auth_provider || "email",
+          id_verified: userWithRole.id_verified ?? false,
+          subscription_tier: userWithRole.subscription_tier || "free",
         })
       )}`;
 
@@ -296,6 +309,14 @@ export function handleFacebookCallback(req: Request, res: Response, next: any) {
 
 // Apple OAuth callback
 export function handleAppleCallback(req: Request, res: Response, next: any) {
+  const { ok } = verifyOAuthState(req, res);
+  if (!ok) {
+    console.error("Apple OAuth state verification failed");
+    return res.redirect(
+      "/api/auth/oauth-error?error=invalid_state&error_description=" +
+        encodeURIComponent("Sign-in could not be verified. Please try again.")
+    );
+  }
   passport.authenticate("apple", async (err: any, user: any, info: any) => {
     try {
       if (err) {
@@ -355,7 +376,9 @@ export function handleAppleCallback(req: Request, res: Response, next: any) {
           last_name: userWithRole.last_name,
           role: userWithRole.role,
           email_verified: userWithRole.email_verified,
-        auth_provider: userWithRole.auth_provider || "email",
+          id_verified: userWithRole.id_verified ?? false,
+          auth_provider: userWithRole.auth_provider || "email",
+          subscription_tier: userWithRole.subscription_tier || "free",
         })
       )}`;
 
@@ -371,6 +394,14 @@ export function handleAppleCallback(req: Request, res: Response, next: any) {
 
 // LinkedIn OAuth callback
 export function handleLinkedInCallback(req: Request, res: Response, next: any) {
+  const { ok } = verifyOAuthState(req, res);
+  if (!ok) {
+    console.error("LinkedIn OAuth state verification failed");
+    return res.redirect(
+      "/api/auth/oauth-error?error=invalid_state&error_description=" +
+        encodeURIComponent("Sign-in could not be verified. Please try again.")
+    );
+  }
   passport.authenticate("linkedin", async (err: any, user: any, info: any) => {
     try {
       if (err) {
@@ -400,7 +431,9 @@ export function handleLinkedInCallback(req: Request, res: Response, next: any) {
           profile_photo_url: user.profile_photo_url,
         });
         const redirectUrl = `${frontendUrl}/auth#needs_role=true&pending_token=${encodeURIComponent(pendingToken)}`;
-        console.log("LinkedIn OAuth new user — redirecting to role selection:", { email: user.email });
+        console.log("LinkedIn OAuth new user — redirecting to role selection:", {
+          email: user.email,
+        });
         return res.redirect(redirectUrl);
       }
 
@@ -439,8 +472,10 @@ export function handleLinkedInCallback(req: Request, res: Response, next: any) {
           first_name: userWithRole.first_name,
           last_name: userWithRole.last_name,
           role: userWithRole.role,
+          id_verified: userWithRole.id_verified ?? false,
           email_verified: userWithRole.email_verified,
-        auth_provider: userWithRole.auth_provider || "email",
+          auth_provider: userWithRole.auth_provider || "email",
+          subscription_tier: userWithRole.subscription_tier || "free",
         })
       )}`;
 
@@ -471,10 +506,13 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
     // Verify the server-signed pending OAuth token
     const oauthData = verifyPendingOAuthToken(pending_token);
     if (!oauthData) {
-      return res.status(401).json({ error: "Invalid or expired registration token. Please sign in again." });
+      return res
+        .status(401)
+        .json({ error: "Invalid or expired registration token. Please sign in again." });
     }
 
-    const { email, first_name, last_name, auth_provider, provider_id, profile_photo_url } = oauthData;
+    const { email, first_name, last_name, auth_provider, provider_id, profile_photo_url } =
+      oauthData;
 
     if (!["google", "linkedin", "facebook"].includes(auth_provider)) {
       return res.status(400).json({ error: "Invalid auth provider" });
@@ -484,7 +522,9 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
     const existingUser = await storage.getUserBySocialProvider(auth_provider as any, provider_id);
     if (existingUser) {
       if (existingUser.status === "deactivated") {
-        return res.status(403).json({ error: "Your account has been deactivated. Please contact support." });
+        return res
+          .status(403)
+          .json({ error: "Your account has been deactivated. Please contact support." });
       }
       const userWithRole = computeUserRole(existingUser);
       const jwtToken = generateJWTToken(userWithRole);
@@ -497,7 +537,9 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
           last_name: userWithRole.last_name,
           role: userWithRole.role,
           email_verified: userWithRole.email_verified,
-        auth_provider: userWithRole.auth_provider || "email",
+          auth_provider: userWithRole.auth_provider || "email",
+          subscription_tier: userWithRole.subscription_tier || "free",
+          id_verified: userWithRole.id_verified ?? false,
         },
       });
     }
@@ -505,9 +547,16 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
     const existingEmailUser = await storage.getUserByEmail(email);
     if (existingEmailUser) {
       if (existingEmailUser.status === "deactivated") {
-        return res.status(403).json({ error: "Your account has been deactivated. Please contact support." });
+        return res
+          .status(403)
+          .json({ error: "Your account has been deactivated. Please contact support." });
       }
-      await storage.linkSocialProvider(existingEmailUser.id, auth_provider as any, provider_id, profile_photo_url);
+      await storage.linkSocialProvider(
+        existingEmailUser.id,
+        auth_provider as any,
+        provider_id,
+        profile_photo_url
+      );
       await storage.updateUserLastLogin(existingEmailUser.id, auth_provider as any);
       const userWithRole = computeUserRole(existingEmailUser);
       const jwtToken = generateJWTToken(userWithRole);
@@ -520,13 +569,19 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
           last_name: userWithRole.last_name,
           role: userWithRole.role,
           email_verified: userWithRole.email_verified,
-        auth_provider: userWithRole.auth_provider || "email",
+          auth_provider: userWithRole.auth_provider || "email",
+          subscription_tier: userWithRole.subscription_tier || "free",
+          id_verified: userWithRole.id_verified ?? false,
         },
       });
     }
 
-    const providerIdField = auth_provider === "google" ? "google_id" :
-      auth_provider === "linkedin" ? "linkedin_id" : "facebook_id";
+    const providerIdField =
+      auth_provider === "google"
+        ? "google_id"
+        : auth_provider === "linkedin"
+          ? "linkedin_id"
+          : "facebook_id";
 
     const newUser = await storage.createSocialUser({
       email,
@@ -550,7 +605,7 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
       unsubscribeToken: newUser.unsubscribe_token ?? null,
       welcomeEmailSent: newUser.welcome_email_sent ?? false,
       marketingOptOut: newUser.marketing_emails_opt_out ?? false,
-    }).catch(err => console.error("Welcome email error (OAuth):", err));
+    }).catch((err) => console.error("Welcome email error (OAuth):", err));
 
     const userWithRole = computeUserRole(newUser);
     const jwtToken = generateJWTToken(userWithRole);
@@ -569,9 +624,11 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
         email: userWithRole.email,
         first_name: userWithRole.first_name,
         last_name: userWithRole.last_name,
+        id_verified: userWithRole.id_verified ?? false,
         role: userWithRole.role,
         email_verified: userWithRole.email_verified,
         auth_provider: userWithRole.auth_provider || "email",
+        subscription_tier: userWithRole.subscription_tier || "free",
       },
     });
   } catch (error) {
@@ -613,6 +670,14 @@ export async function getSession(req: Request, res: Response) {
     // Apply role computation to fresh user data
     const userWithRole = computeUserRole(user);
 
+    // Fetch profile-level photo (freelancer_profiles or recruiter_profiles) to use
+    // in preference over the OAuth user-level photo stored on the users table
+    let profilePhotoUrl: string | null = userWithRole.profile_photo_url ?? null;
+    if (userWithRole.role === "freelancer") {
+      const fp = await storage.getFreelancerProfile(userWithRole.id);
+      if (fp?.profile_photo_url) profilePhotoUrl = fp.profile_photo_url;
+    }
+
     // Check team membership for employer users
     let companyId = userWithRole.id;
     let teamRole: string | null = null;
@@ -638,10 +703,13 @@ export async function getSession(req: Request, res: Response) {
         id: userWithRole.id,
         email: userWithRole.email,
         first_name: userWithRole.first_name,
+        id_verified: userWithRole.id_verified ?? false,
         last_name: userWithRole.last_name,
         role: userWithRole.role,
         email_verified: userWithRole.email_verified,
         auth_provider: userWithRole.auth_provider || "email",
+        subscription_tier: userWithRole.subscription_tier || "free",
+        profile_photo_url: profilePhotoUrl,
         companyId,
         teamRole,
         isTeamMember,
@@ -665,9 +733,8 @@ export async function signup(req: Request, res: Response) {
     }
 
     const { email, password, first_name, last_name, role } = result.data;
-    const company_name = typeof req.body?.company_name === "string"
-      ? req.body.company_name.trim()
-      : "";
+    const company_name =
+      typeof req.body?.company_name === "string" ? req.body.company_name.trim() : "";
 
     if (!first_name || !first_name.trim()) {
       return res.status(400).json({ error: "Name is required" });
@@ -682,6 +749,64 @@ export async function signup(req: Request, res: Response) {
     // Check if user already exists
     const existingUser = await storage.getUserByEmail(email);
     if (existingUser) {
+      // Guest upgrade: account was created by a guest job post (no real password yet)
+      if (existingUser.created_via === "guest_job_post" && !existingUser.password) {
+        const saltRounds = 10;
+        const hashedPassword = await bcrypt.hash(password, saltRounds);
+        const emailVerificationToken = randomBytes(32).toString("hex");
+        const emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+        await storage.upgradeGuestAccount(existingUser.id, {
+          password: hashedPassword,
+          first_name,
+          last_name,
+          role: (role === "recruiter" ? "recruiter" : "freelancer") as "freelancer" | "recruiter",
+          email_verification_token: emailVerificationToken,
+          email_verification_expires: emailVerificationExpires,
+        });
+
+        // If upgrading to recruiter and company name supplied, ensure recruiter profile exists
+        if ((role === "recruiter" || existingUser.role === "recruiter") && company_name) {
+          try {
+            const existingProfile = await storage.getRecruiterProfile(existingUser.id);
+            if (!existingProfile) {
+              await storage.createRecruiterProfile({
+                user_id: existingUser.id,
+                company_name,
+                contact_name: `${first_name ?? ""} ${last_name ?? ""}`.trim() || null,
+              } as any);
+            }
+          } catch (profileError) {
+            console.error(
+              "Failed to create/check recruiter profile during guest upgrade:",
+              profileError
+            );
+          }
+        }
+
+        try {
+          const baseUrl = getOrigin(req);
+          await sendVerificationEmail(email, emailVerificationToken, baseUrl);
+        } catch (emailError) {
+          console.error("Failed to send verification email during guest upgrade:", emailError);
+        }
+
+        const upgradedUser = await storage.getUserByEmail(email);
+        return res.status(201).json({
+          message:
+            "Account created successfully. Please check your email to verify your account. Your previously posted jobs are linked to this account.",
+          user: {
+            id: upgradedUser!.id,
+            email: upgradedUser!.email,
+            first_name: upgradedUser!.first_name,
+            last_name: upgradedUser!.last_name,
+            role: upgradedUser!.role,
+            email_verified: upgradedUser!.email_verified,
+            auth_provider: upgradedUser!.auth_provider || "email",
+          },
+        });
+      }
+
       return res.status(409).json({ error: "User already exists" });
     }
 
@@ -742,7 +867,7 @@ export async function signup(req: Request, res: Response) {
       unsubscribeToken: user.unsubscribe_token ?? null,
       welcomeEmailSent: user.welcome_email_sent ?? false,
       marketingOptOut: user.marketing_emails_opt_out ?? false,
-    }).catch(err => console.error("Welcome email error:", err));
+    }).catch((err) => console.error("Welcome email error:", err));
 
     // Apply role computation
     const userWithRole = computeUserRole(user);
@@ -752,11 +877,13 @@ export async function signup(req: Request, res: Response) {
       user: {
         id: userWithRole.id,
         email: userWithRole.email,
+        id_verified: userWithRole.id_verified ?? false,
         first_name: userWithRole.first_name,
         last_name: userWithRole.last_name,
         role: userWithRole.role,
         email_verified: userWithRole.email_verified,
         auth_provider: userWithRole.auth_provider || "email",
+        subscription_tier: userWithRole.subscription_tier || "free",
       },
     });
   } catch (error) {
@@ -774,7 +901,9 @@ export async function signin(req: Request, res: Response) {
       return res.status(400).json({ error: "Email and password are required" });
     }
 
-    const user = await storage.getUserByEmail(email.toLowerCase().trim());
+    // Fresh read: the password must be checked against the database, never a
+    // cached copy that predates a reset.
+    const user = await storage.getUserByEmail(email.toLowerCase().trim(), { fresh: true });
     if (!user) {
       return res.status(401).json({ error: "Invalid email or password" });
     }
@@ -806,10 +935,7 @@ export async function signin(req: Request, res: Response) {
         .select({ id: teamMembers.id })
         .from(teamMembers)
         .where(
-          and(
-            eq(teamMembers.invitedEmail, normalizedEmail),
-            eq(teamMembers.inviteAccepted, false)
-          )
+          and(eq(teamMembers.invitedEmail, normalizedEmail), eq(teamMembers.inviteAccepted, false))
         )
         .limit(1);
 
@@ -1063,7 +1189,7 @@ export async function forgotPassword(req: Request, res: Response) {
 // Reset password endpoint
 export async function resetPassword(req: Request, res: Response) {
   try {
-    const { token, password } = req.body;
+    const { token, password, role } = req.body;
 
     if (!token || !password) {
       return res.status(400).json({ error: "Token and new password are required" });
@@ -1084,12 +1210,24 @@ export async function resetPassword(req: Request, res: Response) {
     const hashedPassword = await bcrypt.hash(password, saltRounds);
 
     // Update user password and clear reset token
-    const resetSuccessful = await storage.resetPassword(tokenValidation.userId, hashedPassword);
+    // Only allow role override for guest accounts (created_via = 'guest_job_post')
+    let resolvedRole: "freelancer" | "recruiter" | undefined;
+    if (role === "freelancer" || role === "recruiter") {
+      const user = await storage.getUser(tokenValidation.userId);
+      if (user && (user as any).created_via === "guest_job_post") {
+        resolvedRole = role as "freelancer" | "recruiter";
+      }
+    }
+    const resetSuccessful = await storage.resetPassword(
+      tokenValidation.userId,
+      hashedPassword,
+      resolvedRole
+    );
     if (!resetSuccessful) {
       return res.status(500).json({ error: "Failed to reset password" });
     }
 
-    res.json({ message: "Password reset successful" });
+    res.json({ message: "Password reset successful", role: resolvedRole });
   } catch (error) {
     console.error("Reset password error:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -1103,7 +1241,10 @@ export async function changePassword(req: Request, res: Response) {
       return res.status(401).json({ error: "Not authenticated" });
     }
 
-    const { currentPassword, newPassword } = req.body;
+    // oldPassword: the name the settings form sent before this was fixed, so a
+    // tab still running the old bundle can change the password too
+    const { newPassword } = req.body;
+    const currentPassword = req.body.currentPassword ?? req.body.oldPassword;
 
     if (!currentPassword || !newPassword) {
       return res.status(400).json({ error: "Current password and new password are required" });
@@ -1164,12 +1305,14 @@ export async function updateAccount(req: Request, res: Response) {
     res.json({
       user: {
         id: userWithRole.id,
+        id_verified: userWithRole.id_verified ?? false,
         email: userWithRole.email,
         first_name: userWithRole.first_name,
         last_name: userWithRole.last_name,
         role: userWithRole.role,
         email_verified: userWithRole.email_verified,
         auth_provider: userWithRole.auth_provider || "email",
+        subscription_tier: userWithRole.subscription_tier || "free",
       },
     });
   } catch (error) {
@@ -1249,7 +1392,7 @@ export async function getAdminDiagnostics(req: Request, res: Response) {
     }
 
     const adminEmails = process.env.ADMIN_EMAILS
-      ? process.env.ADMIN_EMAILS.split(",").map(email => email.trim().toLowerCase())
+      ? process.env.ADMIN_EMAILS.split(",").map((email) => email.trim().toLowerCase())
       : [];
 
     const diagnostics = {

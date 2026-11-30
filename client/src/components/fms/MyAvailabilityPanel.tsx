@@ -1,7 +1,14 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { format, addDays, startOfToday, eachDayOfInterval, startOfWeek, endOfWeek, addWeeks } from "date-fns";
+import {
+  format,
+  addDays,
+  startOfToday,
+  eachDayOfInterval,
+  startOfWeek,
+  endOfWeek,
+  addWeeks,
+} from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
-import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -35,8 +42,7 @@ export function MyAvailabilityPanel() {
 
   const { data: rows = [] } = useQuery<AvailabilityRow[]>({
     queryKey: ["/api/availability/my", from, to],
-    queryFn: () =>
-      apiRequest(`/api/availability/my?from=${from}&to=${to}`).then((r) => r.json()),
+    queryFn: () => apiRequest(`/api/availability/my?from=${from}&to=${to}`),
     staleTime: 30_000,
   });
 
@@ -48,7 +54,10 @@ export function MyAvailabilityPanel() {
         // No DELETE endpoint yet — set to a no-op by re-querying; skip server call
         return Promise.resolve();
       }
-      return apiRequest("/api/availability/my", { method: "PUT", body: JSON.stringify({ date, status }) }).then((r) => r.json());
+      return apiRequest("/api/availability/my", {
+        method: "PUT",
+        body: JSON.stringify({ date, status }),
+      });
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["/api/availability/my"] }),
   });
@@ -64,7 +73,9 @@ export function MyAvailabilityPanel() {
   const weeks: Date[][] = [];
   let weekStart = startOfWeek(today, { weekStartsOn: 1 });
   for (let w = 0; w < 12; w++) {
-    weeks.push(eachDayOfInterval({ start: weekStart, end: endOfWeek(weekStart, { weekStartsOn: 1 }) }));
+    weeks.push(
+      eachDayOfInterval({ start: weekStart, end: endOfWeek(weekStart, { weekStartsOn: 1 }) })
+    );
     weekStart = addWeeks(weekStart, 1);
   }
 

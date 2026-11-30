@@ -1,4 +1,5 @@
-﻿import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { MyAvailabilityPanel } from "./fms/MyAvailabilityPanel";
 import { ukToday } from "@shared/job-dates";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +24,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useBadgeCounts } from "@/hooks/useBadgeCounts";
 import { useFreelancerAverageRating } from "@/hooks/useRatings";
 import { apiRequest, queryClient as qc } from "@/lib/queryClient";
-import { useHelpComplete } from "@/help/useHelp";
 import { CredentialBacklogBanner } from "@/pages/CredentialBackfill";
 import type { FreelancerFormData, JobApplication } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -315,7 +315,6 @@ function HiredJobsSection() {
     </>
   );
 }
-import { MyAvailabilityPanel } from "./fms/MyAvailabilityPanel";
 
 const RATING_LABELS: Record<string, { label: string; stars: number }> = {
   excellent: { label: "Excellent", stars: 5 },
@@ -331,6 +330,249 @@ export default function SimplifiedFreelancerDashboard() {
   // Get rating data for current user
   const { data: averageRating } = useFreelancerAverageRating(user?.id || 0);
 
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [showUrlEditor, setShowUrlEditor] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
+  const [showJobLinkModal, setShowJobLinkModal] = useState(false);
+  const [jobLinkQr, setJobLinkQr] = useState<string>("");
+
+  // Check URL parameters for initial tab and react to location changes
+  const [location] = useLocation();
+  const [activeTab, setActiveTab] = useState(() => {
+    const search = location.includes("?")
+      ? location.split("?")[1]
+      : window.location.search.replace(/^\?/, "");
+    const urlParams = new URLSearchParams(search);
+    const tabParam = urlParams.get("tab");
+    if (tabParam) return tabParam;
+    // Landing on the dashboard opens Books on its Overview, not the last section visited.
+    if (!urlParams.get("section")) {
+      try {
+        sessionStorage.removeItem("booksTab.section");
+      } catch {
+        /* sessionStorage unavailable */
+      }
+    }
+    // On a phone, land on Edit Profile → Card & Appearance; Books is for a computer
+    if (window.innerWidth < 768) return "profile";
+    return "books";
+  });
+
+  // Track active conversation ID from URL
+  const [activeConversationId, setActiveConversationId] = useState<number | null>(() => {
+    const search = location.includes("?")
+      ? location.split("?")[1]
+      : window.location.search.replace(/^\?/, "");
+    const urlParams = new URLSearchParams(search);
+    const convParam =
+      urlParams.get("conversation") ||
+      urlParams.get("conversationId") ||
+      urlParams.get("recipientId");
+    return convParam ? parseInt(convParam, 10) : null;
+  });
+
+  // Handle URL parameter changes (e.g., from notifications)
+  useEffect(() => {
+    const handleSearchParams = () => {
+      const search = window.location.search.replace(/^\?/, "");
+      const urlParams = new URLSearchParams(search);
+      const tabParam = urlParams.get("tab");
+      if (tabParam && tabParam !== activeTab) {
+        setActiveTab(tabParam);
+      }
+
+      // Update active conversation if present
+      const convParam =
+        urlParams.get("conversation") ||
+        urlParams.get("conversationId") ||
+        urlParams.get("recipientId");
+      const newConvId = convParam ? parseInt(convParam, 10) : null;
+      if (newConvId !== activeConversationId) {
+        setActiveConversationId(newConvId);
+      }
+    };
+
+    // Check on mount
+    handleSearchParams();
+
+    // Listen for navigation events
+    const handlePopState = () => handleSearchParams();
+    window.addEventListener("popstate", handlePopState);
+
+    // Poll for search param changes since wouter might not trigger on them
+    let lastSearch = window.location.search;
+    const intervalId = setInterval(() => {
+      if (window.location.search !== lastSearch) {
+        lastSearch = window.location.search;
+        handleSearchParams();
+      }
+    }, 100);
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      clearInterval(intervalId);
+    };
+  }, [activeTab]);
+
+  // Get badge counts for tabs
+  const { roleSpecificCounts, markCategoryAsRead } = useBadgeCounts({
+    enabled: !!user?.id,
+    refetchInterval: activeTab === "messages" ? 1000 : 1500, // Poll faster when on messages tab
+  });
+
+  // Fetch freelancer profile data
+  // profileHasEverLoaded prevents "Loading profile..." from re-appearing during
+  // re-fetches after invalidation, which would cause ProfileForm/CVParsingReview
+  // to unmount/remount and trigger an infinite toast/request loop for new users.
+  const profileHasEverLoaded = useRef(false);
+  const { data: profile, isLoading: profileQueryLoading } = useQuery({
+    queryKey: ["/api/freelancer/profile", user?.id],
+    queryFn: async () => {
+      if (!user?.id) return null;
+      const data = await apiRequest(`/api/freelancer/${user.id}`);
+      return data;
+    },
+    retry: false,
+    enabled: !!user?.id,
+  });
+  if (!profileQueryLoading) profileHasEverLoaded.current = true;
+  const booksAccess = useBooksAccess();
+  const isMobile = useIsMobile();
+  // Books is hidden outside the UK; don't leave those freelancers on an empty tab.
+  useEffect(() => {
+    if (activeTab === "books" && booksAccess === "unavailable") setActiveTab("profile");
+  }, [activeTab, booksAccess]);
+  const profileLoading = profileQueryLoading && !profileHasEverLoaded.current;
+
+  const [profileIsPublic, setProfileIsPublic] = useState<boolean>(true);
+  const [togglingPrivacy, setTogglingPrivacy] = useState(false);
+
+  useEffect(() => {
+    if (profile?.profile_is_public !== undefined) {
+      setProfileIsPublic(!!profile.profile_is_public);
+    }
+  }, [profile?.profile_is_public]);
+
+  const toggleProfilePrivacy = async () => {
+    if (!user?.id) return;
+    setTogglingPrivacy(true);
+    const newValue = !profileIsPublic;
+    try {
+      await apiRequest(`/api/freelancer/${user.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ profile_is_public: newValue }),
+      });
+      setProfileIsPublic(newValue);
+      toast({
+        title: newValue ? "Profile set to public" : "Profile set to private",
+        description: newValue
+          ? "Anyone can now view your CV and documents without logging in."
+          : "Only signed-in employers can view your CV and documents.",
+      });
+    } catch {
+      toast({ title: "Failed to update privacy setting", variant: "destructive" });
+    } finally {
+      setTogglingPrivacy(false);
+    }
+  };
+
+  // Opt-in public calendar (profile + card). Off by default.
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [togglingCalendar, setTogglingCalendar] = useState(false);
+  useEffect(() => {
+    const v = (profile as { show_calendar_publicly?: boolean } | undefined)?.show_calendar_publicly;
+    if (v !== undefined) setShowCalendar(!!v);
+  }, [profile]);
+  const toggleShowCalendar = async () => {
+    if (!user?.id) return;
+    setTogglingCalendar(true);
+    const next = !showCalendar;
+    try {
+      await apiRequest(`/api/freelancer/${user.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ show_calendar_publicly: next }),
+      });
+      setShowCalendar(next);
+      toast({
+        title: next ? "Your calendar is now on your profile and card" : "Calendar hidden",
+        description: next
+          ? "Clients see which days you're free, tentative or busy for the next 90 days — never your notes, synced events or booking details. Days you're booked through EventLink show as busy. Mark days in the Calendar tab."
+          : "Your profile and card no longer show your availability.",
+      });
+    } catch {
+      toast({ title: "Failed to update the calendar setting", variant: "destructive" });
+    } finally {
+      setTogglingCalendar(false);
+    }
+  };
+
+  // "Send me a job" direct offers. On by default.
+  const [acceptsOffers, setAcceptsOffers] = useState(true);
+  const [togglingOffers, setTogglingOffers] = useState(false);
+  useEffect(() => {
+    const v = (profile as { accepts_direct_offers?: boolean } | undefined)?.accepts_direct_offers;
+    if (v !== undefined) setAcceptsOffers(!!v);
+  }, [profile]);
+  const toggleAcceptsOffers = async () => {
+    if (!user?.id) return;
+    setTogglingOffers(true);
+    const next = !acceptsOffers;
+    try {
+      await apiRequest(`/api/freelancer/${user.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ accepts_direct_offers: next }),
+      });
+      setAcceptsOffers(next);
+      toast({
+        title: next ? "Job link is on" : "Job link is off",
+        description: next
+          ? "Clients can send you a job directly through your link."
+          : "Your 'Send me a job' link now shows as unavailable.",
+      });
+    } catch {
+      toast({ title: "Failed to update the job link setting", variant: "destructive" });
+    } finally {
+      setTogglingOffers(false);
+    }
+  };
+
+  // The public "Send me a job" slug, if the profile has one.
+  const sendJobSlug =
+    (profile as { custom_slug?: string | null; slug?: string | null } | undefined)?.custom_slug ||
+    (profile as { custom_slug?: string | null; slug?: string | null } | undefined)?.slug ||
+    null;
+  useEffect(() => {
+    if (!showJobLinkModal || !sendJobSlug) return;
+    QRCode.toDataURL(`${window.location.origin}/send-job/${sendJobSlug}`, { width: 256 })
+      .then(setJobLinkQr)
+      .catch(() => setJobLinkQr(""));
+  }, [showJobLinkModal, sendJobSlug]);
+
+  const [cardShareUrl, setCardShareUrl] = useState("");
+
+  useEffect(() => {
+    if (!showQrModal || !user) return;
+    apiRequest("/api/freelancer/card-token")
+      .then((data: { token: string }) => {
+        const url = `${window.location.origin}/card/${user.id}?pt=${encodeURIComponent(data.token)}`;
+        setCardShareUrl(url);
+        return QRCode.toDataURL(url, { width: 256 });
+      })
+      .then(setQrDataUrl);
+  }, [showQrModal, user]);
+
+  // Get user's job applications
+  const { data: jobApplications = [], isLoading: applicationsLoading } = useQuery({
+    queryKey: ["/api/freelancer/applications", user?.id],
+    queryFn: async () => {
+      return await apiRequest(`/api/freelancer/${user?.id}/applications`);
+    },
+    retry: false,
+    enabled: !!user?.id,
+  });
+
+  // Fetch unread message count with optimized polling
   useQuery({
     queryKey: ["/api/messages/unread-count", user?.id],
     queryFn: () => apiRequest(`/api/messages/unread-count?userId=${user?.id}`),
@@ -370,8 +612,46 @@ export default function SimplifiedFreelancerDashboard() {
     return <div>Please log in to access the dashboard.</div>;
   }
 
+  const getProfileUrl = (includeToken = false) => {
+    const base = window.location.origin;
+    const slug = profile?.custom_slug || profile?.slug;
+    const path = slug ? `${base}/profile/${slug}` : `${base}/profile/${user.id}`;
+    if (includeToken && (profile as any)?.reference_token) {
+      return `${path}?pt=${encodeURIComponent((profile as any).reference_token)}`;
+    }
+    return path;
+  };
+
+  const handleShareProfile = async () => {
+    try {
+      await navigator.clipboard.writeText(getProfileUrl(true));
+      setLinkCopied(true);
+      toast({ title: "Link copied!", description: "Your profile link is in the clipboard." });
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      toast({ title: "Copy failed", variant: "destructive" });
+    }
+  };
+
+  // The public "Send me a job" link. Needs a slug; empty otherwise so the
+  // button only shows when there's a legible slug to share.
+  const getSendJobUrl = () =>
+    sendJobSlug ? `${window.location.origin}/send-job/${sendJobSlug}` : "";
+
+  // Simplified notification check
+  const _hasNewJobUpdates = false;
+
   return (
-    <div className="container mx-auto max-w-full min-w-0 px-1 py-4 sm:px-6 sm:py-6">
+    <div className="container mx-auto min-w-0 max-w-full px-1 py-4 sm:px-6 sm:py-6">
+      <div className="mb-4 px-3 sm:px-0">
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold sm:text-3xl">Freelancer Dashboard</h1>
+        </div>
+        <p className="text-sm text-muted-foreground sm:text-base">
+          Manage your profile, applications, and messages
+        </p>
+      </div>
+
       {/* Prompts the freelancer to date any certificates still missing an expiry */}
       <CredentialBacklogBanner />
 
@@ -799,6 +1079,9 @@ export default function SimplifiedFreelancerDashboard() {
         <TabsContent value="posted-jobs">
           <MyPostedJobs />
         </TabsContent>
+        <TabsContent value="availability" className="space-y-4">
+          <MyAvailabilityPanel />
+        </TabsContent>
       </Tabs>
 
       <Dialog open={showUrlEditor} onOpenChange={setShowUrlEditor}>
@@ -968,7 +1251,11 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
       qc.invalidateQueries({ queryKey: ["/api/references/requests"] });
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message || "Failed to send request", variant: "destructive" });
+      toast({
+        title: "Error",
+        description: err.message || "Failed to send request",
+        variant: "destructive",
+      });
     },
   });
 
@@ -991,7 +1278,11 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
       qc.invalidateQueries({ queryKey: ["/api/references/requests"] });
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message || "Could not send reminder", variant: "destructive" });
+      toast({
+        title: "Error",
+        description: err.message || "Could not send reminder",
+        variant: "destructive",
+      });
     },
   });
 
@@ -1013,7 +1304,9 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-bold">My References</h2>
-        <p className="text-muted-foreground">Request and track professional references from past employers</p>
+        <p className="text-muted-foreground">
+          Request and track professional references from past employers
+        </p>
       </div>
 
       <div className="grid grid-cols-3 gap-4">
@@ -1039,7 +1332,7 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2 text-lg">
             <Send className="h-5 w-5" />
             Send Reference Request
           </CardTitle>
@@ -1054,7 +1347,7 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
                 id="freelancerdashboard-referee-1214"
                 type="email"
                 value={newEmail}
-                onChange={e => setNewEmail(e.target.value)}
+                onChange={(e) => setNewEmail(e.target.value)}
                 placeholder="e.g. manager@company.com"
               />
             </div>
@@ -1062,26 +1355,27 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
               <Label htmlFor="freelancerdashboard-referee-1225" className="text-sm">
                 Referee&apos;s name <span className="text-xs text-gray-400">(Optional)</span>
               </Label>
-              <Label className="text-sm">Referee's name <span className="text-gray-400 text-xs">(Optional)</span></Label>
               <Input
                 id="freelancerdashboard-referee-1225"
                 value={newName}
-                onChange={e => setNewName(e.target.value)}
+                onChange={(e) => setNewName(e.target.value)}
                 placeholder="e.g. Sarah Johnson"
               />
             </div>
             <Button
               onClick={() => createRequestMutation.mutate()}
               disabled={!newEmail.trim() || createRequestMutation.isPending}
-              className="w-full bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white"
+              className="w-full bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-600"
             >
               {createRequestMutation.isPending ? "Sending..." : "Send Reference Request"}
             </Button>
           </div>
 
           {tokenData?.url && (
-            <div className="mt-4 pt-4 border-t">
-              <p className="text-xs text-muted-foreground mb-2">Or share your reference link directly:</p>
+            <div className="mt-4 border-t pt-4">
+              <p className="mb-2 text-xs text-muted-foreground">
+                Or share your reference link directly:
+              </p>
               <div className="flex gap-2">
                 <Input readOnly value={tokenData.url} className="text-xs" />
                 <Button
@@ -1101,7 +1395,7 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
       </Card>
 
       {isLoading ? (
-        <div className="text-center text-muted-foreground p-4">Loading requests...</div>
+        <div className="p-4 text-center text-muted-foreground">Loading requests...</div>
       ) : requests.length === 0 ? (
         <Card>
           <CardContent className="p-8 text-center">
@@ -1120,26 +1414,26 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
-                      <p className="font-medium text-sm">{req.referee_name || req.referee_email}</p>
+                      <p className="text-sm font-medium">{req.referee_name || req.referee_email}</p>
                       {req.status === "completed" && (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-green-100 text-green-700 border border-green-300">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-green-300 bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
                           <CheckCircle className="h-3 w-3" /> Completed
                         </span>
                       )}
                       {req.status === "pending" && (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
                           <Clock className="h-3 w-3" /> Pending
                         </span>
                       )}
                       {req.status === "cancelled" && (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 border border-gray-300">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-gray-300 bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
                           <X className="h-3 w-3" /> Cancelled
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">{req.referee_email}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{req.referee_email}</p>
                     {req.reminder_sent && (
-                      <p className="text-xs text-muted-foreground mt-0.5">Reminder sent</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">Reminder sent</p>
                     )}
                   </div>
                   {req.status === "pending" && (
@@ -1172,15 +1466,17 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
         </div>
       )}
 
-      <div className="pt-4 border-t">
-        <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+      <div className="border-t pt-4">
+        <h3 className="mb-3 flex items-center gap-2 text-lg font-semibold">
           <ShieldCheck className="h-5 w-5 text-green-600" />
           Received References
         </h3>
         {receivedRefs.length === 0 ? (
           <Card>
             <CardContent className="p-6 text-center">
-              <p className="text-muted-foreground text-sm">No references received yet. Send requests above to start building your reputation.</p>
+              <p className="text-sm text-muted-foreground">
+                No references received yet. Send requests above to start building your reputation.
+              </p>
             </CardContent>
           </Card>
         ) : (
@@ -1192,16 +1488,18 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
                 <Card key={ref.id}>
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
                           {ref.referee_organisation && (
-                            <span className="font-medium text-sm flex items-center gap-1">
+                            <span className="flex items-center gap-1 text-sm font-medium">
                               <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
                               {ref.referee_organisation}
                             </span>
                           )}
                           {ref.referee_name && (
-                            <span className="text-xs text-muted-foreground">— {ref.referee_name}</span>
+                            <span className="text-xs text-muted-foreground">
+                              — {ref.referee_name}
+                            </span>
                           )}
                         </div>
                         {ref.comment && (
@@ -1209,16 +1507,18 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
                             &ldquo;{ref.comment}&rdquo;
                           </p>
                         )}
-                        <div className="flex items-center gap-2 mt-2 flex-wrap">
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
                           {badge && (
-                            <span className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full border ${badge.colour}`}>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${badge.colour}`}
+                            >
                               {badge.icon} {badge.label}
                             </span>
                           )}
                           <VerificationBadge reference={ref} />
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
+                      <div className="shrink-0 text-right">
                         {rating && (
                           <div className="flex items-center gap-1">
                             {Array.from({ length: rating.stars }).map((_, i) => (
@@ -1230,8 +1530,12 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
                           </div>
                         )}
                         {ref.created_at && (
-                          <p className="text-[11px] text-muted-foreground mt-1">
-                            {new Date(ref.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            {new Date(ref.created_at).toLocaleDateString("en-GB", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}
                           </p>
                         )}
                       </div>

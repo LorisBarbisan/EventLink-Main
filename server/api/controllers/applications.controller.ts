@@ -1,35 +1,20 @@
 import { insertJobApplicationSchema, type JobApplication } from "@shared/schema";
 import type { Request, Response } from "express";
 import { storage } from "../../storage";
+import { hireApplication } from "../services/hire.service";
+import { sendJobClosureEmails } from "../services/job-closure-email.service";
+import { cache } from "../utils/cache.util";
 import {
   notifyJobPosterInApp,
   notifyJobPosterOfNewApplication,
 } from "../utils/jobApplicationNotifications";
 import { getEmployerCompanyId, ownsEmployerCompany } from "../utils/team.util";
-
-// Get freelancer bookings (accepted applications)
-export async function getFreelancerBookings(req: Request, res: Response) {
-  try {
-    const freelancerId = parseInt(req.params.freelancerId);
-
-    // Check authorization - user can only view their own bookings or admin can view all
-    if (
-      !(req as any).user ||
-      ((req as any).user.id !== freelancerId && (req as any).user.role !== "admin")
-    ) {
-      return res.status(403).json({ error: "Not authorized to view these bookings" });
-    }
-
-    const applications = await storage.getFreelancerApplications(freelancerId);
-    // Filter only hired applications for bookings
-    const bookings = applications.filter(app => app.status === "hired");
-
-    res.json(bookings);
-  } catch (error) {
-    console.error("Get freelancer bookings error:", error);
-    res.status(500).json({ error: "Internal server error" });
-  }
-}
+import { getJobDocumentsWithUrls } from "./job-document.controller";
+import { emailService } from "../utils/emailService";
+import {
+  syncBookingForApplication,
+  removeBookingFromPipeline,
+} from "../services/booking-lifecycle.service";
 
 // Apply to job
 export async function applyToJob(req: Request, res: Response) {
@@ -67,6 +52,10 @@ export async function applyToJob(req: Request, res: Response) {
       return res.status(400).json({ error: "This job is no longer accepting applications" });
     }
 
+    if (job.is_freelancer_posted && job.posted_by_user_id === (req as any).user.id) {
+      return res.status(400).json({ error: "You cannot apply to your own job posting" });
+    }
+
     // Check if already applied
     let existingApplications: JobApplication[] = [];
     try {
@@ -76,7 +65,7 @@ export async function applyToJob(req: Request, res: Response) {
       // Continue with empty array if fetch fails - allow application to proceed
     }
 
-    const alreadyApplied = existingApplications.some(app => app.job_id === jobId);
+    const alreadyApplied = existingApplications.some((app) => app.job_id === jobId);
 
     if (alreadyApplied) {
       return res.status(400).json({ error: "You have already applied to this job" });
@@ -94,7 +83,17 @@ export async function applyToJob(req: Request, res: Response) {
       return res.status(400).json({ error: "Invalid input", details: result.error.issues });
     }
 
-    const application = await storage.createJobApplication(result.data);
+    // The unique (job_id, freelancer_id) index catches a double submit that
+    // slips past the check above (two tabs, a retry)
+    let application;
+    try {
+      application = await storage.createJobApplication(result.data);
+    } catch (err) {
+      if ((err as { code?: string })?.code === "23505") {
+        return res.status(409).json({ error: "You have already applied to this job." });
+      }
+      throw err;
+    }
 
     try {
       await notifyJobPosterOfNewApplication({
@@ -127,7 +126,10 @@ export async function applyToJob(req: Request, res: Response) {
 // Get freelancer applications
 export async function getFreelancerApplications(req: Request, res: Response) {
   try {
-    const freelancerId = parseInt(req.params.freelancerId);
+    const freelancerId = Number(req.params.freelancerId);
+    if (!Number.isInteger(freelancerId) || freelancerId <= 0) {
+      return res.status(400).json({ error: "Invalid freelancer id" });
+    }
 
     // Check authorization
     if (
@@ -149,7 +151,10 @@ export async function getFreelancerApplications(req: Request, res: Response) {
 // Get applications for a job
 export async function getJobApplications(req: Request, res: Response) {
   try {
-    const jobId = parseInt(req.params.jobId);
+    const jobId = Number(req.params.jobId);
+    if (!Number.isInteger(jobId) || jobId <= 0) {
+      return res.status(400).json({ error: "Invalid job id" });
+    }
 
     // Check if user is authorized to view applications for this job
     if (!(req as any).user) {
@@ -161,7 +166,9 @@ export async function getJobApplications(req: Request, res: Response) {
       return res.status(404).json({ error: "Job not found" });
     }
 
-    if (!ownsEmployerCompany(req, job.recruiter_id)) {
+    const isFreelancerOwner =
+      job.is_freelancer_posted && job.posted_by_user_id === (req as any).user?.id;
+    if (!ownsEmployerCompany(req, job.recruiter_id) && !isFreelancerOwner) {
       return res.status(403).json({ error: "Not authorized to view applications for this job" });
     }
 
@@ -176,7 +183,10 @@ export async function getJobApplications(req: Request, res: Response) {
 // Get recruiter applications
 export async function getRecruiterApplications(req: Request, res: Response) {
   try {
-    const recruiterId = parseInt(req.params.recruiterId);
+    const recruiterId = Number(req.params.recruiterId);
+    if (!Number.isInteger(recruiterId) || recruiterId <= 0) {
+      return res.status(400).json({ error: "Invalid recruiter id" });
+    }
 
     // Check authorization — allow admin, the owner themselves, or a team member whose companyId matches
     const reqUser = (req as any).user;
@@ -199,10 +209,40 @@ export async function getRecruiterApplications(req: Request, res: Response) {
   }
 }
 
+// Get applications the recruiter has hidden (soft-deleted) for live jobs
+export async function getRecruiterHiddenApplications(req: Request, res: Response) {
+  try {
+    const recruiterId = Number(req.params.recruiterId);
+    if (!Number.isInteger(recruiterId) || recruiterId <= 0) {
+      return res.status(400).json({ error: "Invalid recruiter id" });
+    }
+
+    const reqUser = (req as any).user;
+    const effectiveCompanyId = (req as any).companyId ?? reqUser?.id;
+    if (
+      !reqUser ||
+      (reqUser.id !== recruiterId && effectiveCompanyId !== recruiterId && reqUser.role !== "admin")
+    ) {
+      return res.status(403).json({ error: "Not authorized to view these applications" });
+    }
+
+    const applications = await storage.getRecruiterHiddenApplications(recruiterId);
+
+    res.set("Cache-Control", "no-store");
+    res.json(applications);
+  } catch (error) {
+    console.error("Get recruiter hidden applications error:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+}
+
 // Accept application
 export async function acceptApplication(req: Request, res: Response) {
   try {
-    const applicationId = parseInt(req.params.applicationId);
+    const applicationId = Number(req.params.applicationId);
+    if (!Number.isInteger(applicationId) || applicationId <= 0) {
+      return res.status(400).json({ error: "Invalid application id" });
+    }
 
     if (!(req as any).user) {
       return res.status(401).json({ error: "Not authenticated" });
@@ -215,12 +255,53 @@ export async function acceptApplication(req: Request, res: Response) {
     }
 
     const job = await storage.getJobById(application.job_id);
-    if (!job || !ownsEmployerCompany(req, job.recruiter_id)) {
+    const isFreelancerOwnerAccept =
+      job?.is_freelancer_posted && job.posted_by_user_id === (req as any).user?.id;
+    if (!job || (!ownsEmployerCompany(req, job.recruiter_id) && !isFreelancerOwnerAccept)) {
       return res.status(403).json({ error: "Not authorized to accept this application" });
     }
 
-    // Mark application as hired (this also automatically closes the job)
-    await storage.updateApplicationStatus(applicationId, "hired");
+    // One atomic hire: guard, mark hired, confirm the booking, close the job
+    // when the last position fills — all or nothing. Nothing is sent until
+    // it has committed.
+    const result = await hireApplication({
+      applicationId,
+      jobId: application.job_id,
+      freelancerId: application.freelancer_id,
+      changedById: (req as any).user.id,
+    });
+    cache.clearPattern("freelancer-applications-");
+    cache.clearPattern("recruiter-applications-");
+    cache.clearPattern("job");
+
+    if (result.kind === "not_found") {
+      return res.status(404).json({ error: "Application not found" });
+    }
+    if (result.kind === "refused") {
+      return res.status(409).json({
+        error:
+          result.reason === "fully_crewed"
+            ? "This job is already fully crewed."
+            : "This job is closed, so no one else can be hired.",
+        code: result.reason,
+      });
+    }
+    if (result.kind === "already_hired") {
+      // Idempotent: already done, and nothing is sent again
+      return res.json({
+        message: "Already hired",
+        filled: result.filled,
+        positions: result.positions,
+        jobClosed: false,
+      });
+    }
+
+    // The last position just filled and the job closed: tell everyone else
+    if (result.jobClosed) {
+      sendJobClosureEmails(application.job_id).catch((err) =>
+        console.error(`Job closure email error for job ${application.job_id}:`, err)
+      );
+    }
 
     // Create notification for freelancer
     await storage.createNotification({
@@ -251,6 +332,21 @@ export async function acceptApplication(req: Request, res: Response) {
           freelancerDisplayName = `${firstName} ${lastName}`.trim() || freelancer.email;
         }
 
+        // Fetch any documents attached to this job
+        let jobDocs: Array<{ fileName: string; downloadUrl: string | null; documentType: string }> =
+          [];
+        try {
+          const baseUrl = `${req.protocol}://${req.get("host")}`;
+          const docs = await getJobDocumentsWithUrls(application.job_id, baseUrl);
+          jobDocs = docs.map((d) => ({
+            fileName: d.fileName,
+            downloadUrl: d.downloadUrl,
+            documentType: d.documentType,
+          }));
+        } catch (docErr) {
+          console.error("Failed to fetch job documents for hire email:", docErr);
+        }
+
         emailService
           .sendApplicationUpdateNotification({
             recipientId: application.freelancer_id,
@@ -260,8 +356,9 @@ export async function acceptApplication(req: Request, res: Response) {
             companyName: job.company,
             status: "Accepted",
             applicationId: applicationId,
+            documents: jobDocs.length > 0 ? jobDocs : undefined,
           })
-          .catch(error => {
+          .catch((error) => {
             console.error("Failed to send application update email:", error);
           });
       }
@@ -282,7 +379,12 @@ export async function acceptApplication(req: Request, res: Response) {
       });
     }
 
-    res.json({ message: "Application accepted successfully" });
+    res.json({
+      message: "Application accepted successfully",
+      filled: result.filled,
+      positions: result.positions,
+      jobClosed: result.jobClosed,
+    });
   } catch (error) {
     console.error("Accept application error:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -292,7 +394,10 @@ export async function acceptApplication(req: Request, res: Response) {
 // Reject application
 export async function rejectApplication(req: Request, res: Response) {
   try {
-    const applicationId = parseInt(req.params.applicationId);
+    const applicationId = Number(req.params.applicationId);
+    if (!Number.isInteger(applicationId) || applicationId <= 0) {
+      return res.status(400).json({ error: "Invalid application id" });
+    }
 
     if (!(req as any).user) {
       return res.status(401).json({ error: "Not authenticated" });
@@ -305,11 +410,19 @@ export async function rejectApplication(req: Request, res: Response) {
     }
 
     const job = await storage.getJobById(application.job_id);
-    if (!job || !ownsEmployerCompany(req, job.recruiter_id)) {
+    const isFreelancerOwnerReject =
+      job?.is_freelancer_posted && job.posted_by_user_id === (req as any).user?.id;
+    if (!job || (!ownsEmployerCompany(req, job.recruiter_id) && !isFreelancerOwnerReject)) {
       return res.status(403).json({ error: "Not authorized to reject this application" });
     }
 
-    await storage.updateApplicationStatus(applicationId, "rejected", req.body.message);
+    await storage.updateApplicationStatus(applicationId, "declined", req.body.message);
+
+    // Remove any employer booking for this applicant from the pipeline
+    await removeBookingFromPipeline({
+      jobId: application.job_id,
+      freelancerId: application.freelancer_id,
+    });
 
     // Create notification for freelancer
     await storage.createNotification({
@@ -324,7 +437,7 @@ export async function rejectApplication(req: Request, res: Response) {
       metadata: JSON.stringify({
         application_id: applicationId,
         job_id: job.id,
-        status: "rejected",
+        status: "declined",
         has_feedback: !!req.body.message,
       }),
     });
@@ -351,7 +464,7 @@ export async function rejectApplication(req: Request, res: Response) {
             status: "Not Selected",
             applicationId: applicationId,
           })
-          .catch(error => {
+          .catch((error) => {
             console.error("Failed to send application update email:", error);
           });
       }
@@ -368,13 +481,97 @@ export async function rejectApplication(req: Request, res: Response) {
           job_title: job.title,
           company: job.company,
         },
-        status: "rejected",
+        status: "declined",
       });
     }
 
-    res.json({ message: "Application rejected successfully" });
+    res.json({ message: "Application declined successfully" });
   } catch (error) {
     console.error("Reject application error:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+}
+
+// Shortlist application
+export async function shortlistApplication(req: Request, res: Response) {
+  try {
+    const applicationId = Number(req.params.applicationId);
+    if (!Number.isInteger(applicationId) || applicationId <= 0) {
+      return res.status(400).json({ error: "Invalid application id" });
+    }
+
+    if (!(req as any).user) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    const application = await storage.getJobApplicationById(applicationId);
+    if (!application) {
+      return res.status(404).json({ error: "Application not found" });
+    }
+
+    const job = await storage.getJobById(application.job_id);
+    const isFreelancerOwner =
+      job?.is_freelancer_posted && job.posted_by_user_id === (req as any).user?.id;
+    if (!job || (!ownsEmployerCompany(req, job.recruiter_id) && !isFreelancerOwner)) {
+      return res.status(403).json({ error: "Not authorized to shortlist this application" });
+    }
+
+    await storage.updateApplicationStatus(applicationId, "shortlisted");
+
+    await storage.createNotification({
+      user_id: application.freelancer_id,
+      type: "application_update",
+      title: "You've been shortlisted!",
+      message: `Great news! Your application for "${job.title}" at ${job.company} has been shortlisted.`,
+      priority: "high",
+      related_entity_type: "application",
+      related_entity_id: applicationId,
+      action_url: "/dashboard?tab=jobs",
+      metadata: JSON.stringify({
+        application_id: applicationId,
+        job_id: job.id,
+        status: "shortlisted",
+      }),
+    });
+
+    if ((global as any).broadcastToUser) {
+      (global as any).broadcastToUser(application.freelancer_id, {
+        type: "application_update",
+        application: { id: applicationId, job_title: job.title, company: job.company },
+        status: "shortlisted",
+      });
+    }
+
+    // Send email notification (non-blocking)
+    try {
+      const freelancer = await storage.getUser(application.freelancer_id);
+      if (freelancer) {
+        let displayName = freelancer.email;
+        const freelancerProfile = await storage.getFreelancerProfile(application.freelancer_id);
+        if (freelancerProfile?.first_name || freelancerProfile?.last_name) {
+          displayName =
+            `${freelancerProfile.first_name || ""} ${freelancerProfile.last_name || ""}`.trim() ||
+            freelancer.email;
+        }
+        emailService
+          .sendApplicationUpdateNotification({
+            recipientId: application.freelancer_id,
+            recipientEmail: freelancer.email,
+            recipientName: displayName,
+            jobTitle: job.title,
+            companyName: job.company,
+            status: "Shortlisted",
+            applicationId,
+          })
+          .catch((err) => console.error("Failed to send shortlist email:", err));
+      }
+    } catch (err) {
+      console.error("Error preparing shortlist email:", err);
+    }
+
+    res.json({ message: "Application shortlisted successfully" });
+  } catch (error) {
+    console.error("Shortlist application error:", error);
     res.status(500).json({ error: "Internal server error" });
   }
 }
@@ -407,14 +604,20 @@ export async function deleteApplication(req: Request, res: Response) {
     ) {
       // Freelancer can delete their own applications
       userRole = "freelancer";
-    } else if ((req as any).user.role === "recruiter" || (req as any).user.role === "admin") {
-      // Recruiter/admin can hide applications from jobs they own
+    } else if (
+      (req as any).user.role === "recruiter" ||
+      (req as any).user.role === "admin" ||
+      (req as any).user.role === "freelancer"
+    ) {
+      // Recruiter/admin/freelancer-poster can hide applications from jobs they own
       const job = await storage.getJobById(application.job_id);
       if (!job) {
         return res.status(404).json({ error: "Job not found" });
       }
 
-      if (ownsEmployerCompany(req, job.recruiter_id)) {
+      const isFreelancerOwnerDelete =
+        job.is_freelancer_posted && job.posted_by_user_id === (req as any).user.id;
+      if (ownsEmployerCompany(req, job.recruiter_id) || isFreelancerOwnerDelete) {
         userRole = "recruiter";
       } else {
         return res.status(403).json({ error: "Not authorized to delete this application" });
@@ -462,12 +665,14 @@ export async function inviteFreelancer(req: Request, res: Response) {
     }
 
     if (job.status === "closed") {
-      return res.status(400).json({ error: "This job is closed and no longer accepting invitations" });
+      return res
+        .status(400)
+        .json({ error: "This job is closed and no longer accepting invitations" });
     }
 
     // Check if already applied/invited
     const existingApplications = await storage.getFreelancerApplications(freelancerId);
-    const alreadyApplied = existingApplications.some(app => app.job_id === jobId);
+    const alreadyApplied = existingApplications.some((app) => app.job_id === jobId);
 
     if (alreadyApplied) {
       return res
@@ -488,7 +693,28 @@ export async function inviteFreelancer(req: Request, res: Response) {
       return res.status(400).json({ error: "Invalid input", details: result.error.issues });
     }
 
-    const application = await storage.createJobApplication(result.data);
+    // The unique (job_id, freelancer_id) index catches a double submit that
+    // slips past the check above (two tabs, a retry)
+    let application;
+    try {
+      application = await storage.createJobApplication(result.data);
+    } catch (err) {
+      if ((err as { code?: string })?.code === "23505") {
+        return res.status(409).json({
+          error: "This freelancer already has an application or invitation for this job.",
+        });
+      }
+      throw err;
+    }
+
+    // Add the invited freelancer to the employer booking pipeline as Enquired
+    await syncBookingForApplication({
+      jobId,
+      freelancerId,
+      targetStatus: "enquired",
+      changedById: (req as any).user.id,
+      note: "Invitation sent",
+    });
 
     // Create notification for freelancer
     await storage.createNotification({
@@ -553,10 +779,97 @@ export async function inviteFreelancer(req: Request, res: Response) {
   }
 }
 
+// Withdraw an invitation (employer only, only when status is still "invited")
+export async function withdrawInvitation(req: Request, res: Response) {
+  try {
+    const applicationId = parseInt(req.params.applicationId);
+    if (Number.isNaN(applicationId))
+      return res.status(400).json({ error: "Invalid application ID" });
+    if (!(req as any).user) return res.status(401).json({ error: "Not authenticated" });
+
+    const application = await storage.getJobApplicationById(applicationId);
+    if (!application) return res.status(404).json({ error: "Application not found" });
+
+    if (application.status !== "invited") {
+      return res.status(400).json({ error: "Can only withdraw pending invitations" });
+    }
+
+    const job = await storage.getJobById(application.job_id);
+    if (!job || !ownsEmployerCompany(req, job.recruiter_id)) {
+      return res.status(403).json({ error: "Not authorised" });
+    }
+
+    // Delete the invitation application record
+    await storage.softDeleteApplication(applicationId, "recruiter");
+
+    // Remove the withdrawn invitation from the employer booking pipeline
+    await removeBookingFromPipeline({
+      jobId: application.job_id,
+      freelancerId: application.freelancer_id,
+    });
+
+    // In-app notification to freelancer
+    await storage.createNotification({
+      user_id: application.freelancer_id,
+      type: "application_update",
+      title: "Invitation Withdrawn",
+      message: `Your invitation for "${job.title}" at ${job.company} has been withdrawn by the employer.`,
+      priority: "normal",
+      related_entity_type: "application",
+      related_entity_id: applicationId,
+      action_url: "/dashboard?tab=jobs",
+      metadata: JSON.stringify({
+        application_id: applicationId,
+        job_id: job.id,
+        type: "invitation_withdrawn",
+      }),
+    });
+
+    // Email notification (non-blocking)
+    try {
+      const freelancer = await storage.getUser(application.freelancer_id);
+      if (freelancer) {
+        let freelancerName = freelancer.email;
+        const fp = await storage.getFreelancerProfile(application.freelancer_id);
+        if (fp?.first_name || fp?.last_name)
+          freelancerName = `${fp.first_name || ""} ${fp.last_name || ""}`.trim();
+
+        await emailService.sendApplicationUpdateNotification({
+          recipientId: application.freelancer_id,
+          recipientEmail: freelancer.email,
+          recipientName: freelancerName,
+          jobTitle: job.title,
+          companyName: job.company,
+          status: "Invitation Withdrawn",
+          applicationId,
+        });
+      }
+    } catch (emailErr) {
+      console.error("Failed to send invitation withdrawal email:", emailErr);
+    }
+
+    if ((global as any).broadcastToUser) {
+      (global as any).broadcastToUser(application.freelancer_id, {
+        type: "application_update",
+        application: { id: applicationId, job_title: job.title, company: job.company },
+        status: "invitation_withdrawn",
+      });
+    }
+
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("withdrawInvitation error:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+}
+
 // Respond to invitation (Accept/Decline)
 export async function respondToInvitation(req: Request, res: Response) {
   try {
-    const applicationId = parseInt(req.params.applicationId);
+    const applicationId = Number(req.params.applicationId);
+    if (!Number.isInteger(applicationId) || applicationId <= 0) {
+      return res.status(400).json({ error: "Invalid application id" });
+    }
     const { status, responseMessage } = req.body; // status: 'applied' (accept) or 'declined'
 
     if (!(req as any).user) {
@@ -612,6 +925,14 @@ export async function respondToInvitation(req: Request, res: Response) {
     // Let's rely on adding a method to storage.ts
 
     await storage.updateInvitationResponse(applicationId, status, responseMessage);
+
+    // If the freelancer declined the invitation, drop it from the employer pipeline
+    if (status === "declined") {
+      await removeBookingFromPipeline({
+        jobId: application.job_id,
+        freelancerId: application.freelancer_id,
+      });
+    }
 
     // Notify recruiter
     const job = await storage.getJobById(application.job_id);

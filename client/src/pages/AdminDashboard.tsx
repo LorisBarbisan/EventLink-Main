@@ -1,4 +1,6 @@
 import { AdminGuard } from "@/components/AdminGuard";
+import { ukToday } from "@shared/job-dates";
+import { pressable } from "@/lib/a11y";
 import { Layout } from "@/components/Layout";
 import { ModerationTable } from "@/components/ModerationTable";
 import { ShareJobButton } from "@/components/ShareJobButton";
@@ -14,7 +16,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -39,6 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TabBadge } from "@/components/ui/tab-badge";
+import { CountrySelect } from "@/components/ui/country-select";
 import {
   Table,
   TableBody,
@@ -50,6 +54,13 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import {
+  credentialStatus,
+  DOCUMENT_TYPE_META,
+  DOCUMENT_TYPES,
+  type CredentialStatus,
+  type DocumentType,
+} from "@shared/credentials";
 import { useAuth } from "@/hooks/useAuth";
 import { useBadgeCounts } from "@/hooks/useBadgeCounts";
 import { trackAdminAnalytics } from "@/lib/analytics";
@@ -67,6 +78,7 @@ import {
   FileText,
   Mail,
   MessageSquare,
+  Percent,
   Search,
   Shield,
   Trash2,
@@ -76,7 +88,11 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { BookOpen, Flag } from "lucide-react";
+import { UserReportsPanel } from "@/components/admin/UserReportsPanel";
+import { BooksUsagePanel } from "@/components/admin/BooksUsagePanel";
 import { useLocation } from "wouter";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 interface FeedbackItem {
   id: number;
@@ -122,6 +138,7 @@ interface User {
   created_at: string;
   last_login_at?: string;
   profile_status?: "no_profile" | "incomplete" | "complete";
+  profile_country?: string | null;
   job_alerts_opt_out?: boolean;
   job_alert_frequency_preference?: "instant" | "weekly" | "none";
 }
@@ -160,6 +177,183 @@ interface AnalyticsData {
   }>;
 }
 
+// ── Tax Rates Panel ─────────────────────────────────────────────────────────
+
+interface TaxBandRow {
+  ratePercent: number;
+  fromPence: number;
+  toPence: number | null;
+  label: string;
+}
+
+interface TaxRateRow {
+  tax_year: string;
+  effective_from: string;
+  bands: {
+    personalAllowancePence: number;
+    basicRatePercent: number;
+    higherRatePercent: number;
+    additionalRatePercent: number;
+    basicRateLimitPence: number;
+    higherRateLimitPence: number;
+    bands: TaxBandRow[];
+  };
+  govuk_etag: string | null;
+  govuk_checked_at: string | null;
+  stale_flag: boolean;
+}
+
+function TaxRatesPanel() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const { data: rates = [], isLoading } = useQuery<TaxRateRow[]>({
+    queryKey: ["/api/admin/tax-rates"],
+    queryFn: () => apiRequest("/api/admin/tax-rates").then((r) => r.json()),
+  });
+
+  const checkMutation = useMutation({
+    mutationFn: () =>
+      apiRequest("/api/admin/tax-rates/check-govuk", { method: "POST" }).then((r) => r.json()),
+    onSuccess: (data: { staleCount: number }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/tax-rates"] });
+      toast({
+        title: data.staleCount > 0 ? "Stale rates detected" : "Rates up to date",
+        description:
+          data.staleCount > 0
+            ? `${data.staleCount} tax year(s) may need updating — gov.uk page has changed.`
+            : "No changes detected on gov.uk since last check.",
+        variant: data.staleCount > 0 ? "destructive" : "default",
+      });
+    },
+    onError: () => toast({ title: "Check failed", variant: "destructive" }),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ taxYear, bands }: { taxYear: string; bands: TaxRateRow["bands"] }) =>
+      apiRequest(`/api/admin/tax-rates/${encodeURIComponent(taxYear)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ bands, stale_flag: false }),
+      }).then((r) => r.json()),
+    onSuccess: (_data, { taxYear }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/tax-rates"] });
+      toast({ title: `${taxYear} rates saved` });
+    },
+    onError: () => toast({ title: "Save failed", variant: "destructive" }),
+  });
+
+  if (isLoading) {
+    return <div className="py-12 text-center text-muted-foreground">Loading tax rates…</div>;
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold">Tax rates</h2>
+          <p className="text-sm text-muted-foreground">
+            Effective-dated UK income-tax bands stored in the database.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => checkMutation.mutate()}
+          disabled={checkMutation.isPending}
+        >
+          <Percent className="mr-2 h-4 w-4" />
+          {checkMutation.isPending ? "Checking…" : "Check gov.uk"}
+        </Button>
+      </div>
+
+      {rates.map((rate) => (
+        <TaxRateCard key={rate.tax_year} rate={rate} onSave={updateMutation.mutate} />
+      ))}
+    </div>
+  );
+}
+
+function TaxRateCard({
+  rate,
+  onSave,
+}: {
+  rate: TaxRateRow;
+  onSave: (args: { taxYear: string; bands: TaxRateRow["bands"] }) => void;
+}) {
+  const [bands, setBands] = useState<TaxRateRow["bands"]>({ ...rate.bands });
+  const dirty =
+    bands.personalAllowancePence !== rate.bands.personalAllowancePence ||
+    bands.basicRatePercent !== rate.bands.basicRatePercent ||
+    bands.higherRatePercent !== rate.bands.higherRatePercent ||
+    bands.additionalRatePercent !== rate.bands.additionalRatePercent ||
+    bands.basicRateLimitPence !== rate.bands.basicRateLimitPence ||
+    bands.higherRateLimitPence !== rate.bands.higherRateLimitPence;
+
+  const field = (label: string, key: keyof Omit<TaxRateRow["bands"], "bands">, isPence = false) => (
+    <div className="space-y-1">
+      <label className="text-xs font-medium text-muted-foreground">{label}</label>
+      <Input
+        type="number"
+        value={isPence ? bands[key] / 100 : bands[key]}
+        onChange={(e) => {
+          const raw = Number(e.target.value);
+          setBands((prev) => ({ ...prev, [key]: isPence ? Math.round(raw * 100) : raw }));
+        }}
+        className="h-8 text-sm"
+      />
+      {isPence && (
+        <p className="text-xs text-muted-foreground">£{(bands[key] / 100).toLocaleString()}</p>
+      )}
+    </div>
+  );
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base">{rate.tax_year}</CardTitle>
+          <div className="flex items-center gap-2">
+            {rate.stale_flag && (
+              <Badge variant="destructive" className="text-xs">
+                <AlertCircle className="mr-1 h-3 w-3" />
+                Stale — verify against gov.uk
+              </Badge>
+            )}
+            <Badge variant="outline" className="text-xs">
+              From {rate.effective_from}
+            </Badge>
+          </div>
+        </div>
+        {rate.govuk_checked_at && (
+          <p className="text-xs text-muted-foreground">
+            gov.uk checked {formatDistanceToNow(new Date(rate.govuk_checked_at))} ago
+          </p>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {field("Personal allowance (£)", "personalAllowancePence", true)}
+          {field("Basic rate (%)", "basicRatePercent")}
+          {field("Higher rate (%)", "higherRatePercent")}
+          {field("Additional rate (%)", "additionalRatePercent")}
+          {field("Basic rate limit (£)", "basicRateLimitPence", true)}
+          {field("Higher rate limit (£)", "higherRateLimitPence", true)}
+        </div>
+        {dirty && (
+          <div className="flex justify-end">
+            <Button size="sm" onClick={() => onSave({ taxYear: rate.tax_year, bands })}>
+              <Check className="mr-2 h-4 w-4" />
+              Save changes
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── End Tax Rates Panel ──────────────────────────────────────────────────────
+
 function AdminDashboardContent() {
   const { toast } = useToast();
   const { user } = useAuth();
@@ -180,7 +374,7 @@ function AdminDashboardContent() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = ukToday();
       a.download = `eventlink_admin_export_${today}.xlsx`;
       document.body.appendChild(a);
       a.click();
@@ -196,28 +390,34 @@ function AdminDashboardContent() {
       setCsvDownloading(false);
     }
   };
-  const [selectedFeedback, setSelectedFeedback] = useState<FeedbackItem | null>(null);
+  const [, setSelectedFeedback] = useState<FeedbackItem | null>(null);
   const [adminResponse, setAdminResponse] = useState("");
   const [feedbackFilters, setFeedbackFilters] = useState({
     status: "all",
     type: "all",
   });
 
+  // Contact tab filters (client-side; contact messages are fetched as a full list)
+  const [contactFilters, setContactFilters] = useState({
+    status: "all",
+    search: "",
+  });
+
   // Contact message reply state
-  const [selectedContactMessage, setSelectedContactMessage] = useState<ContactMessage | null>(null);
+  const [, setSelectedContactMessage] = useState<ContactMessage | null>(null);
   const [contactReply, setContactReply] = useState("");
   const [isSendingReply, setIsSendingReply] = useState(false);
 
   // Admin management state
-  const [isBootstrapping, setIsBootstrapping] = useState(false);
 
-  const [, setLocation] = useLocation();
+  useLocation();
 
   // Users Tab State
   const [searchTerm, setSearchTerm] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [profileStatusFilter, setProfileStatusFilter] = useState("all");
+  const [userCountryFilter, setUserCountryFilter] = useState("");
   const [sortBy, setSortBy] = useState("created_at");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [currentPage, setCurrentPage] = useState(1);
@@ -246,7 +446,8 @@ function AdminDashboardContent() {
   // Jobs Tab State
   const [jobSearch, setJobSearch] = useState("");
   const [jobStatusFilter, setJobStatusFilter] = useState("all");
-  const [jobTypeFilter, setJobTypeFilter] = useState("all");
+  const [jobTypeFilter, setJobTypeFilter] = useState("internal");
+  const [jobCountryFilter, setJobCountryFilter] = useState("all");
   const [jobSortBy, setJobSortBy] = useState("company");
   const [jobSortOrder, setJobSortOrder] = useState<"asc" | "desc">("desc");
   const [jobCurrentPage, setJobCurrentPage] = useState(1);
@@ -254,10 +455,28 @@ function AdminDashboardContent() {
 
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
 
+  // Guest job moderation state
+  const [moderateJobId, setModerateJobId] = useState<number | null>(null);
+  const [moderateDecision, setModerateDecision] = useState<"approved" | "rejected" | null>(null);
+  const [moderateNote, setModerateNote] = useState("");
+
   // Teams Tab State
   const [teamsSearch, setTeamsSearch] = useState("");
+  const [teamsSort, setTeamsSort] = useState("newest");
   const [teamsPage, setTeamsPage] = useState(1);
   const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
+  // "Add an employer to this team" picker (admin consolidates duplicate companies)
+  // Documents tab state
+  const [docsSearch, setDocsSearch] = useState("");
+  const [docsType, setDocsType] = useState<string>("all");
+  const [docsStatus, setDocsStatus] = useState<string>("all");
+  const [docsSort, setDocsSort] = useState<string>("expiry_asc");
+  const [docDateEdits, setDocDateEdits] = useState<
+    Record<number, { issueDate: string; expiryDate: string; noExpiry?: boolean }>
+  >({});
+  const [addMemberSearch, setAddMemberSearch] = useState("");
+  const [addMemberRole, setAddMemberRole] = useState<"manager" | "admin">("manager");
+  const [addMemberUserId, setAddMemberUserId] = useState<number | null>(null);
 
   const updateStatusMutation = useMutation({
     mutationFn: async ({ userId, status }: { userId: number; status: string }) => {
@@ -345,7 +564,16 @@ function AdminDashboardContent() {
   useEffect(() => {
     const handleHashSync = () => {
       const hash = window.location.hash.replace("#", "");
-      const validTabs = ["overview", "users", "jobs", "feedback", "contact", "teams", "admin-management"];
+      const validTabs = [
+        "overview",
+        "users",
+        "jobs",
+        "feedback",
+        "contact",
+        "teams",
+        "admin-management",
+        "tax-rates",
+      ];
       if (hash && validTabs.includes(hash)) {
         setActiveTab((prev) => (prev !== hash ? hash : prev));
       }
@@ -424,6 +652,7 @@ function AdminDashboardContent() {
       profileStatusFilter,
       sortBy,
       sortOrder,
+      userCountryFilter,
     ],
     queryFn: () => {
       const params = new URLSearchParams();
@@ -433,6 +662,7 @@ function AdminDashboardContent() {
       if (roleFilter !== "all") params.append("role", roleFilter);
       if (statusFilter !== "all") params.append("status", statusFilter);
       if (profileStatusFilter !== "all") params.append("profileStatus", profileStatusFilter);
+      if (userCountryFilter.trim()) params.append("country", userCountryFilter.trim());
       params.append("sortBy", sortBy);
       params.append("sortOrder", sortOrder);
       return apiRequest(`/api/admin/users?${params.toString()}`);
@@ -505,6 +735,7 @@ function AdminDashboardContent() {
       application_count: number;
       hired_count: number;
       closure_email_count: number;
+      notified_email_count: number;
       recruiter_email?: string;
       recruiter_name?: string;
     }>;
@@ -519,6 +750,7 @@ function AdminDashboardContent() {
       jobSearch,
       jobStatusFilter,
       jobTypeFilter,
+      jobCountryFilter,
       jobSortBy,
       jobSortOrder,
     ],
@@ -529,6 +761,8 @@ function AdminDashboardContent() {
       if (jobSearch) params.append("search", jobSearch);
       if (jobStatusFilter !== "all") params.append("status", jobStatusFilter);
       if (jobTypeFilter !== "all") params.append("type", jobTypeFilter);
+      if (jobCountryFilter && jobCountryFilter !== "all")
+        params.append("country", jobCountryFilter);
       params.append("sortBy", jobSortBy);
       params.append("sortOrder", jobSortOrder);
       return apiRequest(`/api/admin/jobs?${params.toString()}`);
@@ -582,6 +816,89 @@ function AdminDashboardContent() {
     retry: 1,
   });
 
+  // Pending guest jobs moderation queue
+  const { data: pendingGuestJobsData, isLoading: pendingGuestJobsLoading } = useQuery<{
+    jobs: Array<{
+      id: number;
+      title: string;
+      company: string;
+      location: string;
+      country?: string | null;
+      rate: string;
+      description: string;
+      event_date?: string | null;
+      created_at: string;
+      contact_email: string | null;
+    }>;
+    total: number;
+  }>({
+    queryKey: ["/api/admin/jobs/pending-guest"],
+    queryFn: () => apiRequest("/api/admin/jobs/pending-guest"),
+    staleTime: 0,
+  });
+
+  // Read-only oversight list of recent direct offers (no moderation controls)
+  const { data: directOffersData, isLoading: directOffersLoading } = useQuery<{
+    offers: Array<{
+      bookingId: number;
+      bookingStatus: string;
+      createdAt: string;
+      agreedRate: string | null;
+      currency: string | null;
+      reportedAt: string | null;
+      reportReason: string | null;
+      jobId: number;
+      jobTitle: string;
+      eventDate: string | null;
+      clientFirst: string | null;
+      clientLast: string | null;
+      clientEmail: string;
+      freelancerFirst: string | null;
+      freelancerLast: string | null;
+    }>;
+    total: number;
+    reportedCount: number;
+  }>({
+    queryKey: ["/api/admin/direct-offers"],
+    queryFn: () => apiRequest("/api/admin/direct-offers"),
+    staleTime: 0,
+  });
+
+  const moderateJobMutation = useMutation({
+    mutationFn: async ({
+      jobId,
+      decision,
+      note,
+    }: {
+      jobId: number;
+      decision: "approved" | "rejected";
+      note?: string;
+    }) => {
+      await apiRequest(`/api/admin/jobs/${jobId}/moderate`, {
+        method: "POST",
+        body: JSON.stringify({ decision, note }),
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/jobs/pending-guest"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/jobs"] });
+      setModerateJobId(null);
+      setModerateDecision(null);
+      setModerateNote("");
+      toast({
+        title: "Job moderated",
+        description:
+          moderateDecision === "approved"
+            ? "Job approved and published."
+            : "Job rejected and closed.",
+      });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to moderate job.", variant: "destructive" });
+    },
+  });
+
   // Teams queries
   const { data: teamsData, isLoading: teamsLoading } = useQuery<{
     teams: Array<{
@@ -602,12 +919,13 @@ function AdminDashboardContent() {
     page: number;
     limit: number;
   }>({
-    queryKey: ["/api/admin/teams", teamsPage, teamsSearch],
+    queryKey: ["/api/admin/teams", teamsPage, teamsSearch, teamsSort],
     queryFn: () => {
       const params = new URLSearchParams();
       params.append("page", teamsPage.toString());
       params.append("limit", "20");
       if (teamsSearch.trim()) params.append("search", teamsSearch.trim());
+      if (teamsSort !== "newest") params.append("sort", teamsSort);
       return apiRequest(`/api/admin/teams?${params.toString()}`);
     },
     enabled: activeTab === "teams",
@@ -664,6 +982,104 @@ function AdminDashboardContent() {
     gcTime: 0,
   });
 
+  // Employer picker for "add an employer to this team" (role = recruiter/employer)
+  const { data: addMemberPickerData, isLoading: addMemberPickerLoading } = useQuery<UsersResponse>({
+    queryKey: ["/api/admin/users", "teamMemberPicker", addMemberSearch],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      params.append("page", "1");
+      params.append("limit", "20");
+      params.append("role", "recruiter");
+      if (addMemberSearch.trim()) params.append("search", addMemberSearch.trim());
+      params.append("sortBy", "created_at");
+      params.append("sortOrder", "desc");
+      return apiRequest(`/api/admin/users?${params.toString()}`);
+    },
+    enabled: selectedTeamId !== null && activeTab === "teams" && addMemberSearch.trim().length > 0,
+    staleTime: 10000,
+  });
+
+  // Admin links an existing employer account to this company as a team member
+  const linkTeamMemberMutation = useMutation({
+    mutationFn: (vars: { companyId: number; userId: number; role: string }) =>
+      apiRequest("/api/admin/team/link", {
+        method: "POST",
+        body: JSON.stringify(vars),
+      }),
+    onSuccess: () => {
+      toast({
+        title: "Employer added to team",
+        description: "They now belong to this company's team.",
+      });
+      setAddMemberUserId(null);
+      setAddMemberSearch("");
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/teams", selectedTeamId, "detail"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/teams"] });
+    },
+    onError: (err: unknown) => {
+      toast({
+        title: "Could not add employer",
+        description: err instanceof Error ? err.message : "They may already belong to a team.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Admin documents list
+  interface AdminDocument {
+    id: number;
+    freelancer_id: number;
+    freelancer_name: string;
+    freelancer_email: string;
+    document_type: string;
+    custom_type_name: string | null;
+    original_filename: string;
+    issue_date: string | null;
+    expiry_date: string | null;
+    expiry_source: string | null;
+    verification_status: string | null;
+    uploaded_at: string;
+  }
+
+  const { data: adminDocuments = [], isLoading: adminDocsLoading } = useQuery<AdminDocument[]>({
+    queryKey: ["/api/admin/documents"],
+    queryFn: () => apiRequest("/api/admin/documents"),
+    enabled: activeTab === "documents",
+  });
+
+  const updateDocDatesMutation = useMutation({
+    mutationFn: (vars: {
+      id: number;
+      issueDate: string | null;
+      expiryDate: string;
+      noExpiry?: boolean;
+    }) =>
+      apiRequest(`/api/admin/documents/${vars.id}/dates`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          issueDate: vars.issueDate,
+          expiryDate: vars.expiryDate,
+          noExpiry: vars.noExpiry ?? false,
+        }),
+      }),
+    onSuccess: (_data, vars) => {
+      toast({ title: "Expiry date saved", description: "The document has been updated." });
+      setDocDateEdits((prev) => {
+        const next = { ...prev };
+        delete next[vars.id];
+        return next;
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/documents"] });
+    },
+    onError: (err: unknown) => {
+      toast({
+        title: "Could not save",
+        description: err instanceof Error ? err.message : "Please check the date and try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Send job alert emails mutation
   const sendAlertsMutation = useMutation({
     mutationFn: ({ jobId, userIds }: { jobId: number; userIds?: number[] }) =>
@@ -702,11 +1118,7 @@ function AdminDashboardContent() {
   };
 
   // Admin users query
-  const {
-    data: adminUsers,
-    isLoading: adminUsersLoading,
-    refetch: refetchAdminUsers,
-  } = useQuery({
+  const { data: adminUsers, isLoading: adminUsersLoading } = useQuery({
     queryKey: ["/api/admin/users/admins"],
     queryFn: () => apiRequest("/api/admin/users/admins"),
     retry: 1,
@@ -724,6 +1136,16 @@ function AdminDashboardContent() {
     refetchOnMount: true,
   });
 
+  // Contact messages filtered client-side by status + search
+  const filteredContactMessages = (contactMessages ?? []).filter((m) => {
+    if (contactFilters.status !== "all" && m.status !== contactFilters.status) return false;
+    const q = contactFilters.search.trim().toLowerCase();
+    if (q && !`${m.name} ${m.email} ${m.subject} ${m.message}`.toLowerCase().includes(q)) {
+      return false;
+    }
+    return true;
+  });
+
   const totalPages = usersData?.totalPages || 1;
   const paginatedUsers = usersData?.users || [];
 
@@ -733,7 +1155,7 @@ function AdminDashboardContent() {
 
   useEffect(() => {
     setJobCurrentPage(1);
-  }, [jobSearch, jobStatusFilter, jobTypeFilter, jobSortBy, jobSortOrder]);
+  }, [jobSearch, jobStatusFilter, jobTypeFilter, jobCountryFilter, jobSortBy, jobSortOrder]);
 
   // Automatically mark notifications as read when the relevant tab is active
   useEffect(() => {
@@ -831,46 +1253,6 @@ function AdminDashboardContent() {
     }
   };
 
-  // Bootstrap admin creation function
-  const handleBootstrapAdmin = async () => {
-    if (!user?.email) return;
-
-    setIsBootstrapping(true);
-    try {
-      const result = await apiRequest("/api/admin/create-first-admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: user.email }),
-      });
-
-      // Store JWT token and updated user data from bootstrap response
-      if (result && result.token && result.user) {
-        localStorage.setItem("auth_token", result.token);
-        localStorage.setItem("user", JSON.stringify(result.user));
-      }
-
-      toast({
-        title: "Bootstrap Successful",
-        description: "You have been granted admin privileges!",
-      });
-
-      // Invalidate and refetch admin users list to ensure immediate update
-      await queryClient.invalidateQueries({ queryKey: ["/api/admin/users/admins"] });
-      refetchAdminUsers();
-
-      // Refresh the page to update authentication state
-      setTimeout(() => window.location.reload(), 1000);
-    } catch (error: any) {
-      toast({
-        title: "Bootstrap Failed",
-        description: error.response?.data?.error || "Failed to create first admin",
-        variant: "destructive",
-      });
-    } finally {
-      setIsBootstrapping(false);
-    }
-  };
-
   const getStatusColor = (status: string) => {
     switch (status) {
       case "pending":
@@ -923,44 +1305,106 @@ function AdminDashboardContent() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4 gap-1 p-1 sm:grid-cols-8">
-          <TabsTrigger value="overview" className="flex items-center justify-center gap-1 text-xs sm:gap-2 sm:text-sm">
-            <TrendingUp className="h-3 w-3 sm:h-4 sm:w-4" />
-            <span className="hidden sm:inline">Overview</span>
-            <span className="sm:hidden">Stats</span>
+        {/* Mobile: dropdown tab selector */}
+        <div className="sm:hidden">
+          <Select value={activeTab} onValueChange={setActiveTab}>
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="overview">Overview</SelectItem>
+              <SelectItem value="feedback">
+                Feedback{counts.feedback > 0 ? ` (${counts.feedback})` : ""}
+              </SelectItem>
+              <SelectItem value="moderation">
+                Moderation
+                {(pendingGuestJobsData?.total ?? 0) + (directOffersData?.reportedCount ?? 0) > 0
+                  ? ` (${(pendingGuestJobsData?.total ?? 0) + (directOffersData?.reportedCount ?? 0)})`
+                  : ""}
+              </SelectItem>
+              <SelectItem value="contact">
+                Contact{counts.contact_messages > 0 ? ` (${counts.contact_messages})` : ""}
+              </SelectItem>
+              <SelectItem value="jobs">Jobs</SelectItem>
+              <SelectItem value="users">Users</SelectItem>
+              <SelectItem value="teams">Teams</SelectItem>
+              <SelectItem value="documents">Documents</SelectItem>
+              <SelectItem value="admin-management">Admin</SelectItem>
+              <SelectItem value="user-reports">Reports</SelectItem>
+              <SelectItem value="books-usage">Books usage</SelectItem>
+              <SelectItem value="tax-rates">Tax rates</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Desktop: tab bar */}
+        {/* flex-wrap, not a fixed column count: the row reflows as tabs are
+            added, so a new TabsTrigger can never fall off the end again. */}
+        <TabsList className="hidden w-full flex-wrap gap-1 p-1 sm:flex [&>*]:grow [&>*]:basis-32">
+          <TabsTrigger value="overview" className="flex items-center justify-center gap-2 text-sm">
+            <TrendingUp className="h-4 w-4" />
+            Overview
           </TabsTrigger>
-          <TabsTrigger value="feedback" className="flex items-center justify-center gap-1 text-xs sm:gap-2 sm:text-sm">
-            <MessageSquare className="h-3 w-3 sm:h-4 sm:w-4" />
-            <span className="hidden sm:inline">Feedback</span>
-            <span className="sm:hidden">Feed.</span>
+          <TabsTrigger value="feedback" className="flex items-center justify-center gap-2 text-sm">
+            <MessageSquare className="h-4 w-4" />
+            Feedback
             <TabBadge count={counts.feedback} />
           </TabsTrigger>
-          <TabsTrigger value="moderation" className="flex items-center justify-center gap-1 text-xs sm:gap-2 sm:text-sm">
-            <Shield className="h-3 w-3 sm:h-4 sm:w-4" />
-            <span className="hidden sm:inline">Moderation</span>
-            <span className="sm:hidden">Mod.</span>
+          <TabsTrigger
+            value="moderation"
+            className="flex items-center justify-center gap-2 text-sm"
+          >
+            <Shield className="h-4 w-4" />
+            Moderation
+            <TabBadge
+              count={(pendingGuestJobsData?.total ?? 0) + (directOffersData?.reportedCount ?? 0)}
+            />
           </TabsTrigger>
-          <TabsTrigger value="contact" className="flex items-center justify-center gap-1 text-xs sm:gap-2 sm:text-sm">
-            <Mail className="h-3 w-3 sm:h-4 sm:w-4" />
+          <TabsTrigger value="contact" className="flex items-center justify-center gap-2 text-sm">
+            <Mail className="h-4 w-4" />
             Contact
             <TabBadge count={counts.contact_messages} />
           </TabsTrigger>
-          <TabsTrigger value="jobs" className="flex items-center justify-center gap-1 text-xs sm:gap-2 sm:text-sm">
-            <Briefcase className="h-3 w-3 sm:h-4 sm:w-4" />
+          <TabsTrigger value="jobs" className="flex items-center justify-center gap-2 text-sm">
+            <Briefcase className="h-4 w-4" />
             Jobs
           </TabsTrigger>
-          <TabsTrigger value="users" className="flex items-center justify-center gap-1 text-xs sm:gap-2 sm:text-sm">
-            <Users className="h-3 w-3 sm:h-4 sm:w-4" />
+          <TabsTrigger value="users" className="flex items-center justify-center gap-2 text-sm">
+            <Users className="h-4 w-4" />
             Users
           </TabsTrigger>
-          <TabsTrigger value="teams" className="flex items-center justify-center gap-1 text-xs sm:gap-2 sm:text-sm">
-            <Building2 className="h-3 w-3 sm:h-4 sm:w-4" />
+          <TabsTrigger value="teams" className="flex items-center justify-center gap-2 text-sm">
+            <Building2 className="h-4 w-4" />
             Teams
           </TabsTrigger>
-          <TabsTrigger value="admin-management" className="flex items-center justify-center gap-1 text-xs sm:gap-2 sm:text-sm">
-            <UserCheck className="h-3 w-3 sm:h-4 sm:w-4" />
-            <span className="hidden sm:inline">Admin</span>
-            <span className="sm:hidden">Adm.</span>
+          <TabsTrigger value="documents" className="flex items-center justify-center gap-2 text-sm">
+            <FileText className="h-4 w-4" />
+            Documents
+          </TabsTrigger>
+          <TabsTrigger
+            value="admin-management"
+            className="flex items-center justify-center gap-2 text-sm"
+          >
+            <UserCheck className="h-4 w-4" />
+            Admin
+          </TabsTrigger>
+          <TabsTrigger
+            value="user-reports"
+            className="flex items-center justify-center gap-2 text-sm"
+          >
+            <Flag className="h-4 w-4" />
+            Reports
+          </TabsTrigger>
+          <TabsTrigger
+            value="books-usage"
+            className="flex items-center justify-center gap-2 text-sm"
+          >
+            <BookOpen className="h-4 w-4" />
+            Books usage
+          </TabsTrigger>
+          <TabsTrigger value="tax-rates" className="flex items-center justify-center gap-2 text-sm">
+            <Percent className="h-4 w-4" />
+            Tax rates
           </TabsTrigger>
         </TabsList>
 
@@ -1146,7 +1590,7 @@ function AdminDashboardContent() {
                                 item.user?.first_name ||
                                 item.user_email ||
                                 "Anonymous"}{" "}
-                              •{new Date(item.created_at).toLocaleDateString()}
+                              •{new Date(item.created_at).toLocaleDateString("en-GB")}
                             </p>
                           </div>
                           <div className="flex w-full flex-row gap-2 sm:w-auto sm:flex-row">
@@ -1191,8 +1635,9 @@ function AdminDashboardContent() {
                                   )}
 
                                   <div className="space-y-2">
-                                    <label className="text-sm font-medium">Your Response:</label>
+                                    <p className="text-sm font-medium">Your Response:</p>
                                     <Textarea
+                                      aria-label="Your response"
                                       value={adminResponse}
                                       onChange={(e) => setAdminResponse(e.target.value)}
                                       placeholder="Enter your response to this feedback..."
@@ -1227,6 +1672,154 @@ function AdminDashboardContent() {
         </TabsContent>
 
         <TabsContent value="moderation" className="space-y-6">
+          {/* Guest job moderation queue */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Shield className="h-5 w-5" />
+                Guest Job Queue
+                {(pendingGuestJobsData?.total ?? 0) > 0 && (
+                  <Badge className="ml-1 bg-amber-500 hover:bg-amber-600">
+                    {pendingGuestJobsData!.total}
+                  </Badge>
+                )}
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Jobs submitted by guests awaiting review before going live
+              </p>
+            </CardHeader>
+            <CardContent>
+              {pendingGuestJobsLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary" />
+                </div>
+              ) : !pendingGuestJobsData?.jobs.length ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  No guest jobs pending review.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {pendingGuestJobsData.jobs.map((job) => (
+                    <div key={job.id} className="space-y-3 rounded-lg border border-border p-4">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate font-semibold">{job.title}</span>
+                            <Badge variant="outline" className="shrink-0 text-xs">
+                              {job.company}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {job.location}
+                            {job.country ? `, ${job.country}` : ""} &middot; {job.rate}
+                            {job.event_date ? ` · ${job.event_date}` : ""}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Contact: <span className="font-medium">{job.contact_email ?? "—"}</span>
+                            &nbsp;&middot; Submitted{" "}
+                            {formatDistanceToNow(new Date(job.created_at), { addSuffix: true })}
+                          </p>
+                          {job.description && (
+                            <p className="line-clamp-3 pt-1 text-sm text-foreground/80">
+                              {job.description}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex shrink-0 gap-2">
+                          <Button
+                            size="sm"
+                            className="h-8 bg-green-600 text-white hover:bg-green-700"
+                            onClick={() => {
+                              setModerateJobId(job.id);
+                              setModerateDecision("approved");
+                              setModerateNote("");
+                            }}
+                          >
+                            <Check className="mr-1 h-3.5 w-3.5" />
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="h-8"
+                            onClick={() => {
+                              setModerateJobId(job.id);
+                              setModerateDecision("rejected");
+                              setModerateNote("");
+                            }}
+                          >
+                            <X className="mr-1 h-3.5 w-3.5" />
+                            Reject
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Moderation confirm dialog */}
+          <AlertDialog
+            open={moderateJobId !== null}
+            onOpenChange={(open) => {
+              if (!open) {
+                setModerateJobId(null);
+                setModerateDecision(null);
+                setModerateNote("");
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {moderateDecision === "approved" ? "Approve job post?" : "Reject job post?"}
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {moderateDecision === "approved"
+                    ? "This post is pending review. Approving sets it to active and lists it publicly for all freelancers to see."
+                    : "This post is pending review. Rejecting closes it; the poster is not notified automatically."}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="py-2">
+                <label htmlFor="admindashboard-note-1748" className="text-sm font-medium">
+                  Note (optional)
+                </label>
+                <Textarea
+                  id="admindashboard-note-1748"
+                  className="mt-1"
+                  rows={2}
+                  placeholder="Internal note about this decision…"
+                  value={moderateNote}
+                  onChange={(e) => setModerateNote(e.target.value)}
+                />
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  className={
+                    moderateDecision === "approved"
+                      ? "bg-green-600 text-white hover:bg-green-700"
+                      : "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  }
+                  onClick={() => {
+                    if (moderateJobId && moderateDecision) {
+                      moderateJobMutation.mutate({
+                        jobId: moderateJobId,
+                        decision: moderateDecision,
+                        note: moderateNote || undefined,
+                      });
+                    }
+                  }}
+                >
+                  {moderateDecision === "approved" ? "Approve & Publish" : "Reject"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          {/* Existing content moderation (reported ratings) */}
           <Card>
             <CardHeader>
               <CardTitle>Content Moderation</CardTitle>
@@ -1238,16 +1831,118 @@ function AdminDashboardContent() {
               <ModerationTable />
             </CardContent>
           </Card>
+
+          {/* Read-only: recent direct offers. Oversight only — no approve/reject.
+              A direct offer is a private arrangement already delivered to the
+              freelancer, so it is shown, never gated. */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                Direct offers
+                {(directOffersData?.reportedCount ?? 0) > 0 && (
+                  <Badge variant="destructive">{directOffersData!.reportedCount} reported</Badge>
+                )}
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Recent &ldquo;Send me a job&rdquo; offers, reported ones first. Read-only &mdash;
+                these are private arrangements between a client and a freelancer, not posts awaiting
+                moderation.
+              </p>
+            </CardHeader>
+            <CardContent>
+              {directOffersLoading ? (
+                <p className="text-sm text-muted-foreground">Loading…</p>
+              ) : (directOffersData?.offers?.length ?? 0) === 0 ? (
+                <p className="text-sm text-muted-foreground">No direct offers yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-left text-muted-foreground">
+                        <th className="py-2 pr-4 font-medium">Freelancer</th>
+                        <th className="py-2 pr-4 font-medium">Client</th>
+                        <th className="py-2 pr-4 font-medium">Job</th>
+                        <th className="py-2 pr-4 font-medium">Received</th>
+                        <th className="py-2 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {directOffersData!.offers.map((o) => (
+                        <tr key={o.bookingId} className="border-b last:border-0">
+                          <td className="py-2 pr-4">
+                            {`${o.freelancerFirst ?? ""} ${o.freelancerLast ?? ""}`.trim() || "—"}
+                          </td>
+                          <td className="py-2 pr-4">
+                            <div>
+                              {`${o.clientFirst ?? ""} ${o.clientLast ?? ""}`.trim() || "—"}
+                            </div>
+                            <div className="text-xs text-muted-foreground">{o.clientEmail}</div>
+                          </td>
+                          <td className="py-2 pr-4">{o.jobTitle}</td>
+                          <td className="whitespace-nowrap py-2 pr-4">
+                            {formatDistanceToNow(new Date(o.createdAt), { addSuffix: true })}
+                          </td>
+                          <td className="py-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant="outline">{o.bookingStatus}</Badge>
+                              {o.reportedAt && (
+                                <Badge variant="destructive" title={o.reportReason ?? "Reported"}>
+                                  Reported
+                                </Badge>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* Contact Messages Tab */}
         <TabsContent value="contact" className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Contact Messages</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Messages submitted through the Contact Us form
-              </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle>Contact Messages</CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    Messages submitted through the Contact Us form
+                  </p>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Select
+                    value={contactFilters.status}
+                    onValueChange={(value) =>
+                      setContactFilters((prev) => ({ ...prev, status: value }))
+                    }
+                  >
+                    <SelectTrigger className="w-full sm:w-[150px]">
+                      <SelectValue placeholder="Filter by status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Status</SelectItem>
+                      <SelectItem value="pending">Pending</SelectItem>
+                      <SelectItem value="replied">Replied</SelectItem>
+                      <SelectItem value="resolved">Resolved</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Search name, email, subject..."
+                      value={contactFilters.search}
+                      onChange={(e) =>
+                        setContactFilters((prev) => ({ ...prev, search: e.target.value }))
+                      }
+                      className="pl-8"
+                    />
+                  </div>
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
               {contactMessagesLoading && !contactMessages ? (
@@ -1260,8 +1955,12 @@ function AdminDashboardContent() {
                     <div className="py-8 text-center text-muted-foreground">
                       No contact messages yet.
                     </div>
+                  ) : filteredContactMessages.length === 0 ? (
+                    <div className="py-8 text-center text-muted-foreground">
+                      No contact messages match your filters.
+                    </div>
                   ) : (
-                    contactMessages.map((message: ContactMessage) => (
+                    filteredContactMessages.map((message: ContactMessage) => (
                       <div
                         key={message.id}
                         className="space-y-3 rounded-lg border border-border p-4"
@@ -1285,7 +1984,7 @@ function AdminDashboardContent() {
                             </div>
                             <p className="text-sm text-muted-foreground">
                               From: {message.name} ({message.email}) •
-                              {new Date(message.created_at).toLocaleDateString()} at{" "}
+                              {new Date(message.created_at).toLocaleDateString("en-GB")} at{" "}
                               {new Date(message.created_at).toLocaleTimeString()}
                             </p>
                           </div>
@@ -1327,8 +2026,9 @@ function AdminDashboardContent() {
                                 </div>
 
                                 <div className="space-y-2">
-                                  <label className="text-sm font-medium">Your Reply:</label>
+                                  <p className="text-sm font-medium">Your Reply:</p>
                                   <Textarea
+                                    aria-label="Your reply"
                                     value={contactReply}
                                     onChange={(e) => setContactReply(e.target.value)}
                                     placeholder="Enter your reply message here... This will be sent via email to the user."
@@ -1411,20 +2111,30 @@ function AdminDashboardContent() {
                         <SelectItem value="all">All Statuses</SelectItem>
                         <SelectItem value="active">Active</SelectItem>
                         <SelectItem value="paused">Paused</SelectItem>
+                        <SelectItem value="private">Private</SelectItem>
                         <SelectItem value="closed">Closed</SelectItem>
                       </SelectContent>
                     </Select>
 
                     <Select value={jobTypeFilter} onValueChange={setJobTypeFilter}>
                       <SelectTrigger className="w-[160px]">
-                        <SelectValue placeholder="Type" />
+                        <SelectValue placeholder="Source" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">All Types</SelectItem>
+                        <SelectItem value="internal">EventLink only</SelectItem>
+                        <SelectItem value="all">All (incl. imported)</SelectItem>
+                        <SelectItem value="external">Imported only</SelectItem>
                         <SelectItem value="published">Published</SelectItem>
                         <SelectItem value="private">Private</SelectItem>
                       </SelectContent>
                     </Select>
+
+                    <CountrySelect
+                      value={jobCountryFilter === "all" ? "" : jobCountryFilter}
+                      onChange={(v) => setJobCountryFilter(v || "all")}
+                      placeholder="All countries"
+                      className="w-[160px]"
+                    />
 
                     <Select value={jobSortBy} onValueChange={setJobSortBy}>
                       <SelectTrigger className="w-[160px]">
@@ -1450,20 +2160,20 @@ function AdminDashboardContent() {
                     </Select>
                   </div>
 
-                  <div className="rounded-md border">
+                  <div className="overflow-x-auto rounded-md border">
                     <Table>
                       <TableHeader>
                         <TableRow>
                           <TableHead>Title</TableHead>
-                          <TableHead>Company</TableHead>
-                          <TableHead>Location</TableHead>
+                          <TableHead className="hidden sm:table-cell">Company</TableHead>
+                          <TableHead className="hidden md:table-cell">Location</TableHead>
                           <TableHead>Status</TableHead>
-                          <TableHead>Applications</TableHead>
-                          <TableHead>Hired</TableHead>
-                          <TableHead>Notified</TableHead>
-                          <TableHead>Event Date</TableHead>
-                          <TableHead>Posted By</TableHead>
-                          <TableHead>Created</TableHead>
+                          <TableHead className="hidden md:table-cell">Applications</TableHead>
+                          <TableHead className="hidden lg:table-cell">Hired</TableHead>
+                          <TableHead className="hidden lg:table-cell">Notified</TableHead>
+                          <TableHead className="hidden sm:table-cell">Event Date</TableHead>
+                          <TableHead className="hidden lg:table-cell">Posted By</TableHead>
+                          <TableHead className="hidden lg:table-cell">Created</TableHead>
                           <TableHead></TableHead>
                         </TableRow>
                       </TableHeader>
@@ -1482,13 +2192,13 @@ function AdminDashboardContent() {
                                 {job.title}
                               </TableCell>
                               <TableCell
-                                className="max-w-[150px] truncate py-2"
+                                className="hidden max-w-[150px] truncate py-2 sm:table-cell"
                                 title={job.company}
                               >
                                 {job.company}
                               </TableCell>
                               <TableCell
-                                className="max-w-[120px] truncate py-2"
+                                className="hidden max-w-[120px] truncate py-2 md:table-cell"
                                 title={job.location}
                               >
                                 {job.location}
@@ -1511,10 +2221,10 @@ function AdminDashboardContent() {
                                   {job.status}
                                 </Badge>
                               </TableCell>
-                              <TableCell className="py-2 text-center">
+                              <TableCell className="hidden py-2 text-center md:table-cell">
                                 <Badge variant="secondary">{job.application_count}</Badge>
                               </TableCell>
-                              <TableCell className="py-2 text-center">
+                              <TableCell className="hidden py-2 text-center lg:table-cell">
                                 {job.hired_count > 0 ? (
                                   <Badge
                                     variant="default"
@@ -1526,11 +2236,24 @@ function AdminDashboardContent() {
                                   <span className="text-xs text-muted-foreground">0</span>
                                 )}
                               </TableCell>
-                              <TableCell className="py-2 text-center">
-                                {job.closure_email_count > 0 ? (
+                              <TableCell className="hidden py-2 text-center lg:table-cell">
+                                {job.notified_email_count > 0 ? (
                                   <Badge
                                     variant="secondary"
                                     className="bg-blue-100 text-blue-800 hover:bg-blue-200 dark:bg-blue-900 dark:text-blue-200"
+                                    title={
+                                      job.closure_email_count > 0
+                                        ? `${job.notified_email_count} notified by email · ${job.closure_email_count} closure email(s) sent`
+                                        : `${job.notified_email_count} freelancer(s) notified by email`
+                                    }
+                                  >
+                                    ✉ {job.notified_email_count} notified
+                                  </Badge>
+                                ) : job.closure_email_count > 0 ? (
+                                  <Badge
+                                    variant="secondary"
+                                    className="bg-blue-100 text-blue-800 hover:bg-blue-200 dark:bg-blue-900 dark:text-blue-200"
+                                    title={`${job.closure_email_count} closure email(s) sent to unsuccessful applicants`}
                                   >
                                     ✉ {job.closure_email_count} notified
                                   </Badge>
@@ -1538,18 +2261,18 @@ function AdminDashboardContent() {
                                   <span className="text-xs text-muted-foreground">—</span>
                                 )}
                               </TableCell>
-                              <TableCell className="py-2 text-xs">
+                              <TableCell className="hidden py-2 text-xs sm:table-cell">
                                 {job.event_date || "-"}
                                 {job.end_date ? ` - ${job.end_date}` : ""}
                               </TableCell>
                               <TableCell
-                                className="max-w-[150px] truncate py-2 text-xs"
+                                className="hidden max-w-[150px] truncate py-2 text-xs lg:table-cell"
                                 title={job.recruiter_name || job.recruiter_email || "External"}
                               >
                                 {job.recruiter_name || job.recruiter_email || "External"}
                               </TableCell>
-                              <TableCell className="py-2 text-xs">
-                                {new Date(job.created_at).toLocaleDateString()}
+                              <TableCell className="hidden py-2 text-xs lg:table-cell">
+                                {new Date(job.created_at).toLocaleDateString("en-GB")}
                               </TableCell>
                               <TableCell className="py-2" onClick={(e) => e.stopPropagation()}>
                                 {job.status === "active" && (
@@ -1558,6 +2281,7 @@ function AdminDashboardContent() {
                                     <Button
                                       size="sm"
                                       variant="outline"
+                                      data-help="action.job.notify"
                                       className="h-7 border-orange-300 px-2 text-xs text-orange-600 hover:bg-orange-50 hover:text-orange-700 dark:border-orange-700 dark:text-orange-400 dark:hover:bg-orange-950"
                                       onClick={() => openNotifyDialog(job)}
                                     >
@@ -1737,7 +2461,7 @@ function AdminDashboardContent() {
                             <div>
                               <p className="text-sm text-muted-foreground">Created</p>
                               <p className="font-medium">
-                                {new Date(jobDetailData.job.created_at).toLocaleDateString()}
+                                {new Date(jobDetailData.job.created_at).toLocaleDateString("en-GB")}
                               </p>
                             </div>
                             {jobDetailData.job.external_source && (
@@ -1844,7 +2568,7 @@ function AdminDashboardContent() {
                                             variant={
                                               app.status === "hired"
                                                 ? "default"
-                                                : app.status === "rejected"
+                                                : app.status === "declined"
                                                   ? "destructive"
                                                   : "secondary"
                                             }
@@ -1854,11 +2578,14 @@ function AdminDashboardContent() {
                                                 : ""
                                             }
                                           >
-                                            {app.status}
+                                            {app.status === "rejected"
+                                              ? "Declined"
+                                              : app.status.charAt(0).toUpperCase() +
+                                                app.status.slice(1)}
                                           </Badge>
                                         </TableCell>
                                         <TableCell className="py-2 text-xs">
-                                          {new Date(app.applied_at).toLocaleDateString()}
+                                          {new Date(app.applied_at).toLocaleDateString("en-GB")}
                                         </TableCell>
                                         <TableCell className="py-2">
                                           <a
@@ -1974,7 +2701,7 @@ function AdminDashboardContent() {
                               </Badge>
                             )}
                             {searchTerm && (
-                              <Badge variant="secondary">Search: "{searchTerm}"</Badge>
+                              <Badge variant="secondary">Search: &quot;{searchTerm}&quot;</Badge>
                             )}
                             {roleFilter === "all" &&
                               statusFilter === "all" &&
@@ -2229,6 +2956,13 @@ function AdminDashboardContent() {
                         </SelectContent>
                       </Select>
 
+                      <CountrySelect
+                        value={userCountryFilter}
+                        onChange={(v) => setUserCountryFilter(v)}
+                        placeholder="All countries"
+                        className="h-9 w-full text-xs sm:text-sm"
+                      />
+
                       <Select value={sortBy} onValueChange={setSortBy}>
                         <SelectTrigger className="h-9 w-full text-xs sm:text-sm">
                           <SelectValue placeholder="Sort by" />
@@ -2258,7 +2992,7 @@ function AdminDashboardContent() {
                     </div>
                   </div>
 
-                  <div className="rounded-md border">
+                  <div className="overflow-x-auto rounded-md border">
                     <Table>
                       <TableHeader>
                         <TableRow>
@@ -2269,7 +3003,7 @@ function AdminDashboardContent() {
                           <TableHead>Status</TableHead>
                           <TableHead>Joined</TableHead>
                           <TableHead>Last Login</TableHead>
-                          <TableHead>Job Alerts</TableHead>
+                          <TableHead>Country</TableHead>
                           <TableHead className="text-right">Actions</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -2354,11 +3088,11 @@ function AdminDashboardContent() {
                                 )}
                               </TableCell>
                               <TableCell className="py-2">
-                                {new Date(rowUser.created_at).toLocaleDateString()}
+                                {new Date(rowUser.created_at).toLocaleDateString("en-GB")}
                               </TableCell>
                               <TableCell className="py-2">
                                 {rowUser.last_login_at
-                                  ? new Date(rowUser.last_login_at).toLocaleString([], {
+                                  ? new Date(rowUser.last_login_at).toLocaleString("en-GB", {
                                       year: "numeric",
                                       month: "numeric",
                                       day: "numeric",
@@ -2368,16 +3102,8 @@ function AdminDashboardContent() {
                                   : "Never"}
                               </TableCell>
                               <TableCell className="py-2">
-                                {rowUser.role === "freelancer" ? (
-                                  rowUser.job_alerts_opt_out ? (
-                                    <Badge variant="destructive" className="text-xs">Opted Out</Badge>
-                                  ) : rowUser.job_alert_frequency_preference === "none" ? (
-                                    <Badge variant="secondary" className="text-xs">None</Badge>
-                                  ) : (
-                                    <Badge variant="outline" className="text-xs border-green-500 text-green-700">
-                                      {rowUser.job_alert_frequency_preference || "instant"}
-                                    </Badge>
-                                  )
+                                {rowUser.profile_country ? (
+                                  <span className="text-xs">{rowUser.profile_country}</span>
                                 ) : (
                                   <span className="text-xs text-muted-foreground">-</span>
                                 )}
@@ -2500,7 +3226,9 @@ function AdminDashboardContent() {
                   <CardTitle className="flex items-center gap-2">
                     <Building2 className="h-5 w-5" />
                     {selectedTeamId && teamDetailData ? (
-                      <span>{teamDetailData.company.company_name || teamDetailData.company.owner_email}</span>
+                      <span>
+                        {teamDetailData.company.company_name || teamDetailData.company.owner_email}
+                      </span>
                     ) : (
                       <span>Employer Companies</span>
                     )}
@@ -2522,14 +3250,36 @@ function AdminDashboardContent() {
                     Back to Companies
                   </Button>
                 ) : (
-                  <div className="relative w-full sm:w-72">
-                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Search companies, emails..."
-                      value={teamsSearch}
-                      onChange={(e) => { setTeamsSearch(e.target.value); setTeamsPage(1); }}
-                      className="pl-8"
-                    />
+                  <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                    <div className="relative w-full sm:w-72">
+                      <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                      <Input
+                        placeholder="Search companies, emails..."
+                        value={teamsSearch}
+                        onChange={(e) => {
+                          setTeamsSearch(e.target.value);
+                          setTeamsPage(1);
+                        }}
+                        className="pl-8"
+                      />
+                    </div>
+                    <Select
+                      value={teamsSort}
+                      onValueChange={(value) => {
+                        setTeamsSort(value);
+                        setTeamsPage(1);
+                      }}
+                    >
+                      <SelectTrigger className="w-full sm:w-[160px]">
+                        <SelectValue placeholder="Sort by" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="newest">Newest first</SelectItem>
+                        <SelectItem value="oldest">Oldest first</SelectItem>
+                        <SelectItem value="company">Company A–Z</SelectItem>
+                        <SelectItem value="email">Owner email A–Z</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 )}
               </div>
@@ -2547,11 +3297,17 @@ function AdminDashboardContent() {
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                       {[
                         { label: "Team Members", value: teamDetailData.company.member_count },
-                        { label: "Pending Invites", value: teamDetailData.company.pending_invitations },
+                        {
+                          label: "Pending Invites",
+                          value: teamDetailData.company.pending_invitations,
+                        },
                         { label: "Active Jobs", value: teamDetailData.company.active_jobs },
                         { label: "Total Hired", value: teamDetailData.company.total_hired },
                       ].map((s) => (
-                        <div key={s.label} className="rounded-lg border bg-muted/30 p-3 text-center">
+                        <div
+                          key={s.label}
+                          className="rounded-lg border bg-muted/30 p-3 text-center"
+                        >
                           <div className="text-2xl font-bold">{s.value}</div>
                           <div className="text-xs text-muted-foreground">{s.label}</div>
                         </div>
@@ -2562,27 +3318,58 @@ function AdminDashboardContent() {
                     <div className="rounded-lg border p-4 text-sm">
                       <h3 className="mb-3 font-semibold">Company Info</h3>
                       <div className="grid gap-2 sm:grid-cols-2">
-                        <div><span className="text-muted-foreground">Owner:</span>{" "}
-                          <a href={`/profile/${teamDetailData.company.company_user_id}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-                            {teamDetailData.company.owner_first_name && teamDetailData.company.owner_last_name
+                        <div>
+                          <span className="text-muted-foreground">Owner:</span>{" "}
+                          <a
+                            href={`/profile/${teamDetailData.company.company_user_id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-primary hover:underline"
+                          >
+                            {teamDetailData.company.owner_first_name &&
+                            teamDetailData.company.owner_last_name
                               ? `${teamDetailData.company.owner_first_name} ${teamDetailData.company.owner_last_name}`
                               : teamDetailData.company.owner_email}
                           </a>
                         </div>
-                        <div><span className="text-muted-foreground">Email:</span>{" "}{teamDetailData.company.owner_email}</div>
+                        <div>
+                          <span className="text-muted-foreground">Email:</span>{" "}
+                          {teamDetailData.company.owner_email}
+                        </div>
                         {teamDetailData.company.location && (
-                          <div><span className="text-muted-foreground">Location:</span>{" "}{teamDetailData.company.location}</div>
-                        )}
-                        {teamDetailData.company.company_type && (
-                          <div><span className="text-muted-foreground">Type:</span>{" "}{teamDetailData.company.company_type}</div>
-                        )}
-                        {teamDetailData.company.website_url && (
-                          <div><span className="text-muted-foreground">Website:</span>{" "}
-                            <a href={teamDetailData.company.website_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{teamDetailData.company.website_url}</a>
+                          <div>
+                            <span className="text-muted-foreground">Location:</span>{" "}
+                            {teamDetailData.company.location}
                           </div>
                         )}
-                        <div><span className="text-muted-foreground">Joined:</span>{" "}{new Date(teamDetailData.company.created_at).toLocaleDateString()}</div>
-                        <div><span className="text-muted-foreground">Active / Closed Jobs:</span>{" "}{teamDetailData.company.active_jobs} / {teamDetailData.company.closed_jobs}</div>
+                        {teamDetailData.company.company_type && (
+                          <div>
+                            <span className="text-muted-foreground">Type:</span>{" "}
+                            {teamDetailData.company.company_type}
+                          </div>
+                        )}
+                        {teamDetailData.company.website_url && (
+                          <div>
+                            <span className="text-muted-foreground">Website:</span>{" "}
+                            <a
+                              href={teamDetailData.company.website_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-primary hover:underline"
+                            >
+                              {teamDetailData.company.website_url}
+                            </a>
+                          </div>
+                        )}
+                        <div>
+                          <span className="text-muted-foreground">Joined:</span>{" "}
+                          {new Date(teamDetailData.company.created_at).toLocaleDateString("en-GB")}
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground">Active / Closed Jobs:</span>{" "}
+                          {teamDetailData.company.active_jobs} /{" "}
+                          {teamDetailData.company.closed_jobs}
+                        </div>
                       </div>
                     </div>
 
@@ -2617,27 +3404,44 @@ function AdminDashboardContent() {
                                     <div className="font-medium">{m.name}</div>
                                     <div className="text-xs text-muted-foreground">
                                       {m.user_id ? (
-                                        <a href={`/profile/${m.user_id}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                                        <a
+                                          href={`/profile/${m.user_id}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-primary hover:underline"
+                                        >
                                           {m.email}
                                         </a>
-                                      ) : m.email}
+                                      ) : (
+                                        m.email
+                                      )}
                                     </div>
                                   </TableCell>
                                   <TableCell className="py-2">
-                                    <Badge variant="outline" className="capitalize">{m.role}</Badge>
+                                    <Badge variant="outline" className="capitalize">
+                                      {m.role}
+                                    </Badge>
                                   </TableCell>
                                   <TableCell className="py-2">
                                     {m.invite_accepted ? (
-                                      <Badge className="bg-green-600 hover:bg-green-700 text-xs">Accepted</Badge>
+                                      <Badge className="bg-green-600 text-xs hover:bg-green-700">
+                                        Accepted
+                                      </Badge>
                                     ) : (
-                                      <Badge variant="secondary" className="text-xs">Pending</Badge>
+                                      <Badge variant="secondary" className="text-xs">
+                                        Pending
+                                      </Badge>
                                     )}
                                     {m.account_status && (
-                                      <span className="ml-1 text-xs text-muted-foreground capitalize">· {m.account_status}</span>
+                                      <span className="ml-1 text-xs capitalize text-muted-foreground">
+                                        · {m.account_status}
+                                      </span>
                                     )}
                                   </TableCell>
                                   <TableCell className="py-2 text-sm">
-                                    {m.joined_at ? new Date(m.joined_at).toLocaleDateString() : "—"}
+                                    {m.joined_at
+                                      ? new Date(m.joined_at).toLocaleDateString("en-GB")
+                                      : "—"}
                                   </TableCell>
                                   <TableCell className="py-2 text-sm">{m.jobs_posted}</TableCell>
                                 </TableRow>
@@ -2646,6 +3450,105 @@ function AdminDashboardContent() {
                           </Table>
                         </div>
                       )}
+                    </div>
+
+                    {/* Admin: add an existing employer account to this team */}
+                    <div className="rounded-lg border border-dashed bg-muted/30 p-4">
+                      <h3 className="mb-1 font-semibold">Add an employer to this team</h3>
+                      <p className="mb-3 text-sm text-muted-foreground">
+                        Link another employer account to this company — useful when someone signed
+                        up separately and created a duplicate company instead of joining the team.
+                      </p>
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <Input
+                          placeholder="Search employers by name or email..."
+                          value={addMemberSearch}
+                          onChange={(e) => {
+                            setAddMemberSearch(e.target.value);
+                            setAddMemberUserId(null);
+                          }}
+                          className="sm:flex-1"
+                        />
+                        <Select
+                          value={addMemberRole}
+                          onValueChange={(v) => setAddMemberRole(v as "manager" | "admin")}
+                        >
+                          <SelectTrigger className="w-full sm:w-[150px]">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="manager">Manager</SelectItem>
+                            <SelectItem value="admin">Admin</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      {addMemberSearch.trim() && (
+                        <div className="mt-2 max-h-56 overflow-y-auto rounded-md border bg-background">
+                          {addMemberPickerLoading ? (
+                            <p className="p-3 text-sm text-muted-foreground">Searching…</p>
+                          ) : (
+                            (() => {
+                              const excluded = new Set<number>([
+                                teamDetailData.company.company_user_id,
+                                ...teamDetailData.members
+                                  .map((m) => m.user_id)
+                                  .filter((x): x is number => x != null),
+                              ]);
+                              const candidates = (addMemberPickerData?.users || []).filter(
+                                (u) => !excluded.has(u.id)
+                              );
+                              if (candidates.length === 0) {
+                                return (
+                                  <p className="p-3 text-sm text-muted-foreground">
+                                    No matching employers available to add.
+                                  </p>
+                                );
+                              }
+                              return candidates.map((u) => {
+                                const label =
+                                  [u.first_name, u.last_name].filter(Boolean).join(" ") || u.email;
+                                return (
+                                  <button
+                                    key={u.id}
+                                    type="button"
+                                    onClick={() => setAddMemberUserId(u.id)}
+                                    className={cn(
+                                      "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent",
+                                      addMemberUserId === u.id && "bg-accent"
+                                    )}
+                                  >
+                                    <span className="min-w-0">
+                                      <span className="font-medium">{label}</span>
+                                      <span className="ml-2 text-xs text-muted-foreground">
+                                        {u.email}
+                                      </span>
+                                    </span>
+                                    {addMemberUserId === u.id && (
+                                      <Check className="h-4 w-4 shrink-0 text-primary" />
+                                    )}
+                                  </button>
+                                );
+                              });
+                            })()
+                          )}
+                        </div>
+                      )}
+                      <div className="mt-3 flex justify-end">
+                        <Button
+                          size="sm"
+                          disabled={!addMemberUserId || linkTeamMemberMutation.isPending}
+                          onClick={() =>
+                            addMemberUserId &&
+                            linkTeamMemberMutation.mutate({
+                              companyId: teamDetailData.company.company_user_id,
+                              userId: addMemberUserId,
+                              role: addMemberRole,
+                            })
+                          }
+                        >
+                          {linkTeamMemberMutation.isPending ? "Adding…" : "Add to team"}
+                        </Button>
+                      </div>
                     </div>
 
                     {/* Jobs */}
@@ -2680,14 +3583,24 @@ function AdminDashboardContent() {
                                   <TableCell className="py-2 font-medium">
                                     <button
                                       className="text-left text-primary hover:underline"
-                                      onClick={() => { setSelectedJobId(j.id); setActiveTab("jobs"); window.history.replaceState(null, "", "#jobs"); }}
+                                      onClick={() => {
+                                        setSelectedJobId(j.id);
+                                        setActiveTab("jobs");
+                                        window.history.replaceState(null, "", "#jobs");
+                                      }}
                                     >
                                       {j.title}
                                     </button>
                                   </TableCell>
                                   <TableCell className="py-2">
                                     <Badge
-                                      variant={j.status === "active" ? "default" : j.status === "closed" ? "destructive" : "secondary"}
+                                      variant={
+                                        j.status === "active"
+                                          ? "default"
+                                          : j.status === "closed"
+                                            ? "destructive"
+                                            : "secondary"
+                                      }
                                       className="text-xs capitalize"
                                     >
                                       {j.status}
@@ -2695,15 +3608,26 @@ function AdminDashboardContent() {
                                   </TableCell>
                                   <TableCell className="py-2 text-xs">
                                     {j.is_published ? (
-                                      <Badge variant="outline" className="border-green-500 text-green-700 text-xs">Posted</Badge>
+                                      <Badge
+                                        variant="outline"
+                                        className="border-green-500 text-xs text-green-700"
+                                      >
+                                        Posted
+                                      </Badge>
                                     ) : (
-                                      <Badge variant="outline" className="text-xs">Private</Badge>
+                                      <Badge variant="outline" className="text-xs">
+                                        Private
+                                      </Badge>
                                     )}
                                   </TableCell>
                                   <TableCell className="py-2 text-sm">{j.recruiter_name}</TableCell>
-                                  <TableCell className="py-2 text-sm">{j.application_count}</TableCell>
+                                  <TableCell className="py-2 text-sm">
+                                    {j.application_count}
+                                  </TableCell>
                                   <TableCell className="py-2 text-sm">{j.hired_count}</TableCell>
-                                  <TableCell className="py-2 text-xs">{new Date(j.created_at).toLocaleDateString()}</TableCell>
+                                  <TableCell className="py-2 text-xs">
+                                    {new Date(j.created_at).toLocaleDateString("en-GB")}
+                                  </TableCell>
                                 </TableRow>
                               ))}
                             </TableBody>
@@ -2713,123 +3637,454 @@ function AdminDashboardContent() {
                     </div>
                   </div>
                 ) : (
-                  <p className="py-8 text-center text-sm text-muted-foreground">Company not found.</p>
+                  <p className="py-8 text-center text-sm text-muted-foreground">
+                    Company not found.
+                  </p>
                 )
+              ) : /* Teams List View */
+              teamsLoading ? (
+                <div className="flex items-center justify-center py-12">
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                </div>
               ) : (
-                /* Teams List View */
-                teamsLoading ? (
-                  <div className="flex items-center justify-center py-12">
-                    <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                <>
+                  <div className="mb-2 text-sm text-muted-foreground">
+                    {teamsData?.total ?? 0} employer account{teamsData?.total !== 1 ? "s" : ""}
+                    {teamsSearch && ` matching "${teamsSearch}"`}
                   </div>
-                ) : (
-                  <>
-                    <div className="mb-2 text-sm text-muted-foreground">
-                      {teamsData?.total ?? 0} employer account{teamsData?.total !== 1 ? "s" : ""}
-                      {teamsSearch && ` matching "${teamsSearch}"`}
+                  <div className="rounded-md border">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Company</TableHead>
+                          <TableHead>Owner</TableHead>
+                          <TableHead>Members</TableHead>
+                          <TableHead>Pending Invites</TableHead>
+                          <TableHead>Active Jobs</TableHead>
+                          <TableHead>Hired</TableHead>
+                          <TableHead>Joined</TableHead>
+                          <TableHead />
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {(teamsData?.teams ?? []).length === 0 ? (
+                          <TableRow>
+                            <TableCell
+                              colSpan={8}
+                              className="py-8 text-center text-muted-foreground"
+                            >
+                              {teamsSearch
+                                ? "No companies match your search."
+                                : "No employer accounts found."}
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          (teamsData?.teams ?? []).map((team) => (
+                            <TableRow
+                              key={team.company_user_id}
+                              className="cursor-pointer hover:bg-muted/50"
+                              onClick={() => setSelectedTeamId(team.company_user_id)}
+                            >
+                              <TableCell className="py-2 font-medium">
+                                {team.company_name || (
+                                  <span className="italic text-muted-foreground">
+                                    No company name
+                                  </span>
+                                )}
+                              </TableCell>
+                              <TableCell className="py-2">
+                                <div className="text-sm">
+                                  {team.owner_first_name || team.owner_last_name
+                                    ? `${team.owner_first_name ?? ""} ${team.owner_last_name ?? ""}`.trim()
+                                    : "—"}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  {team.owner_email}
+                                </div>
+                              </TableCell>
+                              <TableCell className="py-2 text-center">
+                                {team.member_count > 0 ? (
+                                  <Badge className="bg-blue-600 text-xs hover:bg-blue-700">
+                                    {team.member_count}
+                                  </Badge>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">—</span>
+                                )}
+                              </TableCell>
+                              <TableCell className="py-2 text-center">
+                                {team.pending_invitations > 0 ? (
+                                  <Badge variant="secondary" className="text-xs">
+                                    {team.pending_invitations}
+                                  </Badge>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">—</span>
+                                )}
+                              </TableCell>
+                              <TableCell className="py-2 text-center text-sm">
+                                {team.active_jobs}
+                              </TableCell>
+                              <TableCell className="py-2 text-center text-sm">
+                                {team.total_hired}
+                              </TableCell>
+                              <TableCell className="py-2 text-xs">
+                                {new Date(team.created_at).toLocaleDateString("en-GB")}
+                              </TableCell>
+                              <TableCell className="py-2">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 text-xs"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedTeamId(team.company_user_id);
+                                  }}
+                                >
+                                  View
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  {/* Pagination */}
+                  {(teamsData?.totalPages ?? 1) > 1 && (
+                    <div className="mt-4 flex justify-center">
+                      <Pagination>
+                        <PaginationContent>
+                          <PaginationItem>
+                            <PaginationPrevious
+                              onClick={() => setTeamsPage((p) => Math.max(1, p - 1))}
+                              className={
+                                teamsPage <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"
+                              }
+                            />
+                          </PaginationItem>
+                          {Array.from({ length: teamsData?.totalPages ?? 1 }, (_, i) => i + 1)
+                            .filter(
+                              (p) =>
+                                p === 1 ||
+                                p === (teamsData?.totalPages ?? 1) ||
+                                Math.abs(p - teamsPage) <= 1
+                            )
+                            .map((p, i, arr) => (
+                              <>
+                                {i > 0 && arr[i - 1] !== p - 1 && (
+                                  <PaginationItem key={`ellipsis-${p}`}>
+                                    <span className="px-2">…</span>
+                                  </PaginationItem>
+                                )}
+                                <PaginationItem key={p}>
+                                  <PaginationLink
+                                    isActive={p === teamsPage}
+                                    onClick={() => setTeamsPage(p)}
+                                    className="cursor-pointer"
+                                  >
+                                    {p}
+                                  </PaginationLink>
+                                </PaginationItem>
+                              </>
+                            ))}
+                          <PaginationItem>
+                            <PaginationNext
+                              onClick={() =>
+                                setTeamsPage((p) => Math.min(teamsData?.totalPages ?? 1, p + 1))
+                              }
+                              className={
+                                teamsPage >= (teamsData?.totalPages ?? 1)
+                                  ? "pointer-events-none opacity-50"
+                                  : "cursor-pointer"
+                              }
+                            />
+                          </PaginationItem>
+                        </PaginationContent>
+                      </Pagination>
                     </div>
-                    <div className="rounded-md border">
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Documents Tab */}
+        <TabsContent value="documents" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileText className="h-5 w-5 text-primary" />
+                Uploaded Documents
+              </CardTitle>
+              <CardDescription>
+                Every freelancer document on file. Add a missing expiry date so renewal reminders
+                can run for that credential.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
+                <Input
+                  placeholder="Search by name, email, type or file…"
+                  value={docsSearch}
+                  onChange={(e) => setDocsSearch(e.target.value)}
+                  className="lg:max-w-xs"
+                />
+                <SearchableSelect
+                  value={docsType}
+                  onChange={setDocsType}
+                  options={DOCUMENT_TYPES.map((t) => ({ value: t, label: t }))}
+                  pinned={[{ value: "all", label: "All types" }]}
+                  placeholder="All types"
+                  searchPlaceholder="Type a document type"
+                  emptyLabel="No types match"
+                  className="h-9 w-full lg:w-[180px]"
+                  aria-label="Document type"
+                />
+                <Select value={docsStatus} onValueChange={setDocsStatus}>
+                  <SelectTrigger className="h-9 w-full lg:w-[170px]">
+                    <SelectValue placeholder="All statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All statuses</SelectItem>
+                    <SelectItem value="incomplete">No expiry date</SelectItem>
+                    <SelectItem value="expired">Expired</SelectItem>
+                    <SelectItem value="expiring_soon">Expiring soon</SelectItem>
+                    <SelectItem value="valid">Valid</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={docsSort} onValueChange={setDocsSort}>
+                  <SelectTrigger className="h-9 w-full lg:w-[200px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="expiry_asc">Expiry: soonest first</SelectItem>
+                    <SelectItem value="expiry_desc">Expiry: latest first</SelectItem>
+                    <SelectItem value="uploaded_desc">Recently uploaded</SelectItem>
+                    <SelectItem value="name_asc">Freelancer A–Z</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {adminDocsLoading ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>
+              ) : (
+                (() => {
+                  const STATUS_CLASS: Record<CredentialStatus, string> = {
+                    valid: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200",
+                    expiring_soon:
+                      "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",
+                    expired: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200",
+                    incomplete: "bg-muted text-muted-foreground",
+                  };
+                  const STATUS_LABEL: Record<CredentialStatus, string> = {
+                    valid: "Valid",
+                    expiring_soon: "Expiring soon",
+                    expired: "Expired",
+                    incomplete: "No expiry date",
+                  };
+                  const term = docsSearch.trim().toLowerCase();
+                  const rows = adminDocuments
+                    .filter((d) => {
+                      if (docsType !== "all" && d.document_type !== docsType) return false;
+                      if (docsStatus !== "all") {
+                        // Status applies to credentials only (job documents never expire).
+                        const isCred =
+                          DOCUMENT_TYPE_META[d.document_type as DocumentType]?.class ===
+                          "credential";
+                        if (!isCred) return false;
+                        const st = credentialStatus({
+                          document_type: d.document_type as DocumentType,
+                          expiry_date: d.expiry_date,
+                          expiry_source: d.expiry_source,
+                        });
+                        if (st !== docsStatus) return false;
+                      }
+                      if (term) {
+                        const label =
+                          d.document_type === "Other" && d.custom_type_name
+                            ? d.custom_type_name
+                            : d.document_type;
+                        const hit = [
+                          d.freelancer_name,
+                          d.freelancer_email,
+                          label,
+                          d.original_filename,
+                        ]
+                          .filter(Boolean)
+                          .some((s) => s.toLowerCase().includes(term));
+                        if (!hit) return false;
+                      }
+                      return true;
+                    })
+                    .sort((a, b) => {
+                      const ax = a.expiry_date ?? "";
+                      const bx = b.expiry_date ?? "";
+                      switch (docsSort) {
+                        case "expiry_asc":
+                          // Rows with no expiry date sort to the end.
+                          if (!ax && !bx) return 0;
+                          if (!ax) return 1;
+                          if (!bx) return -1;
+                          return ax.localeCompare(bx);
+                        case "expiry_desc":
+                          if (!ax && !bx) return 0;
+                          if (!ax) return 1;
+                          if (!bx) return -1;
+                          return bx.localeCompare(ax);
+                        case "uploaded_desc":
+                          return (b.uploaded_at ?? "").localeCompare(a.uploaded_at ?? "");
+                        case "name_asc":
+                          return a.freelancer_name.localeCompare(b.freelancer_name);
+                        default:
+                          return 0;
+                      }
+                    });
+                  if (rows.length === 0) {
+                    return (
+                      <p className="py-8 text-center text-sm text-muted-foreground">
+                        No documents match.
+                      </p>
+                    );
+                  }
+                  return (
+                    <div className="overflow-x-auto rounded-md border">
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Company</TableHead>
-                            <TableHead>Owner</TableHead>
-                            <TableHead>Members</TableHead>
-                            <TableHead>Pending Invites</TableHead>
-                            <TableHead>Active Jobs</TableHead>
-                            <TableHead>Hired</TableHead>
-                            <TableHead>Joined</TableHead>
-                            <TableHead />
+                            <TableHead>Freelancer</TableHead>
+                            <TableHead>Type</TableHead>
+                            <TableHead>File</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead>Expiry date</TableHead>
+                            <TableHead className="text-right">Action</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {(teamsData?.teams ?? []).length === 0 ? (
-                            <TableRow>
-                              <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                                {teamsSearch ? "No companies match your search." : "No employer accounts found."}
-                              </TableCell>
-                            </TableRow>
-                          ) : (
-                            (teamsData?.teams ?? []).map((team) => (
-                              <TableRow key={team.company_user_id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedTeamId(team.company_user_id)}>
-                                <TableCell className="py-2 font-medium">
-                                  {team.company_name || <span className="italic text-muted-foreground">No company name</span>}
-                                </TableCell>
+                          {rows.map((d) => {
+                            const isCred =
+                              DOCUMENT_TYPE_META[d.document_type as DocumentType]?.class ===
+                              "credential";
+                            const status = credentialStatus({
+                              document_type: d.document_type as DocumentType,
+                              expiry_date: d.expiry_date,
+                              expiry_source: d.expiry_source,
+                            });
+                            const label =
+                              d.document_type === "Other" && d.custom_type_name
+                                ? d.custom_type_name
+                                : d.document_type;
+                            const edit = docDateEdits[d.id];
+                            const nonExpiring = d.expiry_source === "not_applicable";
+                            const editNoExpiry = edit ? !!edit.noExpiry : nonExpiring;
+                            const expiryValue = edit ? edit.expiryDate : (d.expiry_date ?? "");
+                            const dirty =
+                              !!edit &&
+                              (editNoExpiry
+                                ? !nonExpiring
+                                : !!edit.expiryDate && edit.expiryDate !== (d.expiry_date ?? ""));
+                            return (
+                              <TableRow key={d.id}>
                                 <TableCell className="py-2">
-                                  <div className="text-sm">
-                                    {team.owner_first_name || team.owner_last_name
-                                      ? `${team.owner_first_name ?? ""} ${team.owner_last_name ?? ""}`.trim()
-                                      : "—"}
+                                  <a
+                                    href={`/profile/${d.freelancer_id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-medium text-primary hover:underline"
+                                  >
+                                    {d.freelancer_name}
+                                  </a>
+                                  <div className="text-xs text-muted-foreground">
+                                    {d.freelancer_email}
                                   </div>
-                                  <div className="text-xs text-muted-foreground">{team.owner_email}</div>
                                 </TableCell>
-                                <TableCell className="py-2 text-center">
-                                  {team.member_count > 0 ? (
-                                    <Badge className="bg-blue-600 hover:bg-blue-700 text-xs">{team.member_count}</Badge>
-                                  ) : (
-                                    <span className="text-xs text-muted-foreground">—</span>
-                                  )}
+                                <TableCell className="py-2 text-sm">{label}</TableCell>
+                                <TableCell className="py-2 text-xs text-muted-foreground">
+                                  <span className="block max-w-[180px] truncate">
+                                    {d.original_filename}
+                                  </span>
                                 </TableCell>
-                                <TableCell className="py-2 text-center">
-                                  {team.pending_invitations > 0 ? (
-                                    <Badge variant="secondary" className="text-xs">{team.pending_invitations}</Badge>
-                                  ) : (
-                                    <span className="text-xs text-muted-foreground">—</span>
-                                  )}
-                                </TableCell>
-                                <TableCell className="py-2 text-center text-sm">{team.active_jobs}</TableCell>
-                                <TableCell className="py-2 text-center text-sm">{team.total_hired}</TableCell>
-                                <TableCell className="py-2 text-xs">{new Date(team.created_at).toLocaleDateString()}</TableCell>
                                 <TableCell className="py-2">
-                                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={(e) => { e.stopPropagation(); setSelectedTeamId(team.company_user_id); }}>
-                                    View
-                                  </Button>
+                                  {isCred ? (
+                                    <span
+                                      className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-medium ${STATUS_CLASS[status]}`}
+                                    >
+                                      {STATUS_LABEL[status]}
+                                      {nonExpiring ? " · No expiry" : ""}
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">No expiry</span>
+                                  )}
+                                </TableCell>
+                                <TableCell className="py-2">
+                                  {isCred ? (
+                                    <div className="flex flex-col gap-1">
+                                      <Input
+                                        type="date"
+                                        className="h-8 w-[150px]"
+                                        value={editNoExpiry ? "" : expiryValue}
+                                        disabled={editNoExpiry}
+                                        onChange={(e) =>
+                                          setDocDateEdits((prev) => ({
+                                            ...prev,
+                                            [d.id]: {
+                                              issueDate: d.issue_date ?? "",
+                                              expiryDate: e.target.value,
+                                              noExpiry: false,
+                                            },
+                                          }))
+                                        }
+                                      />
+                                      <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                        <Checkbox
+                                          checked={editNoExpiry}
+                                          onCheckedChange={(v) =>
+                                            setDocDateEdits((prev) => ({
+                                              ...prev,
+                                              [d.id]: {
+                                                issueDate: d.issue_date ?? "",
+                                                expiryDate:
+                                                  v === true ? "" : (prev[d.id]?.expiryDate ?? ""),
+                                                noExpiry: v === true,
+                                              },
+                                            }))
+                                          }
+                                          data-testid={`admin-no-expiry-${d.id}`}
+                                        />
+                                        No expiry
+                                      </label>
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">—</span>
+                                  )}
+                                </TableCell>
+                                <TableCell className="py-2 text-right">
+                                  {isCred && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={!dirty || updateDocDatesMutation.isPending}
+                                      onClick={() =>
+                                        updateDocDatesMutation.mutate({
+                                          id: d.id,
+                                          issueDate: d.issue_date ?? null,
+                                          expiryDate: editNoExpiry ? "" : expiryValue,
+                                          noExpiry: editNoExpiry,
+                                        })
+                                      }
+                                    >
+                                      Save
+                                    </Button>
+                                  )}
                                 </TableCell>
                               </TableRow>
-                            ))
-                          )}
+                            );
+                          })}
                         </TableBody>
                       </Table>
                     </div>
-
-                    {/* Pagination */}
-                    {(teamsData?.totalPages ?? 1) > 1 && (
-                      <div className="mt-4 flex justify-center">
-                        <Pagination>
-                          <PaginationContent>
-                            <PaginationItem>
-                              <PaginationPrevious
-                                onClick={() => setTeamsPage((p) => Math.max(1, p - 1))}
-                                className={teamsPage <= 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
-                              />
-                            </PaginationItem>
-                            {Array.from({ length: teamsData?.totalPages ?? 1 }, (_, i) => i + 1)
-                              .filter((p) => p === 1 || p === (teamsData?.totalPages ?? 1) || Math.abs(p - teamsPage) <= 1)
-                              .map((p, i, arr) => (
-                                <>
-                                  {i > 0 && arr[i - 1] !== p - 1 && (
-                                    <PaginationItem key={`ellipsis-${p}`}>
-                                      <span className="px-2">…</span>
-                                    </PaginationItem>
-                                  )}
-                                  <PaginationItem key={p}>
-                                    <PaginationLink isActive={p === teamsPage} onClick={() => setTeamsPage(p)} className="cursor-pointer">
-                                      {p}
-                                    </PaginationLink>
-                                  </PaginationItem>
-                                </>
-                              ))}
-                            <PaginationItem>
-                              <PaginationNext
-                                onClick={() => setTeamsPage((p) => Math.min(teamsData?.totalPages ?? 1, p + 1))}
-                                className={teamsPage >= (teamsData?.totalPages ?? 1) ? "pointer-events-none opacity-50" : "cursor-pointer"}
-                              />
-                            </PaginationItem>
-                          </PaginationContent>
-                        </Pagination>
-                      </div>
-                    )}
-                  </>
-                )
+                  );
+                })()
               )}
             </CardContent>
           </Card>
@@ -2837,57 +4092,6 @@ function AdminDashboardContent() {
 
         {/* Admin Management Tab */}
         <TabsContent value="admin-management" className="space-y-6">
-          {/* Bootstrap Admin Creation - Top Priority */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Shield className="h-5 w-5 shrink-0" />
-                <span>First Admin Setup</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950/20">
-                  <div className="flex items-start gap-3">
-                    <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-blue-600 dark:text-blue-400" />
-                    <div className="space-y-2">
-                      <p className="text-sm font-medium text-blue-800 dark:text-blue-200">
-                        Need to create the first admin user?
-                      </p>
-                      <p className="text-sm text-blue-700 dark:text-blue-300">
-                        exist yet, use this bootstrap button to make yourself the first admin. This
-                        only works if you&apos;re logged in with a pre-approved email address.
-                      </p>
-                      <p className="text-sm text-blue-700 dark:text-blue-300">
-                        <strong>Current user:</strong> {user?.email || "Not logged in"}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <Button
-                  onClick={handleBootstrapAdmin}
-                  data-testid="button-bootstrap-admin"
-                  disabled={isBootstrapping || !user?.email}
-                  className="w-full"
-                  variant="outline"
-                >
-                  {isBootstrapping ? (
-                    <>
-                      <div className="mr-2 h-4 w-4 animate-spin rounded-full border-b-2 border-current"></div>
-                      Creating First Admin...
-                    </>
-                  ) : (
-                    <>
-                      <Shield className="mr-2 h-4 w-4" />
-                      Create First Admin ({user?.email || "No user"})
-                    </>
-                  )}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
           {/* Current Admin Users List */}
           <Card>
             <CardHeader>
@@ -2959,6 +4163,19 @@ function AdminDashboardContent() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Tax Rates Tab */}
+        <TabsContent value="user-reports" className="space-y-6">
+          <UserReportsPanel />
+        </TabsContent>
+
+        <TabsContent value="books-usage" className="space-y-6">
+          <BooksUsagePanel />
+        </TabsContent>
+
+        <TabsContent value="tax-rates" className="space-y-6">
+          <TaxRatesPanel />
         </TabsContent>
       </Tabs>
 
@@ -3170,11 +4387,11 @@ function AdminDashboardContent() {
                             "flex cursor-pointer items-center justify-between border-b px-3 py-2 text-sm last:border-0 hover:bg-muted",
                             isSelected && "bg-muted/70"
                           )}
-                          onClick={() =>
+                          {...pressable(() =>
                             setNotifySelectedUsers((prev) =>
                               isSelected ? prev.filter((s) => s.id !== u.id) : [...prev, u as any]
                             )
-                          }
+                          )}
                         >
                           <div>
                             <span>

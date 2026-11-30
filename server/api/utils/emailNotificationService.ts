@@ -2,6 +2,7 @@ import { storage } from "../../storage";
 import { sendEmail } from "./emailService";
 import * as emailTemplates from "./emailTemplates";
 import { isWithinRadius } from "./uk-coordinates";
+import { SITE_URL } from "../config/site";
 
 /**
  * Email notification service
@@ -11,7 +12,7 @@ export class EmailNotificationService {
   /**
    * Check if a user has email notifications enabled for a specific type
    */
-  private async canSendEmail(userId: number, notificationType: string): Promise<boolean> {
+  async canSendEmail(userId: number, notificationType: string): Promise<boolean> {
     try {
       const preferences = await storage.getNotificationPreferences(userId);
 
@@ -56,12 +57,19 @@ export class EmailNotificationService {
       | "system";
     relatedEntityType?: "job" | "application" | "message" | "rating" | null;
     relatedEntityId?: number | null;
+    attachments?: Array<{
+      content: string;
+      filename: string;
+      type: string;
+      disposition: "attachment";
+    }>;
   }): Promise<boolean> {
     try {
       await sendEmail({
         to: params.to,
         subject: params.subject,
         html: params.html,
+        ...(params.attachments?.length ? { attachments: params.attachments } : {}),
       });
 
       // Log successful email
@@ -110,6 +118,12 @@ export class EmailNotificationService {
     messagePreview: string;
     conversationId: number;
     emailSubject?: string;
+    attachments?: Array<{
+      content: string;
+      filename: string;
+      type: string;
+      disposition: "attachment";
+    }>;
   }): Promise<boolean> {
     // Check if user wants message notifications
     if (!(await this.canSendEmail(params.recipientId, "message"))) {
@@ -117,7 +131,7 @@ export class EmailNotificationService {
       return false;
     }
 
-    const conversationUrl = `${process.env.FRONTEND_URL || "https://eventlink.one"}/dashboard?tab=messages&conversationId=${params.conversationId}`;
+    const conversationUrl = `${SITE_URL}/dashboard?tab=messages&conversationId=${params.conversationId}`;
     const { subject, html } = emailTemplates.messageNotificationEmail({
       recipientName: params.recipientName,
       senderName: params.senderName,
@@ -134,6 +148,7 @@ export class EmailNotificationService {
       notificationType: "message",
       relatedEntityType: "message",
       relatedEntityId: params.conversationId,
+      ...(params.attachments?.length ? { attachments: params.attachments } : {}),
     });
   }
 
@@ -148,6 +163,7 @@ export class EmailNotificationService {
     companyName: string;
     status: string;
     applicationId: number;
+    documents?: Array<{ fileName: string; downloadUrl: string | null; documentType: string }>;
   }): Promise<boolean> {
     // Check if user wants application update notifications
     if (!(await this.canSendEmail(params.recipientId, "application_update"))) {
@@ -155,13 +171,14 @@ export class EmailNotificationService {
       return false;
     }
 
-    const applicationUrl = `${process.env.FRONTEND_URL || "https://eventlink.one"}/dashboard?tab=jobs`;
+    const applicationUrl = `${SITE_URL}/dashboard?tab=jobs`;
     const { subject, html } = emailTemplates.applicationUpdateEmail({
       recipientName: params.recipientName,
       jobTitle: params.jobTitle,
       companyName: params.companyName,
       status: params.status,
       applicationUrl,
+      documents: params.documents,
     });
 
     return this.sendEmailWithLogging({
@@ -194,7 +211,7 @@ export class EmailNotificationService {
       return false;
     }
 
-    const applicationUrl = `${process.env.FRONTEND_URL || "https://eventlink.one"}/dashboard?tab=applications`;
+    const applicationUrl = `${SITE_URL}/dashboard?tab=applications`;
     const { subject, html } = emailTemplates.newApplicationEmail({
       recipientName: params.recipientName,
       jobTitle: params.jobTitle,
@@ -242,18 +259,16 @@ export class EmailNotificationService {
       const jobLocation = (job.location || "").trim();
       const radiusKm = filter.location_radius_km || 30;
 
-      const hasMatchingLocation = filter.locations.some(
-        (filterLocation: string) => {
-          const geoResult = isWithinRadius(filterLocation, jobLocation, radiusKm);
-          if (geoResult !== null) {
-            return geoResult;
-          }
-          return (
-            jobLocation.toLowerCase().includes(filterLocation.toLowerCase()) ||
-            filterLocation.toLowerCase().includes(jobLocation.toLowerCase())
-          );
+      const hasMatchingLocation = filter.locations.some((filterLocation: string) => {
+        const geoResult = isWithinRadius(filterLocation, jobLocation, radiusKm);
+        if (geoResult !== null) {
+          return geoResult;
         }
-      );
+        return (
+          jobLocation.toLowerCase().includes(filterLocation.toLowerCase()) ||
+          filterLocation.toLowerCase().includes(jobLocation.toLowerCase())
+        );
+      });
       if (!hasMatchingLocation) {
         return false;
       }
@@ -319,6 +334,12 @@ export class EmailNotificationService {
         undefined
       );
 
+      // Build a country map from profiles to avoid N+1 lookups
+      const allProfiles = await storage.getAllFreelancerProfiles();
+      const profileCountryByUserId = new Map<number, string | null>(
+        allProfiles.map((p: any) => [p.user_id as number, (p.country as string | null) ?? null])
+      );
+
       for (const user of freelancerUsers) {
         try {
           // Skip unverified users
@@ -329,10 +350,15 @@ export class EmailNotificationService {
 
           if (filters.length > 0) {
             // Filters exist — only notify if the job matches at least one
-            const matchesFilter = filters.some(filter => this.jobMatchesFilters(job, filter));
+            const matchesFilter = filters.some((filter) => this.jobMatchesFilters(job, filter));
             if (!matchesFilter) continue;
+          } else {
+            // No custom filters — apply country-level guard so a UK freelancer
+            // without saved preferences doesn't get notified about NZ jobs
+            const jobCountry = (job.country as string | null)?.toLowerCase().trim();
+            const freelancerCountry = profileCountryByUserId.get(user.id)?.toLowerCase().trim();
+            if (jobCountry && freelancerCountry && jobCountry !== freelancerCountry) continue;
           }
-          // filters.length === 0 → no preferences set → notify for every job
 
           // Build display name: user record fields first, then fall back to email
           const firstName = user.first_name || "";
@@ -435,7 +461,7 @@ export class EmailNotificationService {
       return false;
     }
 
-    const jobUrl = `${process.env.FRONTEND_URL || "https://eventlink.one"}/jobs?jobId=${params.jobId}`;
+    const jobUrl = `${SITE_URL}/jobs?jobId=${params.jobId}`;
     const { subject, html } = emailTemplates.jobAlertEmail({
       recipientName: params.recipientName,
       jobTitle: params.jobTitle,
@@ -474,7 +500,7 @@ export class EmailNotificationService {
       return false;
     }
 
-    const ratingUrl = `${process.env.FRONTEND_URL || "https://eventlink.one"}/ratings`;
+    const ratingUrl = `${SITE_URL}/ratings`;
     const { subject, html } = emailTemplates.ratingRequestEmail({
       recipientName: params.recipientName,
       requesterName: params.requesterName,
@@ -549,7 +575,7 @@ export class EmailNotificationService {
       return false;
     }
 
-    const jobUrl = `${process.env.FRONTEND_URL || "https://eventlink.one"}/dashboard?tab=jobs`;
+    const jobUrl = `${SITE_URL}/dashboard?tab=jobs`;
     const { subject, html } = emailTemplates.invitationEmail({
       recipientName: params.recipientName,
       recruiterName: params.recruiterName,
@@ -589,7 +615,7 @@ export class EmailNotificationService {
       return false;
     }
 
-    const base = process.env.FRONTEND_URL || "https://eventlink.one";
+    const base = SITE_URL;
     const jobUrl = params.jobSlug
       ? `${base}/jobs/${params.jobSlug}`
       : `${base}/jobs?jobId=${params.jobId}`;

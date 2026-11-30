@@ -21,10 +21,10 @@ All colors MUST be HSL.
     --primary-foreground: 0 0% 100%;
     --primary-hover: 27 88% 40%;
 
-    --secondary: 197 85% 95%;
+    --secondary: 27 85% 95%;
     --secondary-foreground: 210 24% 16%;
 
-    --muted: 197 85% 97%;
+    --muted: 27 60% 97%;
     --muted-foreground: 215 16% 47%;
 
     --accent: 270 95% 70%;
@@ -113,8 +113,102 @@ All colors MUST be HSL.
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
   }
+}
+
+/* ── Tiptap article editor prose styles ── */
+.article-editor .ProseMirror {
+  outline: none;
+}
+.article-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: hsl(var(--muted-foreground));
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
+.article-editor .ProseMirror h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 1rem 0 0.4rem;
+}
+.article-editor .ProseMirror h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0.8rem 0 0.3rem;
+}
+.article-editor .ProseMirror p {
+  margin: 0.4rem 0;
+  line-height: 1.65;
+}
+.article-editor .ProseMirror ul,
+.article-editor .ProseMirror ol {
+  padding-left: 1.4rem;
+  margin: 0.4rem 0;
+}
+.article-editor .ProseMirror li {
+  margin: 0.15rem 0;
+}
+.article-editor .ProseMirror ul li {
+  list-style-type: disc;
+}
+.article-editor .ProseMirror ol li {
+  list-style-type: decimal;
+}
+.article-editor .ProseMirror blockquote {
+  border-left: 3px solid hsl(var(--border));
+  padding-left: 0.9rem;
+  color: hsl(var(--muted-foreground));
+  margin: 0.6rem 0;
+  font-style: italic;
+}
+.article-editor .ProseMirror hr {
+  border: none;
+  border-top: 1px solid hsl(var(--border));
+  margin: 1rem 0;
+}
+.article-editor .ProseMirror a {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+}
+.article-editor .ProseMirror img {
+  max-width: 100%;
+  border-radius: 6px;
+  margin: 0.6rem 0;
+}
+.article-editor .ProseMirror strong {
+  font-weight: 700;
+}
+.article-editor .ProseMirror em {
+  font-style: italic;
+}
+.article-editor .ProseMirror s {
+  text-decoration: line-through;
+}
+.article-editor .ProseMirror u {
+  text-decoration: underline;
+}
+
+/* Article card preview — strip most formatting, keep it as plain text excerpt */
+.article-preview h2,
+.article-preview h3 {
+  font-weight: 600;
+}
+.article-preview p,
+.article-preview li {
+  display: inline;
+}
+.article-preview p::after {
+  content: " ";
+}
+.article-preview ul,
+.article-preview ol,
+.article-preview blockquote {
+  display: inline;
+}
+.article-preview img {
+  display: none;
 }
 
 @layer utilities {
@@ -129,4 +223,72 @@ All colors MUST be HSL.
   .bg-primary-hover {
     background: hsl(var(--primary-hover));
   }
+}
+
+/* ── FMS (Freelancer Management System) colour scheme ─────────────────────
+   Active tab uses brand navy #192743; inactive tabs use default shadcn style
+   ───────────────────────────────────────────────────────────────────────── */
+.fms-tabslist > button[data-state="active"] {
+  background-color: #192743 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+.fms-tabslist > button[data-state="active"] .fms-badge {
+  background-color: rgba(255, 255, 255, 0.25) !important;
+  color: #fff !important;
+}
+
+/* react-big-calendar overrides */
+.rbc-calendar {
+  font-family: inherit;
+  background: transparent;
+}
+.rbc-header {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 8px 4px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.rbc-today {
+  background-color: #fff8f0;
+}
+.rbc-off-range-bg {
+  background-color: #f9fafb;
+}
+.rbc-event {
+  font-size: 12px;
+  border-radius: 4px !important;
+  padding: 2px 6px !important;
+}
+.rbc-event:focus {
+  outline: 2px solid #e8610a;
+  outline-offset: 2px;
+}
+.rbc-toolbar button {
+  font-size: 13px;
+  border-radius: 6px;
+  padding: 6px 12px;
+  border: 1px solid #e5e7eb;
+}
+.rbc-toolbar button.rbc-active {
+  background-color: #1e3a5f;
+  color: #ffffff;
+  border-color: #1e3a5f;
+}
+.rbc-toolbar button:hover:not(.rbc-active) {
+  background-color: #f3f4f6;
+}
+.rbc-show-more {
+  color: #e8610a;
+  font-size: 11px;
+  font-weight: 600;
+}
+.rbc-agenda-view table.rbc-agenda-table {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.rbc-agenda-view table.rbc-agenda-table tbody > tr > td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f3f4f6;
 }

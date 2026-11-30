@@ -80,19 +80,23 @@ ${numberedLines}`;
       const abortTimer = setTimeout(() => abortController.abort(), 30000);
       let response;
       try {
-        response = await getOpenAIClient().chat.completions.create({
-          model: "gpt-4o-mini",
-          messages: [
-            {
-              role: "system",
-              content: "You are a precise document parser. Return only valid JSON with integer values.",
-            },
-            { role: "user", content: prompt },
-          ],
-          response_format: { type: "json_object" },
-          max_completion_tokens: 100,
-          temperature: 0.0,
-        }, { signal: abortController.signal });
+        response = await getOpenAIClient().chat.completions.create(
+          {
+            model: "gpt-4o-mini",
+            messages: [
+              {
+                role: "system",
+                content:
+                  "You are a precise document parser. Return only valid JSON with integer values.",
+              },
+              { role: "user", content: prompt },
+            ],
+            response_format: { type: "json_object" },
+            max_completion_tokens: 100,
+            temperature: 0.0,
+          },
+          { signal: abortController.signal }
+        );
       } finally {
         clearTimeout(abortTimer);
       }
@@ -109,10 +113,7 @@ ${numberedLines}`;
     }
   }
 
-  private splitByLineNumbers(
-    lines: string[],
-    boundaries: Record<string, number>
-  ): SectionBlocks {
+  private splitByLineNumbers(lines: string[], boundaries: Record<string, number>): SectionBlocks {
     const blocks: SectionBlocks = {
       headerBlock: "",
       summaryBlock: "",
@@ -123,9 +124,11 @@ ${numberedLines}`;
       additionalBlock: "",
     };
 
-    const validSections = SECTION_KEYS
-      .map(key => ({ key, start: typeof boundaries[key] === "number" ? boundaries[key] : -1 }))
-      .filter(s => s.start >= 0)
+    const validSections = SECTION_KEYS.map((key) => ({
+      key,
+      start: typeof boundaries[key] === "number" ? boundaries[key] : -1,
+    }))
+      .filter((s) => s.start >= 0)
       .sort((a, b) => a.start - b.start);
 
     for (let i = 0; i < validSections.length; i++) {
@@ -147,11 +150,14 @@ ${numberedLines}`;
 
     const SECTION_PATTERNS: Record<keyof SectionBlocks, RegExp> = {
       headerBlock: /^(?:name|contact|header|cv|curriculum vitae)/i,
-      summaryBlock: /^(?:profile|summary|about|personal statement|objective|professional overview)/i,
+      summaryBlock:
+        /^(?:profile|summary|about|personal statement|objective|professional overview)/i,
       skillsBlock: /^(?:skills|technical skills|competencies|expertise|tools|software)/i,
-      experienceBlock: /^(?:experience|employment|work history|career history|work experience|professional experience)/i,
+      experienceBlock:
+        /^(?:experience|employment|work history|career history|work experience|professional experience)/i,
       educationBlock: /^(?:education|qualifications|academic|training)/i,
-      certificationsBlock: /^(?:certifications?|licences?|certificates?|credentials?|accreditations?)/i,
+      certificationsBlock:
+        /^(?:certifications?|licences?|certificates?|credentials?|accreditations?)/i,
       additionalBlock: /^(?:additional|interests?|hobbies|languages?|references?|other)/i,
     };
 

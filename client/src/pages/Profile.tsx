@@ -1,4 +1,7 @@
 import { DocumentUploader } from "@/components/DocumentUploader";
+import { PublicAvailabilityMonth } from "@/components/PublicAvailability";
+import type { PublicAvailability } from "@shared/public-availability";
+import { SafetyMenu } from "@/components/SafetyMenu";
 import { InviteClientsDialog } from "@/components/InviteClientsDialog";
 import { Layout } from "@/components/Layout";
 import { MessageModal } from "@/components/MessageModal";
@@ -6,6 +9,8 @@ import {
   BADGE_CONFIG,
   VerificationBadge,
   DomainTrustIndicator,
+  EventLinkMemberBadge,
+  ratingBadge,
   ReferenceBadges,
 } from "@/components/ReferenceBadges";
 import { StandaloneRatingDialog } from "@/components/StandaloneRatingDialog";
@@ -13,13 +18,6 @@ import { RatingDisplay, StarRating } from "@/components/StarRating";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Carousel,
-  CarouselContent,
-  CarouselItem,
-  CarouselNext,
-  CarouselPrevious,
-} from "@/components/ui/carousel";
 import {
   Dialog,
   DialogContent,
@@ -41,6 +39,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsPro } from "@/hooks/useIsPro";
+import QRCode from "qrcode";
 import {
   useFreelancerAverageRating,
   useFreelancerRatings,
@@ -48,26 +48,40 @@ import {
 } from "@/hooks/useRatings";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
+import { loadProfileFont } from "@/lib/load-profile-font";
+import { DEFAULT_FONT, isFontKey, profileFont } from "@shared/profile-fonts";
+import { reconcileSectionOrder, type ProfileSection } from "@shared/profile-sections";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import {
+  AlertTriangle,
   Bookmark,
   Briefcase,
   Calendar,
+  Check,
+  Copy,
   Download,
-  ExternalLink,
   Flag,
   Globe,
   Linkedin,
   Mail,
   MapPin,
   MessageCircle,
+  Phone,
+  QrCode,
   Quote,
+  Share2,
   ShieldCheck,
   Star,
   User,
-  AlertTriangle,
 } from "lucide-react";
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from "@/components/ui/carousel";
 import { useEffect, useState } from "react";
 import { useLocation, useParams } from "wouter";
 
@@ -80,6 +94,8 @@ interface Profile {
 }
 
 interface FreelancerProfile {
+  /** Present only when the freelancer chose to show their calendar */
+  public_availability?: PublicAvailability;
   id?: string;
   user_id: number;
   first_name: string;
@@ -90,15 +106,20 @@ interface FreelancerProfile {
   location: string;
   experience_years: number | null;
   skills: string[];
-  portfolio_url: string;
   linkedin_url: string;
   website_url: string;
   availability_status: "available" | "busy" | "unavailable";
   profile_photo_url?: string;
+  slug?: string | null;
+  custom_slug?: string | null;
+  reference_token?: string | null;
   cv_file_url?: string;
   cv_file_name?: string;
   cv_file_type?: string;
   cv_file_size?: number;
+  phone?: string;
+  contact_email?: string;
+  country?: string | null;
 }
 
 interface RecruiterProfile {
@@ -113,6 +134,7 @@ interface RecruiterProfile {
   company_logo_url?: string;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function FeaturedReviews({ freelancerId }: { freelancerId: number }) {
   const { data: ratings = [] } = useFreelancerRatings(freelancerId);
 
@@ -192,87 +214,198 @@ function FeaturedReviews({ freelancerId }: { freelancerId: number }) {
   );
 }
 
-function ReviewsSection({ freelancerId }: { freelancerId: number }) {
-  const { data: ratings = [] } = useFreelancerRatings(freelancerId);
-  const reviews = ratings.filter((r: any) => r.review);
-  const { mutate: reportRating, isPending: isReporting } = useReportRating();
+// Strips quote marks the author typed themselves, so we don't render ""text"".
+function stripWrappingQuotes(text: string) {
+  return text
+    .trim()
+    .replace(/^["“”']+|["“”']+$/g, "")
+    .trim();
+}
 
-  const [reportOpen, setReportOpen] = useState(false);
+// Platform reviews (star ratings from employers) and references (from past clients)
+// shown together as one testimonial list, newest first.
+function ClientFeedbackSection({
+  freelancerId,
+  currentUser,
+}: {
+  freelancerId: number;
+  currentUser?: any;
+}) {
+  const { data: ratings = [], isLoading: ratingsLoading } = useFreelancerRatings(freelancerId);
+  const { data: references = [], isLoading: referencesLoading } = useQuery<any[]>({
+    queryKey: [`/api/references/freelancer/${freelancerId}`],
+    enabled: !!freelancerId,
+    throwOnError: false,
+    retry: 1,
+  });
+  const { toast } = useToast();
+  const { mutate: reportRating, isPending: isReportingRating } = useReportRating();
+
+  const [reviewReportOpen, setReviewReportOpen] = useState(false);
   const [selectedRatingId, setSelectedRatingId] = useState<number | null>(null);
   const [reportFlag, setReportFlag] = useState("");
   const [reportNote, setReportNote] = useState("");
 
-  const handleReportClick = (ratingId: number) => {
+  const [reportingRefId, setReportingRefId] = useState<number | null>(null);
+  const [reportReason, setReportReason] = useState("");
+
+  const reportReferenceMutation = useMutation({
+    mutationFn: async (refId: number) => {
+      return apiRequest(`/api/references/report/${refId}`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reportReason.trim() || null }),
+      });
+    },
+    onSuccess: () => {
+      toast({
+        title: "Report submitted",
+        description: "Thank you. This reference has been flagged for review.",
+      });
+      setReportingRefId(null);
+      setReportReason("");
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to submit report. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleReviewReportClick = (ratingId: number) => {
     setSelectedRatingId(ratingId);
     setReportFlag("");
     setReportNote("");
-    setReportOpen(true);
+    setReviewReportOpen(true);
   };
 
-  const submitReport = () => {
+  const submitReviewReport = () => {
     if (selectedRatingId && reportFlag) {
       const fullReason = reportNote ? `${reportFlag}: ${reportNote}` : reportFlag;
       reportRating(
         { ratingId: selectedRatingId, reason: fullReason },
         {
           onSuccess: () => {
-            setReportOpen(false);
+            setReviewReportOpen(false);
           },
         }
       );
     }
   };
 
+  const isEmployer = currentUser?.role === "recruiter" || currentUser?.role === "admin";
+
+  const items = [
+    ...ratings
+      .filter((r: any) => r.review && r.review.trim())
+      .map((r: any) => ({ kind: "review" as const, data: r as any })),
+    ...references
+      .filter((r: any) => r.comment && r.comment.trim())
+      .map((r: any) => ({ kind: "reference" as const, data: r })),
+  ].sort((a, b) => new Date(b.data.created_at).getTime() - new Date(a.data.created_at).getTime());
+
+  // Star ratings count towards the same tallies as references (see ratingBadge).
+  const badgeCounts = (["highly_recommended", "recommended", "work_history_confirmed"] as const)
+    .map((badge) => ({
+      badge,
+      count:
+        references.filter((r: any) => r.badge_result === badge).length +
+        ratings.filter((r: any) => ratingBadge(r.rating) === badge).length,
+    }))
+    .filter((b) => b.count > 0);
+
+  if (ratingsLoading || referencesLoading) return null;
+  if (ratings.length === 0 && references.length === 0) return null;
+
   return (
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Reviews</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-blue-600" />
+            What clients say
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="space-y-6">
-            {reviews.map((rating: any, index: number) => (
-              <div key={rating.id}>
-                <div className="flex items-start gap-4">
-                  <div className="flex-1">
-                    <div className="mb-2 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold">
-                          {rating.recruiter?.first_name || "Employer"}{" "}
-                          {rating.recruiter?.last_name || ""}
-                        </span>
-                        <span className="text-sm text-muted-foreground">•</span>
-                        <StarRating rating={rating.rating} readonly size="sm" />
-                      </div>
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => handleReportClick(rating.id)}
-                        title="Report review"
-                      >
-                        <Flag className="h-4 w-4" />
-                      </Button>
-                    </div>
-                    <p className="mb-2 text-sm italic text-muted-foreground">
-                      {" "}
-                      &quot;{rating.review}&quot;
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {rating.job_title && <span>Project: {rating.job_title} • </span>}
-                      {format(new Date(rating.created_at), "MMM d, yyyy")}
-                    </p>
-                  </div>
-                </div>
-                {index < reviews.length - 1 && <Separator className="mt-6" />}
-              </div>
-            ))}
+          <div className="mb-4 flex flex-wrap gap-2">
+            {badgeCounts.map(({ badge, count }) => {
+              const cfg = BADGE_CONFIG[badge];
+              return (
+                <span
+                  key={badge}
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium ${cfg.colour}`}
+                >
+                  {cfg.icon} {cfg.label} · {count}
+                </span>
+              );
+            })}
           </div>
+
+          {items.length > 0 && (
+            <div className="space-y-4">
+              {items.map((item, i) => {
+                const isReview = item.kind === "review";
+                const d = item.data;
+                const text = stripWrappingQuotes(isReview ? d.review : d.comment);
+                return (
+                  <div key={`${item.kind}-${d.id}`}>
+                    <div className="flex items-start gap-3">
+                      <Quote className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                      <div className="flex-1">
+                        <p className="text-sm italic text-muted-foreground">&ldquo;{text}&rdquo;</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          {isReview ? (
+                            <>
+                              <p className="text-xs text-muted-foreground">
+                                — {d.recruiter?.first_name || "Employer"}
+                                {d.recruiter?.last_name ? ` ${d.recruiter.last_name}` : ""}
+                                {d.job_title ? ` · ${d.job_title}` : ""}
+                              </p>
+                              {d.recruiter?.id && <EventLinkMemberBadge userId={d.recruiter.id} />}
+                            </>
+                          ) : (
+                            <>
+                              {(d.referee_name || d.referee_organisation) && (
+                                <p className="text-xs text-muted-foreground">
+                                  — {d.referee_name || ""}
+                                  {d.referee_role ? `, ${d.referee_role}` : ""}
+                                  {d.referee_organisation ? ` at ${d.referee_organisation}` : ""}
+                                </p>
+                              )}
+                              <VerificationBadge reference={d} />
+                              <DomainTrustIndicator level={d.domain_trust_level} />
+                            </>
+                          )}
+                        </div>
+                        <div className="mt-1 flex items-center gap-2">
+                          <p className="text-xs text-muted-foreground">
+                            {format(new Date(d.created_at), "MMM yyyy")}
+                          </p>
+                          {(isReview || isEmployer) && (
+                            <button
+                              onClick={() =>
+                                isReview ? handleReviewReportClick(d.id) : setReportingRefId(d.id)
+                              }
+                              className="flex items-center gap-0.5 text-xs text-gray-400 transition-colors hover:text-red-500"
+                              title={isReview ? "Report review" : "Report suspicious reference"}
+                            >
+                              <Flag className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    {i < items.length - 1 && <Separator className="mt-4" />}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      <Dialog open={reportOpen} onOpenChange={setReportOpen}>
+      <Dialog open={reviewReportOpen} onOpenChange={setReviewReportOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Report Review</DialogTitle>
@@ -308,15 +441,70 @@ function ReviewsSection({ freelancerId }: { freelancerId: number }) {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReportOpen(false)}>
+            <Button variant="outline" onClick={() => setReviewReportOpen(false)}>
               Cancel
             </Button>
             <Button
-              onClick={submitReport}
-              disabled={!reportFlag || isReporting}
+              onClick={submitReviewReport}
+              disabled={!reportFlag || isReportingRating}
               variant="destructive"
             >
-              {isReporting ? "Submitting..." : "Submit Report"}
+              {isReportingRating ? "Submitting..." : "Submit Report"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={reportingRefId !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReportingRefId(null);
+            setReportReason("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-500" />
+              Report Suspicious Reference
+            </DialogTitle>
+            <DialogDescription>
+              Flag this reference privately for the platform moderation team to review.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label htmlFor="profile-reason-476" className="mb-1 block text-sm text-gray-600">
+                Reason <span className="text-xs text-gray-400">(Optional)</span>
+              </Label>
+              <Textarea
+                id="profile-reason-476"
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+                placeholder="Why do you believe this reference is suspicious?"
+                className="resize-none"
+                maxLength={500}
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setReportingRefId(null);
+                setReportReason("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => reportingRefId && reportReferenceMutation.mutate(reportingRefId)}
+              disabled={reportReferenceMutation.isPending}
+            >
+              {reportReferenceMutation.isPending ? "Submitting..." : "Submit Report"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -325,8 +513,13 @@ function ReviewsSection({ freelancerId }: { freelancerId: number }) {
   );
 }
 
-
-function ReferencesSection({ freelancerId, currentUser }: { freelancerId: number; currentUser?: any }) {
+function ReferencesSection({
+  freelancerId,
+  currentUser,
+}: {
+  freelancerId: number;
+  currentUser?: any;
+}) {
   const { data: references = [], isLoading } = useQuery<any[]>({
     queryKey: [`/api/references/freelancer/${freelancerId}`],
     enabled: !!freelancerId,
@@ -345,12 +538,19 @@ function ReferencesSection({ freelancerId, currentUser }: { freelancerId: number
       });
     },
     onSuccess: () => {
-      toast({ title: "Report submitted", description: "Thank you. This reference has been flagged for review." });
+      toast({
+        title: "Report submitted",
+        description: "Thank you. This reference has been flagged for review.",
+      });
       setReportingRefId(null);
       setReportReason("");
     },
     onError: () => {
-      toast({ title: "Error", description: "Failed to submit report. Please try again.", variant: "destructive" });
+      toast({
+        title: "Error",
+        description: "Failed to submit report. Please try again.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -360,68 +560,87 @@ function ReferencesSection({ freelancerId, currentUser }: { freelancerId: number
   if (isLoading || references.length === 0) return null;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-blue-600" />
-          References
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="mb-4 flex flex-wrap gap-2">
-          {(["highly_recommended", "recommended", "work_history_confirmed"] as const).map(badge => {
-            const count = references.filter((r: any) => r.badge_result === badge).length;
-            if (!count) return null;
-            const cfg = BADGE_CONFIG[badge];
-            return (
-              <span key={badge} className={`inline-flex items-center gap-1 text-xs font-medium px-3 py-1 rounded-full border ${cfg.colour}`}>
-                {cfg.icon} {cfg.label} · {count}
-              </span>
-            );
-          })}
-        </div>
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-blue-600" />
+            References
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="mb-4 flex flex-wrap gap-2">
+            {(["highly_recommended", "recommended", "work_history_confirmed"] as const).map(
+              (badge) => {
+                const count = references.filter((r: any) => r.badge_result === badge).length;
+                if (!count) return null;
+                const cfg = BADGE_CONFIG[badge];
+                return (
+                  <span
+                    key={badge}
+                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium ${cfg.colour}`}
+                  >
+                    {cfg.icon} {cfg.label} · {count}
+                  </span>
+                );
+              }
+            )}
+          </div>
 
-        {withComments.length > 0 && (
-          <div className="space-y-4">
-            {withComments.map((ref: any, i: number) => (
-              <div key={ref.id}>
-                <div className="flex items-start gap-3">
-                  <Quote className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
-                  <div className="flex-1">
-                    <p className="text-sm italic text-muted-foreground">"{ref.comment}"</p>
-                    <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      {(ref.referee_name || ref.referee_organisation) && (
-                        <p className="text-xs text-muted-foreground">
-                          — {ref.referee_name || ""}{ref.referee_role ? `, ${ref.referee_role}` : ""}{ref.referee_organisation ? ` at ${ref.referee_organisation}` : ""}
-                        </p>
-                      )}
-                      <VerificationBadge reference={ref} />
-                      <DomainTrustIndicator level={ref.domain_trust_level} />
-                    </div>
-                    <div className="flex items-center gap-2 mt-1">
-                      <p className="text-xs text-muted-foreground">
-                        {format(new Date(ref.created_at), "MMM yyyy")}
+          {withComments.length > 0 && (
+            <div className="space-y-4">
+              {withComments.map((ref: any, i: number) => (
+                <div key={ref.id}>
+                  <div className="flex items-start gap-3">
+                    <Quote className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                    <div className="flex-1">
+                      <p className="text-sm italic text-muted-foreground">
+                        &ldquo;{ref.comment}&rdquo;
                       </p>
-                      {isEmployer && (
-                        <button
-                          onClick={() => setReportingRefId(ref.id)}
-                          className="text-xs text-gray-400 hover:text-red-500 flex items-center gap-0.5 transition-colors"
-                          title="Report suspicious reference"
-                        >
-                          <Flag className="h-3 w-3" />
-                        </button>
-                      )}
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        {(ref.referee_name || ref.referee_organisation) && (
+                          <p className="text-xs text-muted-foreground">
+                            — {ref.referee_name || ""}
+                            {ref.referee_role ? `, ${ref.referee_role}` : ""}
+                            {ref.referee_organisation ? ` at ${ref.referee_organisation}` : ""}
+                          </p>
+                        )}
+                        <VerificationBadge reference={ref} />
+                        <DomainTrustIndicator level={ref.domain_trust_level} />
+                      </div>
+                      <div className="mt-1 flex items-center gap-2">
+                        <p className="text-xs text-muted-foreground">
+                          {format(new Date(ref.created_at), "MMM yyyy")}
+                        </p>
+                        {isEmployer && (
+                          <button
+                            onClick={() => setReportingRefId(ref.id)}
+                            className="flex items-center gap-0.5 text-xs text-gray-400 transition-colors hover:text-red-500"
+                            title="Report suspicious reference"
+                          >
+                            <Flag className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
+                  {i < withComments.length - 1 && <Separator className="mt-4" />}
                 </div>
-                {i < withComments.length - 1 && <Separator className="mt-4" />}
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
-      <Dialog open={reportingRefId !== null} onOpenChange={(open) => { if (!open) { setReportingRefId(null); setReportReason(""); } }}>
+      <Dialog
+        open={reportingRefId !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReportingRefId(null);
+            setReportReason("");
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -434,10 +653,11 @@ function ReferencesSection({ freelancerId, currentUser }: { freelancerId: number
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>
-              <Label className="text-sm text-gray-600 mb-1 block">
-                Reason <span className="text-gray-400 text-xs">(Optional)</span>
+              <Label htmlFor="profile-reason-652" className="mb-1 block text-sm text-gray-600">
+                Reason <span className="text-xs text-gray-400">(Optional)</span>
               </Label>
               <Textarea
+                id="profile-reason-652"
                 value={reportReason}
                 onChange={(e) => setReportReason(e.target.value)}
                 placeholder="Why do you believe this reference is suspicious?"
@@ -447,7 +667,13 @@ function ReferencesSection({ freelancerId, currentUser }: { freelancerId: number
             </div>
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => { setReportingRefId(null); setReportReason(""); }}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setReportingRefId(null);
+                setReportReason("");
+              }}
+            >
               Cancel
             </Button>
             <Button
@@ -460,14 +686,16 @@ function ReferencesSection({ freelancerId, currentUser }: { freelancerId: number
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Card>
+    </>
   );
 }
 
 export default function Profile() {
   const [, setLocation] = useLocation();
   const { userId } = useParams();
+  const publicToken = new URLSearchParams(window.location.search).get("pt") ?? undefined;
   const { user, loading: authLoading } = useAuth();
+  const isPro = useIsPro();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [freelancerProfile, setFreelancerProfile] = useState<FreelancerProfile | null>(null);
   const [recruiterProfile, setRecruiterProfile] = useState<RecruiterProfile | null>(null);
@@ -475,8 +703,87 @@ export default function Profile() {
   const [isOwnProfile, setIsOwnProfile] = useState(false);
   const [profileDataLoaded, setProfileDataLoaded] = useState(false);
   const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
   const { toast } = useToast();
+
+  // SEO: give complete public freelancer profiles a per-profile <title>, and add a
+  // noindex robots tag to shell states (non-existent profile, or a "Complete Your
+  // Profile" placeholder). Non-JS crawlers are handled server-side by
+  // ogTagMiddleware; this covers the SPA (real users and JS-rendering bots).
+  useEffect(() => {
+    if (authLoading || loading) return;
+
+    const setRobotsNoindex = (on: boolean) => {
+      let tag = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+      if (on) {
+        if (!tag) {
+          tag = document.createElement("meta");
+          tag.name = "robots";
+          document.head.appendChild(tag);
+        }
+        tag.setAttribute("content", "noindex");
+      } else if (tag) {
+        tag.remove();
+      }
+    };
+
+    const isFreelancerShell =
+      !!profile && profile.role === "freelancer" && !freelancerProfile && profileDataLoaded;
+    const isRecruiterShell =
+      !!profile &&
+      (profile.role === "recruiter" || (profile.role === "admin" && !freelancerProfile)) &&
+      !recruiterProfile;
+    const isShell = !profile || isFreelancerShell || isRecruiterShell;
+
+    if (isShell) {
+      setRobotsNoindex(true);
+    } else {
+      if (freelancerProfile) {
+        const name =
+          `${freelancerProfile.first_name || ""} ${freelancerProfile.last_name || ""}`.trim();
+        document.title =
+          name && freelancerProfile.title
+            ? `${name} — ${freelancerProfile.title} | EventLink`
+            : name
+              ? `${name} | EventLink`
+              : "Freelancer Profile | EventLink";
+      }
+      setRobotsNoindex(false);
+    }
+
+    return () => setRobotsNoindex(false);
+  }, [authLoading, loading, profile, freelancerProfile, recruiterProfile, profileDataLoaded]);
+
+  const getProfileUrl = (includeToken = false) => {
+    const base = window.location.origin;
+    const slug = freelancerProfile?.custom_slug || freelancerProfile?.slug;
+    const path = slug
+      ? `${base}/profile/${slug}`
+      : `${base}/profile/${freelancerProfile?.user_id ?? ""}`;
+    if (includeToken && freelancerProfile?.reference_token) {
+      return `${path}?pt=${encodeURIComponent(freelancerProfile.reference_token)}`;
+    }
+    return path;
+  };
+
+  const handleShareProfile = async () => {
+    const url = getProfileUrl(true); // include ?pt= token for own profile
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      toast({ title: "Link copied!", description: "Profile link copied to clipboard." });
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      toast({
+        title: "Copy failed",
+        description: "Please copy the URL from your browser.",
+        variant: "destructive",
+      });
+    }
+  };
 
   const isRecruiter = user?.role === "recruiter" || user?.role === "admin";
   const profileUserId = userId ? parseInt(userId, 10) : 0;
@@ -521,14 +828,18 @@ export default function Profile() {
   const { data: averageRating } = useFreelancerAverageRating(freelancerProfile?.user_id || 0);
 
   // Get active jobs for recruiter profiles
-  const isRecruiterProfile =
-    profile?.role === "recruiter" ||
-    (profile?.role === "admin" && recruiterProfile && !freelancerProfile);
   const { data: recruiterJobs = [] } = useQuery<any[]>({
     queryKey: ["/api/jobs/recruiter", profileUserId],
     queryFn: () => apiRequest(`/api/jobs/recruiter/${profileUserId}`),
     enabled: !!profileUserId && !!recruiterProfile,
     select: (jobs) => jobs.filter((j) => j.status === "active"),
+  });
+
+  // Get active freelancer-posted jobs for freelancer profiles
+  const { data: freelancerPostedJobs = [] } = useQuery<any[]>({
+    queryKey: ["/api/freelancer/posted-jobs", profileUserId],
+    queryFn: () => apiRequest(`/api/freelancer/${profileUserId}/posted-jobs`),
+    enabled: !!profileUserId && !!freelancerProfile,
   });
 
   const handleDownloadCV = async (cvProfile: FreelancerProfile) => {
@@ -562,8 +873,12 @@ export default function Profile() {
         throw new Error(errorData.error || "Failed to download CV");
       }
 
-      // Create a blob URL from the streamed file and open it in a new tab
-      const blob = await response.blob();
+      const arrayBuffer = await response.arrayBuffer();
+      const mimeType =
+        response.headers.get("Content-Type") ||
+        cvProfile.cv_file_type ||
+        "application/octet-stream";
+      const blob = new Blob([arrayBuffer], { type: mimeType });
       const blobUrl = URL.createObjectURL(blob);
       window.open(blobUrl, "_blank");
       toast({
@@ -582,6 +897,61 @@ export default function Profile() {
 
   const [showInviteDialog, setShowInviteDialog] = useState(false);
   const [showStandaloneRatingDialog, setShowStandaloneRatingDialog] = useState(false);
+  const copyRatingInvite = async () => {
+    try {
+      const { url } = (await apiRequest("/api/ratings/invite-link")) as { url: string };
+      await navigator.clipboard.writeText(url);
+      toast({
+        title: "Rating link copied",
+        description:
+          "Send it to a past client with an employer account. Their rating shows as invited and isn't counted in your average.",
+      });
+    } catch {
+      toast({ title: "Couldn't create your rating link", variant: "destructive" });
+    }
+  };
+
+  // Profile theme
+  const profileTheme: { accent?: string; font?: string; section_order?: string[] } =
+    (freelancerProfile as any)?.profile_theme ?? {};
+  const themeAccent = profileTheme.accent ?? null;
+  const themeSections: TabId[] = reconcileSectionOrder(profileTheme.section_order);
+
+  // Inject Google Font if needed
+  useEffect(() => {
+    const themeFont = profileFont(profileTheme.font);
+    loadProfileFont(isFontKey(profileTheme.font) ? profileTheme.font : DEFAULT_FONT);
+    const style =
+      document.getElementById("profile-theme-style") ||
+      (() => {
+        const s = document.createElement("style");
+        s.id = "profile-theme-style";
+        document.head.appendChild(s);
+        return s;
+      })();
+    style.textContent = `
+      .profile-themed { font-family: ${themeFont.stack}; }
+      .profile-themed [data-accent] { color: ${themeAccent ?? "var(--primary)"}; }
+      .profile-themed .accent-border { border-color: ${themeAccent ?? "var(--primary)"}; }
+      .profile-themed .accent-bg { background-color: ${themeAccent ?? "var(--primary)"}; }
+    `;
+    return () => {
+      document.getElementById("profile-theme-style")?.remove();
+    };
+  }, [profileTheme.font, themeAccent]);
+
+  // Profile tabs
+  type TabId = ProfileSection;
+  const [activeTab, setActiveTab] = useState<TabId>("about");
+
+  // Generate QR code when Pro modal opens
+  useEffect(() => {
+    if (showQrModal && freelancerProfile) {
+      const base = window.location.origin;
+      const url = `${base}/card/${freelancerProfile.user_id}`;
+      QRCode.toDataURL(url, { width: 256 }).then(setQrDataUrl);
+    }
+  }, [showQrModal, freelancerProfile]);
 
   // Handle "Invite to Rate" deep link action
   useEffect(() => {
@@ -591,7 +961,12 @@ export default function Profile() {
         // Redirect to auth if not logged in, preserving the return URL
         const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
         setLocation(`/auth?redirect=${returnUrl}&reason=rate`);
-      } else if (freelancerProfile && user.id !== freelancerProfile.user_id) {
+      } else if (
+        freelancerProfile &&
+        user.id !== freelancerProfile.user_id &&
+        user.role === "recruiter" &&
+        params.get("rt")
+      ) {
         // Remove the query param to prevent reopening on refresh (optional but good UX)
         // window.history.replaceState({}, document.title, window.location.pathname);
         // Actually, keep it for now so if they accidentally close they can refresh to get it back?
@@ -610,6 +985,17 @@ export default function Profile() {
       }
     }
   }, [user, location, freelancerProfile, setLocation, profile]); // Added setLocation to dependencies
+
+  // Navigating between profiles (e.g. a reviewer's "EventLink Member" badge) reuses this
+  // component, so clear the previous profile or it would keep rendering instead of the new one.
+  useEffect(() => {
+    setProfile(null);
+    setFreelancerProfile(null);
+    setRecruiterProfile(null);
+    setLoading(true);
+    setProfileDataLoaded(false);
+    window.scrollTo(0, 0);
+  }, [userId]);
 
   useEffect(() => {
     if (!authLoading) {
@@ -659,6 +1045,7 @@ export default function Profile() {
             setFreelancerProfile({
               id: data.id,
               user_id: data.user_id,
+              public_availability: data.public_availability,
               first_name: data.first_name || "",
               last_name: data.last_name || "",
               title: data.title || "",
@@ -667,15 +1054,19 @@ export default function Profile() {
               location: data.location || "",
               experience_years: data.experience_years || null,
               skills: data.skills || [],
-              portfolio_url: data.portfolio_url || "",
               linkedin_url: data.linkedin_url || "",
               website_url: data.website_url || "",
               availability_status: data.availability_status || "available",
               profile_photo_url: data.profile_photo_url || "",
+              slug: data.slug || null,
+              custom_slug: data.custom_slug || null,
+              reference_token: data.reference_token || null,
               cv_file_url: data.cv_file_url || "",
               cv_file_name: data.cv_file_name || "",
               cv_file_type: data.cv_file_type || "",
               cv_file_size: data.cv_file_size || null,
+              phone: data.phone || "",
+              contact_email: data.contact_email || "",
             });
             console.log("Freelancer profile set:", data);
           } else {
@@ -724,24 +1115,61 @@ export default function Profile() {
     }
   };
 
-  const fetchOtherProfile = async (targetUserId: string) => {
+  const fetchOtherProfile = async (targetParam: string) => {
     try {
-      // First get the user basic info to determine their role
-      const userData = await apiRequest(`/api/users/${targetUserId}`);
+      const isNumeric = /^\d+$/.test(targetParam);
+
+      // For slugs (non-numeric), fetch the freelancer profile first to get user_id
+      let resolvedUserId = targetParam;
+      if (!isNumeric) {
+        const profileData = await apiRequest(`/api/freelancer/${targetParam}`);
+        if (!profileData) throw new Error("Profile not found");
+        resolvedUserId = profileData.user_id.toString();
+        setFreelancerProfile({
+          id: profileData.id,
+          user_id: profileData.user_id,
+          public_availability: profileData.public_availability,
+          first_name: profileData.first_name || "",
+          last_name: profileData.last_name || "",
+          title: profileData.title || "",
+          bio: profileData.bio || "",
+          location: profileData.location || "",
+          superpower: profileData.superpower || "",
+          experience_years: profileData.experience_years || null,
+          skills: profileData.skills || [],
+          linkedin_url: profileData.linkedin_url || "",
+          website_url: profileData.website_url || "",
+          availability_status: profileData.availability_status || "available",
+          profile_photo_url: profileData.profile_photo_url || "",
+          slug: profileData.slug || null,
+          custom_slug: profileData.custom_slug || null,
+          reference_token: profileData.reference_token || null,
+          cv_file_url: profileData.cv_file_url || "",
+          cv_file_name: profileData.cv_file_name || "",
+          cv_file_type: profileData.cv_file_type || "",
+          cv_file_size: profileData.cv_file_size || null,
+          phone: profileData.phone || "",
+          contact_email: profileData.contact_email || "",
+        });
+      }
+
+      // Get the user basic info to determine role
+      const userData = await apiRequest(`/api/users/${resolvedUserId}`);
       const userProfile: Profile = {
-        id: targetUserId,
+        id: resolvedUserId,
         role: userData.role as "freelancer" | "recruiter",
         email: userData.email,
       };
       setProfile(userProfile);
 
-      if (userProfile.role === "freelancer") {
+      if (userProfile.role === "freelancer" && isNumeric) {
         try {
-          const data = await apiRequest(`/api/freelancer/${targetUserId}`);
+          const data = await apiRequest(`/api/freelancer/${resolvedUserId}`);
           if (data) {
             setFreelancerProfile({
               id: data.id,
               user_id: data.user_id,
+              public_availability: data.public_availability,
               first_name: data.first_name || "",
               last_name: data.last_name || "",
               title: data.title || "",
@@ -750,15 +1178,19 @@ export default function Profile() {
               superpower: data.superpower || "",
               experience_years: data.experience_years || null,
               skills: data.skills || [],
-              portfolio_url: data.portfolio_url || "",
               linkedin_url: data.linkedin_url || "",
               website_url: data.website_url || "",
               availability_status: data.availability_status || "available",
               profile_photo_url: data.profile_photo_url || "",
+              slug: data.slug || null,
+              custom_slug: data.custom_slug || null,
+              reference_token: data.reference_token || null,
               cv_file_url: data.cv_file_url || "",
               cv_file_name: data.cv_file_name || "",
               cv_file_type: data.cv_file_type || "",
               cv_file_size: data.cv_file_size || null,
+              phone: data.phone || "",
+              contact_email: data.contact_email || "",
             });
           }
         } catch (error) {
@@ -766,7 +1198,7 @@ export default function Profile() {
         }
       } else if (userProfile.role === "recruiter") {
         try {
-          const data = await apiRequest(`/api/recruiter/${targetUserId}`);
+          const data = await apiRequest(`/api/recruiter/${resolvedUserId}`);
           if (data) {
             setRecruiterProfile({
               id: data.id?.toString(),
@@ -854,7 +1286,7 @@ export default function Profile() {
             </div>
             <h1 className="text-2xl font-bold">Profile Not Yet Set Up</h1>
             <p className="text-muted-foreground">
-              This freelancer hasn't completed their profile yet. Check back later.
+              This freelancer has not completed their profile yet. Check back later.
             </p>
             <Button onClick={() => setLocation("/")} variant="outline">
               Browse EventLink
@@ -904,7 +1336,7 @@ export default function Profile() {
             </div>
             <h1 className="text-2xl font-bold">Profile Not Yet Set Up</h1>
             <p className="text-muted-foreground">
-              This company hasn't completed their profile yet. Check back later.
+              This company has not completed their profile yet. Check back later.
             </p>
             <Button onClick={() => setLocation("/")} variant="outline">
               Browse EventLink
@@ -916,6 +1348,10 @@ export default function Profile() {
   }
 
   const isPromotionalProfile = profile?.email?.toLowerCase() === EVENTLINK_PROMOTIONAL_EMAIL;
+
+  const isFreelancerSection =
+    (freelancerProfile && profile?.role !== "admin") ||
+    (profile?.role === "admin" && freelancerProfile && !recruiterProfile);
 
   const redirectToAuth = () => {
     const currentPath = window.location.pathname;
@@ -935,23 +1371,100 @@ export default function Profile() {
     <Layout>
       <div className="container mx-auto px-4 py-8">
         <div className="mx-auto max-w-4xl space-y-6">
+          {/* Own profile — shareable URL banner */}
+          {isOwnProfile &&
+            freelancerProfile &&
+            (isPro ? (
+              <div className="flex flex-col gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 px-4 py-3 shadow-md sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
+                    Your public profile link
+                  </p>
+                  <p className="truncate text-sm text-white/90">{getProfileUrl()}</p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    size="sm"
+                    onClick={handleShareProfile}
+                    className="border-0 bg-white/20 text-white hover:bg-white/30"
+                  >
+                    {linkCopied ? (
+                      <>
+                        <Check className="mr-2 h-3.5 w-3.5" />
+                        Copied!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="mr-2 h-3.5 w-3.5" />
+                        Copy Link
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => setShowQrModal(true)}
+                    className="border-0 bg-white/20 text-white hover:bg-white/30"
+                  >
+                    <QrCode className="mr-2 h-3.5 w-3.5" />
+                    QR Code
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={copyRatingInvite}
+                    title="A link for a past client to rate you. Shown as invited, not counted in your average."
+                    className="border-0 bg-white/20 text-white hover:bg-white/30"
+                  >
+                    <Star className="mr-2 h-3.5 w-3.5" />
+                    Rating link
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                    Your public profile link
+                  </p>
+                  <p className="truncate text-sm text-muted-foreground">{getProfileUrl()}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleShareProfile}
+                  className="shrink-0"
+                >
+                  {linkCopied ? (
+                    <>
+                      <Check className="mr-2 h-3.5 w-3.5 text-green-600" />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="mr-2 h-3.5 w-3.5" />
+                      Copy Link
+                    </>
+                  )}
+                </Button>
+              </div>
+            ))}
+
           {/* Profile Header */}
           <Card>
             <CardContent className="p-8">
-              {(freelancerProfile && profile?.role !== 'admin') ||
-              (profile?.role === 'admin' &&
-                freelancerProfile &&
-                !recruiterProfile) ? (
+              {(freelancerProfile && profile?.role !== "admin") ||
+              (profile?.role === "admin" && freelancerProfile && !recruiterProfile) ? (
                 <div className="flex flex-col items-center gap-6 text-center md:flex-row md:items-start md:text-left">
                   <div className="bg-gradient-primary flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-full shadow-lg ring-4 ring-background">
                     {freelancerProfile?.profile_photo_url &&
-                    freelancerProfile.profile_photo_url.trim() !== '' &&
-                    freelancerProfile.profile_photo_url !== 'null' &&
-                    freelancerProfile.profile_photo_url.startsWith('data:') ? (
+                    freelancerProfile.profile_photo_url.trim() !== "" &&
+                    freelancerProfile.profile_photo_url !== "null" ? (
                       <img
-                        src={freelancerProfile.profile_photo_url}
+                        src={`/api/profile-photo/${freelancerProfile.user_id}`}
                         alt="Profile"
                         className="h-full w-full bg-white object-cover"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = "none";
+                        }}
                       />
                     ) : (
                       <User className="h-16 w-16 text-white" />
@@ -962,18 +1475,36 @@ export default function Profile() {
                     <div>
                       <div className="mb-2 flex flex-col items-center justify-between gap-4 sm:flex-row sm:items-start">
                         <h1 className="text-3xl font-bold leading-tight">
-                          {freelancerProfile?.first_name}{' '}
-                          {freelancerProfile?.last_name}
+                          {freelancerProfile?.first_name} {freelancerProfile?.last_name}
                         </h1>
-                        {isOwnProfile && (
+                        <div className="flex flex-wrap gap-2">
+                          {isOwnProfile && (
+                            <Button
+                              variant="outline"
+                              onClick={() => setLocation("/dashboard")}
+                              className="w-full sm:w-auto"
+                            >
+                              Edit Profile
+                            </Button>
+                          )}
                           <Button
                             variant="outline"
-                            onClick={() => setLocation('/dashboard')}
+                            onClick={handleShareProfile}
                             className="w-full sm:w-auto"
                           >
-                            Edit Profile
+                            {linkCopied ? (
+                              <>
+                                <Check className="mr-2 h-4 w-4 text-green-600" />
+                                Copied!
+                              </>
+                            ) : (
+                              <>
+                                <Share2 className="mr-2 h-4 w-4" />
+                                Share Profile
+                              </>
+                            )}
                           </Button>
-                        )}
+                        </div>
                       </div>
                       <p className="mb-2 text-xl font-semibold text-primary">
                         {freelancerProfile?.title}
@@ -991,7 +1522,9 @@ export default function Profile() {
                       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-muted-foreground md:justify-start">
                         <div className="flex items-center gap-1">
                           <MapPin className="h-4 w-4" />
-                          {freelancerProfile?.location || 'UK'}
+                          {[freelancerProfile?.location, freelancerProfile?.country]
+                            .filter(Boolean)
+                            .join(", ")}
                         </div>
                         <div className="flex items-center gap-1">
                           <Calendar className="h-4 w-4" />
@@ -1014,11 +1547,11 @@ export default function Profile() {
                     <div className="flex items-center justify-center gap-2 md:justify-start">
                       <div
                         className={`h-3 w-3 rounded-full ${
-                          freelancerProfile?.availability_status === 'available'
-                            ? 'bg-green-500'
-                            : freelancerProfile?.availability_status === 'busy'
-                              ? 'bg-yellow-500'
-                              : 'bg-red-500'
+                          freelancerProfile?.availability_status === "available"
+                            ? "bg-green-500"
+                            : freelancerProfile?.availability_status === "busy"
+                              ? "bg-yellow-500"
+                              : "bg-red-500"
                         }`}
                       ></div>
                       <Badge variant="outline" className="capitalize">
@@ -1026,11 +1559,18 @@ export default function Profile() {
                       </Badge>
                     </div>
 
-                    <ReferenceBadges
-                      freelancerId={freelancerProfile?.user_id || 0}
-                    />
+                    <ReferenceBadges freelancerId={freelancerProfile?.user_id || 0} />
 
                     <div className="flex flex-col gap-3 pt-2 sm:flex-row">
+                      {!isOwnProfile && user && freelancerProfile && (
+                        <SafetyMenu
+                          userId={freelancerProfile.user_id}
+                          name={
+                            `${freelancerProfile.first_name ?? ""} ${freelancerProfile.last_name ?? ""}`.trim() ||
+                            "this freelancer"
+                          }
+                        />
+                      )}
                       {!isOwnProfile && (
                         <Button
                           onClick={handleContactClick}
@@ -1040,30 +1580,22 @@ export default function Profile() {
                           Send Message
                         </Button>
                       )}
-                      {isRecruiter &&
-                        !isOwnProfile &&
-                        profile?.role === 'freelancer' && (
-                          <Button
-                            variant={isSaved ? 'default' : 'outline'}
-                            className={cn(
-                              'w-full sm:w-auto',
-                              isSaved ? 'bg-orange-500 hover:bg-orange-600' : ''
-                            )}
-                            onClick={() =>
-                              isSaved
-                                ? unsaveMutation.mutate()
-                                : saveMutation.mutate()
-                            }
-                            disabled={
-                              saveMutation.isPending || unsaveMutation.isPending
-                            }
-                          >
-                            <Bookmark
-                              className={`mr-2 h-4 w-4 ${isSaved ? 'fill-current' : ''}`}
-                            />
-                            {isSaved ? 'Saved' : 'Save'}
-                          </Button>
-                        )}
+                      {isRecruiter && !isOwnProfile && profile?.role === "freelancer" && (
+                        <Button
+                          variant={isSaved ? "default" : "outline"}
+                          className={cn(
+                            "w-full sm:w-auto",
+                            isSaved ? "bg-orange-500 hover:bg-orange-600" : ""
+                          )}
+                          onClick={() =>
+                            isSaved ? unsaveMutation.mutate() : saveMutation.mutate()
+                          }
+                          disabled={saveMutation.isPending || unsaveMutation.isPending}
+                        >
+                          <Bookmark className={`mr-2 h-4 w-4 ${isSaved ? "fill-current" : ""}`} />
+                          {isSaved ? "Saved" : "Save"}
+                        </Button>
+                      )}
                       {freelancerProfile?.cv_file_url && (
                         <Button
                           onClick={() => {
@@ -1088,9 +1620,9 @@ export default function Profile() {
                 <div className="flex flex-col items-start gap-6 md:flex-row">
                   <div className="bg-gradient-primary flex h-32 w-32 items-center justify-center overflow-hidden rounded-full">
                     {recruiterProfile?.company_logo_url &&
-                    recruiterProfile.company_logo_url.trim() !== '' &&
-                    recruiterProfile.company_logo_url !== 'null' &&
-                    recruiterProfile.company_logo_url.startsWith('data:') ? (
+                    recruiterProfile.company_logo_url.trim() !== "" &&
+                    recruiterProfile.company_logo_url !== "null" &&
+                    recruiterProfile.company_logo_url.startsWith("data:") ? (
                       <img
                         src={recruiterProfile.company_logo_url}
                         alt="Company Logo"
@@ -1104,21 +1636,16 @@ export default function Profile() {
                   <div className="flex-1 space-y-4">
                     <div>
                       <div className="mb-2 flex items-center justify-between">
-                        <h1 className="text-3xl font-bold">
-                          {recruiterProfile?.company_name}
-                        </h1>
+                        <h1 className="text-3xl font-bold">{recruiterProfile?.company_name}</h1>
                         {isOwnProfile && (
-                          <Button
-                            variant="outline"
-                            onClick={() => setLocation('/dashboard')}
-                          >
+                          <Button variant="outline" onClick={() => setLocation("/dashboard")}>
                             Edit Profile
                           </Button>
                         )}
                       </div>
                       <p className="mb-2 text-xl font-semibold text-primary">
-                        {recruiterProfile.company_type
-                          .replace(/_/g, ' ')
+                        {recruiterProfile?.company_type
+                          ?.replace(/_/g, " ")
                           .replace(/\b\w/g, (l) => l.toUpperCase())}
                       </p>
                       <div className="flex items-center gap-4 text-muted-foreground">
@@ -1126,10 +1653,12 @@ export default function Profile() {
                           <User className="h-4 w-4" />
                           {recruiterProfile?.contact_name}
                         </div>
-                        <div className="flex items-center gap-1">
-                          <MapPin className="h-4 w-4" />
-                          {recruiterProfile?.location || 'UK'}
-                        </div>
+                        {recruiterProfile?.location && (
+                          <div className="flex items-center gap-1">
+                            <MapPin className="h-4 w-4" />
+                            {recruiterProfile.location}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -1142,7 +1671,13 @@ export default function Profile() {
                           <MessageCircle className="mr-2 h-4 w-4" />
                           Send Message
                         </Button>
-                      )}{' '}
+                      )}{" "}
+                      {!isOwnProfile && user && profile?.id && (
+                        <SafetyMenu
+                          userId={Number(profile.id)}
+                          name={recruiterProfile?.company_name || "this employer"}
+                        />
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1150,185 +1685,203 @@ export default function Profile() {
             </CardContent>
           </Card>
 
-          {/* About Section */}
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                {(freelancerProfile && profile?.role !== 'admin') ||
-                (profile?.role === 'admin' &&
-                  freelancerProfile &&
-                  !recruiterProfile)
-                  ? 'About'
-                  : 'Company Description'}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="leading-relaxed text-muted-foreground">
-                {(freelancerProfile && profile?.role !== 'admin') ||
-                (profile?.role === 'admin' &&
-                  freelancerProfile &&
-                  !recruiterProfile)
-                  ? freelancerProfile?.bio || 'No bio available.'
-                  : recruiterProfile?.description ||
-                    'No company description available.'}
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* Skills Section (Freelancers only) */}
-          {((freelancerProfile && profile?.role !== 'admin') ||
-            (profile?.role === 'admin' &&
-              freelancerProfile &&
-              !recruiterProfile)) && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Skills & Expertise</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-2">
-                  {freelancerProfile?.skills.map((skill, index) => (
-                    <Badge
-                      key={index}
-                      variant="secondary"
-                      className="px-3 py-1"
+          {/* ── Freelancer: tabbed layout ── */}
+          {isFreelancerSection && (
+            <div className="profile-themed">
+              {/* Tab bar */}
+              <div className="flex overflow-x-auto overflow-y-hidden border-b border-border [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {themeSections
+                  // Calendar sits where the freelancer put it, but only when they chose to show it
+                  .filter((t) => t !== "calendar" || !!freelancerProfile?.public_availability)
+                  .map((tab) => (
+                    <button
+                      key={tab}
+                      onClick={() => setActiveTab(tab as TabId)}
+                      className={cn(
+                        "-mb-px whitespace-nowrap border-b-2 px-5 py-2.5 text-sm font-medium capitalize transition-colors",
+                        activeTab === tab
+                          ? "border-b-2 text-[var(--profile-accent,var(--primary))]"
+                          : "border-transparent text-muted-foreground hover:text-foreground"
+                      )}
+                      style={
+                        activeTab === tab && themeAccent
+                          ? { borderColor: themeAccent, color: themeAccent }
+                          : undefined
+                      }
                     >
-                      {skill}
-                    </Badge>
+                      {tab}
+                    </button>
                   ))}
-                  {(!freelancerProfile?.skills ||
-                    freelancerProfile.skills.length === 0) && (
-                    <p className="text-muted-foreground">
-                      No skills added yet.
-                    </p>
-                  )}
+              </div>
+
+              {/* About tab */}
+              {activeTab === "about" && (
+                <div className="space-y-6">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>About</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="leading-relaxed text-muted-foreground">
+                        {freelancerProfile?.bio || "No bio available."}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Skills & Expertise</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="flex flex-wrap gap-2">
+                        {freelancerProfile?.skills.map((skill, index) => (
+                          <Badge key={index} variant="secondary" className="px-3 py-1">
+                            {skill}
+                          </Badge>
+                        ))}
+                        {(!freelancerProfile?.skills || freelancerProfile.skills.length === 0) && (
+                          <p className="text-muted-foreground">No skills added yet.</p>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
                 </div>
-              </CardContent>
-            </Card>
-          )}
+              )}
 
-          {/* Documents & Certifications Section (Freelancers only) */}
-          {((freelancerProfile && profile?.role !== 'admin') ||
-            (profile?.role === 'admin' &&
-              freelancerProfile &&
-              !recruiterProfile)) && (
-            <div className="mb-6">
-              <DocumentUploader
-                userId={freelancerProfile?.user_id || 0}
-                isOwner={isOwnProfile}
-                viewerRole={user?.role as 'freelancer' | 'recruiter' | 'admin'}
-              />
-            </div>
-          )}
+              {/* References tab */}
+              {activeTab === "references" && (
+                <div className="space-y-6">
+                  <ReferencesSection
+                    freelancerId={freelancerProfile?.user_id || 0}
+                    currentUser={user}
+                  />
+                  <ClientFeedbackSection
+                    freelancerId={freelancerProfile?.user_id || 0}
+                    currentUser={user}
+                  />
+                </div>
+              )}
 
-          {/* Featured Reviews Section (Freelancers only) - for future use
-          {((freelancerProfile && profile?.role !== "admin") ||
-            (profile?.role === "admin" && freelancerProfile && !recruiterProfile)) && (
-            <div className="mb-6">
-              <FeaturedReviews freelancerId={freelancerProfile?.user_id || 0} />
-            </div>
-          )}
-          */}
+              {/* Documents tab */}
+              {activeTab === "documents" && (
+                <DocumentUploader
+                  userId={freelancerProfile?.user_id || 0}
+                  isOwner={isOwnProfile}
+                  viewerRole={user?.role as "freelancer" | "recruiter" | "admin"}
+                  publicToken={!user ? publicToken : undefined}
+                />
+              )}
 
-          {/* Reviews Section (Freelancers only) */}
-          {((freelancerProfile && profile?.role !== 'admin') ||
-            (profile?.role === 'admin' &&
-              freelancerProfile &&
-              !recruiterProfile)) && (
-            <ReviewsSection freelancerId={freelancerProfile?.user_id || 0} />
-          )}
+              {/* Calendar tab — only when the freelancer chose to show it */}
+              {activeTab === "calendar" && freelancerProfile?.public_availability && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Availability</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <PublicAvailabilityMonth data={freelancerProfile.public_availability} fluid />
+                  </CardContent>
+                </Card>
+              )}
 
-          {/* References Section (Freelancers only) */}
-          {((freelancerProfile && profile?.role !== 'admin') ||
-            (profile?.role === 'admin' &&
-              freelancerProfile &&
-              !recruiterProfile)) && (
-            <ReferencesSection freelancerId={freelancerProfile?.user_id || 0} currentUser={user} />
-          )}
-
-          {/* Links Section */}
-          {(() => {
-            const showFreelancerProfile =
-              (freelancerProfile && profile?.role !== 'admin') ||
-              (profile?.role === 'admin' &&
-                freelancerProfile &&
-                !recruiterProfile);
-            const hasFreelancerLinks =
-              freelancerProfile?.portfolio_url ||
-              freelancerProfile?.linkedin_url ||
-              freelancerProfile?.website_url;
-            const hasRecruiterLinks =
-              recruiterProfile?.website_url || recruiterProfile?.linkedin_url;
-            return (
-              (showFreelancerProfile && hasFreelancerLinks) ||
-              (recruiterProfile && hasRecruiterLinks)
-            );
-          })() && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Links</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  {(() => {
-                    const showFreelancerProfile =
-                      (freelancerProfile && profile?.role !== 'admin') ||
-                      (profile?.role === 'admin' &&
-                        freelancerProfile &&
-                        !recruiterProfile);
-                    return showFreelancerProfile;
-                  })() ? (
-                    <>
-                      {freelancerProfile?.portfolio_url && (
+              {/* Contacts tab */}
+              {activeTab === "contacts" && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Contact</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {freelancerProfile?.phone && (
                         <a
-                          href={(() => {
-                            const u = freelancerProfile.portfolio_url.trim();
-                            return u.match(/^https?:\/\//) ? u : `https://${u}`;
-                          })()}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 text-primary hover:underline"
+                          href={`tel:${freelancerProfile.phone}`}
+                          className="flex items-center gap-3 text-sm hover:text-primary"
                         >
-                          <ExternalLink className="h-4 w-4" />
-                          Portfolio
+                          <Phone className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          {freelancerProfile.phone}
+                        </a>
+                      )}
+                      {freelancerProfile?.contact_email && (
+                        <a
+                          href={`mailto:${freelancerProfile.contact_email}`}
+                          className="flex items-center gap-3 text-sm hover:text-primary"
+                        >
+                          <Mail className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          {freelancerProfile.contact_email}
                         </a>
                       )}
                       {freelancerProfile?.linkedin_url && (
                         <a
-                          href={(() => {
-                            const u = freelancerProfile.linkedin_url.trim();
-                            return u.match(/^https?:\/\//) ? u : `https://${u}`;
-                          })()}
+                          href={
+                            freelancerProfile.linkedin_url.match(/^https?:\/\//)
+                              ? freelancerProfile.linkedin_url
+                              : `https://${freelancerProfile.linkedin_url}`
+                          }
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center gap-2 text-primary hover:underline"
+                          className="flex items-center gap-3 text-sm hover:text-primary"
                         >
-                          <Linkedin className="h-4 w-4" />
+                          <Linkedin className="h-4 w-4 shrink-0 text-muted-foreground" />
                           LinkedIn
                         </a>
                       )}
                       {freelancerProfile?.website_url && (
                         <a
-                          href={(() => {
-                            const u = freelancerProfile.website_url.trim();
-                            return u.match(/^https?:\/\//) ? u : `https://${u}`;
-                          })()}
+                          href={
+                            freelancerProfile.website_url.match(/^https?:\/\//)
+                              ? freelancerProfile.website_url
+                              : `https://${freelancerProfile.website_url}`
+                          }
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center gap-2 text-primary hover:underline"
+                          className="flex items-center gap-3 text-sm hover:text-primary"
                         >
-                          <Globe className="h-4 w-4" />
+                          <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />
                           Website
                         </a>
                       )}
-                    </>
-                  ) : (
-                    <>
+                      {!freelancerProfile?.phone &&
+                        !freelancerProfile?.contact_email &&
+                        !freelancerProfile?.linkedin_url &&
+                        !freelancerProfile?.website_url && (
+                          <p className="text-sm text-muted-foreground">
+                            No contact details available.
+                          </p>
+                        )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          )}
+
+          {/* ── Recruiter: flat layout ── */}
+          {!isFreelancerSection && (
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Company Description</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="leading-relaxed text-muted-foreground">
+                    {recruiterProfile?.description || "No company description available."}
+                  </p>
+                </CardContent>
+              </Card>
+
+              {(recruiterProfile?.website_url || recruiterProfile?.linkedin_url) && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Links</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-3">
                       {recruiterProfile?.website_url && (
                         <a
-                          href={(() => {
-                            const u = recruiterProfile.website_url.trim();
-                            return u.match(/^https?:\/\//) ? u : `https://${u}`;
-                          })()}
+                          href={
+                            recruiterProfile.website_url.match(/^https?:\/\//)
+                              ? recruiterProfile.website_url
+                              : `https://${recruiterProfile.website_url}`
+                          }
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex items-center gap-2 text-primary hover:underline"
@@ -1339,10 +1892,11 @@ export default function Profile() {
                       )}
                       {recruiterProfile?.linkedin_url && (
                         <a
-                          href={(() => {
-                            const u = recruiterProfile.linkedin_url.trim();
-                            return u.match(/^https?:\/\//) ? u : `https://${u}`;
-                          })()}
+                          href={
+                            recruiterProfile.linkedin_url.match(/^https?:\/\//)
+                              ? recruiterProfile.linkedin_url
+                              : `https://${recruiterProfile.linkedin_url}`
+                          }
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex items-center gap-2 text-primary hover:underline"
@@ -1351,70 +1905,118 @@ export default function Profile() {
                           LinkedIn
                         </a>
                       )}
-                    </>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          )}
-          {/* Active Job Openings (Recruiter profiles only) */}
-          {recruiterProfile && recruiterJobs.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Briefcase className="h-5 w-5 text-primary" />
-                  Current Openings
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {recruiterJobs.map((job) => (
-                  <a
-                    key={job.id}
-                    href={`/jobs?jobId=${job.id}`}
-                    className="block rounded-lg border p-4 transition-colors hover:bg-muted/50"
-                  >
-                    <div className="mb-2 flex items-start justify-between gap-2">
-                      <h3 className="font-semibold leading-tight">
-                        {job.title}
-                      </h3>
-                      <Badge
-                        variant="secondary"
-                        className="shrink-0 bg-primary/10 text-primary text-xs"
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Freelancer-posted jobs — shown on freelancer profiles */}
+              {freelancerProfile && freelancerPostedJobs.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Briefcase className="h-5 w-5 text-primary" />
+                      Hiring For
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {freelancerPostedJobs.map((job: any) => (
+                      <a
+                        key={job.id}
+                        href={`/jobs?jobId=${job.id}`}
+                        className="block rounded-lg border p-4 transition-colors hover:bg-muted/50"
                       >
-                        Active
-                      </Badge>
-                    </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                      {job.location && (
-                        <span className="flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5" />
-                          {job.location}
-                        </span>
-                      )}
-                      {job.rate && (
-                        <span className="flex items-center gap-1">
-                          <span className="text-xs font-medium">£</span>
-                          {job.rate}
-                        </span>
-                      )}
-                      {job.event_date && (
-                        <span className="flex items-center gap-1">
-                          <Calendar className="h-3.5 w-3.5" />
-                          {new Date(job.event_date).toLocaleDateString(
-                            'en-GB',
-                            {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric'
-                            }
+                        <div className="mb-2 flex items-start justify-between gap-2">
+                          <h3 className="font-semibold leading-tight">{job.title}</h3>
+                          <Badge
+                            variant="secondary"
+                            className="shrink-0 bg-[#7B5EA7]/10 text-xs text-[#7B5EA7]"
+                          >
+                            Hiring
+                          </Badge>
+                        </div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                          {job.location && (
+                            <span className="flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5" />
+                              {job.location}
+                            </span>
                           )}
-                        </span>
-                      )}
-                    </div>
-                  </a>
-                ))}
-              </CardContent>
-            </Card>
+                          {job.rate && <span>{job.rate}</span>}
+                          {job.event_date && (
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-3.5 w-3.5" />
+                              {new Date(job.event_date).toLocaleDateString("en-GB", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      </a>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Active Job Openings (Recruiter profiles only) */}
+              {recruiterProfile && recruiterJobs.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Briefcase className="h-5 w-5 text-primary" />
+                      Current Openings
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {recruiterJobs.map((job) => (
+                      <a
+                        key={job.id}
+                        href={`/jobs?jobId=${job.id}`}
+                        className="block rounded-lg border p-4 transition-colors hover:bg-muted/50"
+                      >
+                        <div className="mb-2 flex items-start justify-between gap-2">
+                          <h3 className="font-semibold leading-tight">{job.title}</h3>
+                          <Badge
+                            variant="secondary"
+                            className="shrink-0 bg-primary/10 text-xs text-primary"
+                          >
+                            Active
+                          </Badge>
+                        </div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                          {job.location && (
+                            <span className="flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5" />
+                              {job.location}
+                            </span>
+                          )}
+                          {job.rate && (
+                            <span className="flex items-center gap-1">
+                              {(job as any).currency && (job as any).currency !== "GBP" && (
+                                <span className="text-xs font-medium">{(job as any).currency}</span>
+                              )}
+                              {job.rate}
+                            </span>
+                          )}
+                          {job.event_date && (
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-3.5 w-3.5" />
+                              {new Date(job.event_date).toLocaleDateString("en-GB", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      </a>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -1426,9 +2028,9 @@ export default function Profile() {
           onClose={() => setIsMessageModalOpen(false)}
           recipientId={parseInt(profile.id)}
           recipientName={
-            profile.role === 'freelancer'
+            profile.role === "freelancer"
               ? `${freelancerProfile?.first_name} ${freelancerProfile?.last_name}`
-              : recruiterProfile?.company_name || 'User'
+              : recruiterProfile?.company_name || "User"
           }
           senderId={user.id}
         />
@@ -1447,7 +2049,33 @@ export default function Profile() {
           freelancerId={freelancerProfile.user_id}
           freelancerName={`${freelancerProfile.first_name} ${freelancerProfile.last_name}`}
           recruiterId={user.id}
+          inviteToken={new URLSearchParams(location.search).get("rt") ?? ""}
         />
+      )}
+
+      {isPro && freelancerProfile && (
+        <Dialog open={showQrModal} onOpenChange={setShowQrModal}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <QrCode className="h-5 w-5 text-purple-600" />
+                Scan to view profile
+              </DialogTitle>
+            </DialogHeader>
+            <div className="flex flex-col items-center gap-4 py-4">
+              {qrDataUrl ? (
+                <img src={qrDataUrl} alt="Profile QR code" className="h-56 w-56 rounded-lg" />
+              ) : (
+                <div className="flex h-56 w-56 items-center justify-center rounded-lg bg-muted">
+                  <p className="text-sm text-muted-foreground">Generating...</p>
+                </div>
+              )}
+              <p className="max-w-[220px] break-all text-center text-xs text-muted-foreground">
+                {getProfileUrl()}
+              </p>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
     </Layout>
   );

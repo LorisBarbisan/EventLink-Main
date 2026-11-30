@@ -1,4 +1,4 @@
-﻿import { InviteClientsDialog } from "@/components/InviteClientsDialog";
+import { InviteClientsDialog } from "@/components/InviteClientsDialog";
 import { InsuranceOffersDialog } from "@/components/InsuranceOffersDialog";
 import { EventLinkLogo } from "@/components/Logo";
 import { MobileNavigation } from "@/components/MobileNavigation";
@@ -10,7 +10,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useInsuranceAccess } from "@/hooks/useIsUkFreelancer";
 import { Menu, MessageSquare, Plus, ShieldCheck, Star } from "lucide-react";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 
 interface HeaderProps {
@@ -25,21 +24,14 @@ export const Header = ({ onFeedbackClick, dark = false }: HeaderProps) => {
   const [showInsuranceDialog, setShowInsuranceDialog] = useState(false);
   const insuranceAccess = useInsuranceAccess();
 
-  const { data: subData } = useQuery<{ subscribed: boolean }>({
-    queryKey: ["/api/subscription/status"],
-    enabled: user?.role === "recruiter",
-    staleTime: 60_000,
-  });
-  const isFmsSubscribed = user?.role === "recruiter" && subData?.subscribed === true;
-
   const isFreelancer = user?.role === "freelancer";
 
-  const bg = isFmsSubscribed ? "#192743" : (dark ? "#192743" : "#F4F2EE");
-  const logoText = (dark || isFmsSubscribed) ? "text-white" : "text-foreground";
-  const navLinkClass = (dark || isFmsSubscribed)
+  const bg = dark ? "#192743" : "#F4F2EE";
+  const logoText = dark ? "text-white" : "text-foreground";
+  const navLinkClass = dark
     ? "text-sm text-white/70 transition-colors hover:text-white lg:text-base"
     : "text-sm text-muted-foreground transition-colors hover:text-foreground lg:text-base";
-  const borderClass = (dark || isFmsSubscribed) ? "border-b border-white/10 shadow-sm" : "border-b shadow-sm";
+  const borderClass = dark ? "border-b border-white/10 shadow-sm" : "border-b shadow-sm";
 
   const logo = (
     <Link
@@ -48,12 +40,7 @@ export const Header = ({ onFeedbackClick, dark = false }: HeaderProps) => {
       data-testid="link-logo"
     >
       <EventLinkLogo size={48} />
-      <span
-        className={`hidden text-2xl font-bold md:inline ${logoText}`}
-        style={isFmsSubscribed ? { color: "#E8610A" } : undefined}
-      >
-        EventLink
-      </span>
+      <span className={`hidden text-2xl font-bold md:inline ${logoText}`}>EventLink</span>
     </Link>
   );
 
@@ -131,7 +118,7 @@ export const Header = ({ onFeedbackClick, dark = false }: HeaderProps) => {
 
       {user ? (
         <div className="flex items-center space-x-1 sm:space-x-2">
-          <NotificationSystem userId={user.id} dark={dark || isFmsSubscribed} />
+          <NotificationSystem userId={user.id} dark={dark} />
           <UserMenu />
         </div>
       ) : (
@@ -154,7 +141,7 @@ export const Header = ({ onFeedbackClick, dark = false }: HeaderProps) => {
             variant="ghost"
             size="icon"
             className="sm:hidden"
-            style={{ color: (dark || isFmsSubscribed) ? "white" : undefined }}
+            style={{ color: dark ? "white" : undefined }}
           >
             <Menu className="h-6 w-6" />
           </Button>
@@ -167,14 +154,7 @@ export const Header = ({ onFeedbackClick, dark = false }: HeaderProps) => {
   );
 
   return (
-    <header
-      className={borderClass}
-      style={
-        isFmsSubscribed
-          ? { backgroundColor: "#192743", borderBottomWidth: "3px", borderBottomStyle: "solid", borderBottomColor: "#E8610A" }
-          : { backgroundColor: bg }
-      }
-    >
+    <header className={borderClass} style={{ backgroundColor: bg }}>
       <div className="container mx-auto px-3 py-3 sm:px-4 lg:py-4">
         {isFreelancer ? (
           <div className="flex items-center justify-between gap-4">

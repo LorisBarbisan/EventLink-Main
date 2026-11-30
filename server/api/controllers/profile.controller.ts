@@ -1,8 +1,12 @@
 import { insertFreelancerProfileSchema, insertRecruiterProfileSchema } from "@shared/schema";
+import { withPublicAvailability } from "@shared/public-availability";
+import { publicAvailabilityForFreelancer } from "../services/public-availability.service";
 import type { Request, Response } from "express";
 import { storage } from "../../storage";
 import sharp from "sharp";
 import { canManageTeam, getEmployerCompanyId } from "../utils/team.util";
+import { isLocalPath, resolveLocalPath } from "../utils/local-storage-fallback";
+import { publicUserView } from "../utils/public-user";
 
 /** Company owner or team admin may create/update recruiter_profiles (keyed by owner user_id). */
 function canWriteRecruiterProfile(req: Request, profileUserId: number): boolean {
@@ -17,20 +21,23 @@ function canWriteRecruiterProfile(req: Request, profileUserId: number): boolean 
 // Get user by ID
 export async function getUserById(req: Request, res: Response) {
   try {
-    const userId = parseInt(req.params.id);
+    const userId = Number(req.params.id);
+    // A non-numeric id (e.g. "/api/users/me") must be a clean 400, not a 500
+    // from the database rejecting NaN as an integer.
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: "Invalid user id" });
+    }
     const user = await storage.getUser(userId);
 
     if (!user) {
       return res.status(404).json({ error: "User not found" });
     }
 
-    // Return user without sensitive information
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password, email_verification_token, password_reset_token, ...safeUser } = user;
-    // Prevent caching to ensure fresh user data
+    // Public endpoint: an allow-list, never the whole row (it held emails,
+    // tokens and Stripe ids)
     res.set("Cache-Control", "no-cache, no-store, must-revalidate");
     res.set("Pragma", "no-cache");
-    res.json(safeUser);
+    res.json(publicUserView(user));
   } catch (error) {
     console.error("Get user error:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -40,7 +47,10 @@ export async function getUserById(req: Request, res: Response) {
 // Serve freelancer profile photo as a real image (for OG tags / social previews)
 export async function getProfilePhoto(req: Request, res: Response) {
   try {
-    const userId = parseInt(req.params.userId);
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: "Invalid user id" });
+    }
     const profile = await storage.getFreelancerProfile(userId);
 
     if (!profile || !profile.profile_photo_url) {
@@ -55,7 +65,6 @@ export async function getProfilePhoto(req: Request, res: Response) {
     }
 
     // If it's a base64 data URL, decode, convert to JPEG, and serve
-    // Always convert to JPEG for maximum compatibility (WhatsApp, etc. don't support WebP)
     if (photoUrl.startsWith("data:")) {
       const match = photoUrl.match(/^data:([^;]+);base64,(.+)$/);
       if (!match) return res.status(400).end();
@@ -66,6 +75,21 @@ export async function getProfilePhoto(req: Request, res: Response) {
       return res.send(jpegData);
     }
 
+    // If it's a local disk file, read and serve it
+    if (isLocalPath(photoUrl)) {
+      const { promises: fs } = await import("fs");
+      const filePath = resolveLocalPath(photoUrl);
+      try {
+        const fileData = await fs.readFile(filePath);
+        const jpegData = await sharp(fileData).jpeg({ quality: 85 }).toBuffer();
+        res.set("Content-Type", "image/jpeg");
+        res.set("Cache-Control", "public, max-age=3600");
+        return res.send(jpegData);
+      } catch {
+        return res.status(404).end();
+      }
+    }
+
     return res.status(404).end();
   } catch (error) {
     console.error("Profile photo error:", error);
@@ -73,20 +97,56 @@ export async function getProfilePhoto(req: Request, res: Response) {
   }
 }
 
-// Get freelancer profile
+// Get freelancer profile — accepts numeric userId OR a slug string
 export async function getFreelancerProfile(req: Request, res: Response) {
   try {
-    const userId = parseInt(req.params.userId);
-    const profile = await storage.getFreelancerProfile(userId);
+    const param = req.params.userId;
+    const userId = parseInt(param, 10);
+
+    const profile = isNaN(userId)
+      ? await storage.getFreelancerProfileBySlug(param)
+      : await storage.getFreelancerProfile(userId);
 
     if (!profile) {
       return res.status(404).json({ error: "Freelancer profile not found" });
     }
 
-    // Prevent caching to ensure fresh profile data
+    // Include reference_token only for the profile owner — it's used to generate
+    // scoped share links that grant public document access for this specific profile.
+    const requestingUserId = (req as any).user?.id;
+    const isOwner = requestingUserId === profile.user_id;
+
+    // Ensure the owner always has a reference token so share/QR links work
+    let resolvedProfile = profile;
+    if (isOwner && !profile.reference_token) {
+      try {
+        const token = await storage.getOrCreateReferenceToken(profile.user_id);
+        resolvedProfile = { ...profile, reference_token: token };
+      } catch {
+        // non-fatal: profile still returned without token
+      }
+    }
+
+    // Private profiles are only visible to their owner
+    if (!isOwner && !(resolvedProfile as any).profile_is_public) {
+      return res.status(404).json({ error: "Freelancer profile not found" });
+    }
+
+    const baseProfile = isOwner
+      ? resolvedProfile
+      : { ...resolvedProfile, reference_token: undefined };
+    // The public calendar only when the freelancer switched it on; otherwise
+    // no key at all. Only date + state ever leave (see public-availability).
+    const responseProfile = withPublicAvailability(baseProfile as Record<string, unknown>, {
+      isOwner,
+      availability: (resolvedProfile as any).show_calendar_publicly
+        ? await publicAvailabilityForFreelancer(profile.user_id)
+        : null,
+    });
+
     res.set("Cache-Control", "no-cache, no-store, must-revalidate");
     res.set("Pragma", "no-cache");
-    res.json(profile);
+    res.json(responseProfile);
   } catch (error) {
     console.error("Get freelancer profile error:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -111,6 +171,10 @@ export async function createFreelancerProfile(req: Request, res: Response) {
       return res.status(400).json({ error: "Invalid input", details: result.error.issues });
     }
 
+    if (!result.data.location?.trim()) {
+      return res.status(400).json({ error: "Location is required" });
+    }
+
     const profile = await storage.createFreelancerProfile(result.data);
     res.status(201).json(profile);
   } catch (error) {
@@ -122,7 +186,10 @@ export async function createFreelancerProfile(req: Request, res: Response) {
 // Update freelancer profile
 export async function updateFreelancerProfile(req: Request, res: Response) {
   try {
-    const userId = parseInt(req.params.userId);
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: "Invalid user id" });
+    }
 
     // Check if user is authorized to update this profile
     if (
@@ -140,6 +207,9 @@ export async function updateFreelancerProfile(req: Request, res: Response) {
     }
     console.log("Parsed payload:", result.data);
 
+    // Card styling (profile_theme) and the card's phone and contact email are
+    // open to every freelancer. They used to be dropped here for free
+    // accounts while the editor still said "saved", so the card never changed.
     const profile = await storage.updateFreelancerProfile(userId, result.data);
     if (!profile) {
       return res.status(404).json({ error: "Profile not found" });
@@ -155,7 +225,10 @@ export async function updateFreelancerProfile(req: Request, res: Response) {
 // Get recruiter profile
 export async function getRecruiterProfile(req: Request, res: Response) {
   try {
-    const userId = parseInt(req.params.userId);
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: "Invalid user id" });
+    }
 
     // First check if user exists and is a recruiter
     const user = await storage.getUser(userId);
@@ -211,7 +284,10 @@ export async function createRecruiterProfile(req: Request, res: Response) {
 // Update recruiter profile
 export async function updateRecruiterProfile(req: Request, res: Response) {
   try {
-    const userId = parseInt(req.params.userId);
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: "Invalid user id" });
+    }
 
     if (!canWriteRecruiterProfile(req, userId)) {
       return res.status(403).json({
@@ -250,11 +326,13 @@ export async function getAllFreelancers(req: Request, res: Response) {
 // Search freelancers with filters and pagination
 export async function searchFreelancers(req: Request, res: Response) {
   try {
-    const { keyword, location, page, limit } = req.query;
+    const { keyword, q, location, country, page, limit } = req.query;
+    const effectiveKeyword = (q as string | undefined) || (keyword as string | undefined);
 
     const filters = {
-      keyword: keyword as string | undefined,
+      keyword: effectiveKeyword,
       location: location as string | undefined,
+      country: country as string | undefined,
       page: page ? parseInt(page as string) : 1,
       limit: limit ? parseInt(limit as string) : 20,
     };
@@ -283,6 +361,19 @@ export async function getAllRecruiterProfiles(req: Request, res: Response) {
     res.json(recruiters);
   } catch (error) {
     console.error("Get recruiter profiles error:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+}
+
+// Get (or create) the reference token for the authenticated freelancer's card share link
+export async function getCardToken(req: Request, res: Response) {
+  try {
+    const userId = (req as any).user?.id;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const token = await storage.getOrCreateReferenceToken(userId);
+    res.json({ token });
+  } catch (error) {
+    console.error("Get card token error:", error);
     res.status(500).json({ error: "Internal server error" });
   }
 }

@@ -1,0 +1,1 @@
+- [Object storage uploads in production](object-storage-uploads.md) — GCS SDK file.save() fails; use sidecar signed-URL + fetch() PUT instead.

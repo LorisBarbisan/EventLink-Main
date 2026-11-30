@@ -51,7 +51,11 @@ export default function JoinTeam() {
   const [signingOut, setSigningOut] = useState(false);
   const skipAutoAcceptRef = useRef(false);
 
-  const { data: tokenInfo, isLoading: tokenLoading, error: tokenError } = useQuery<TokenInfo>({
+  const {
+    data: tokenInfo,
+    isLoading: tokenLoading,
+    error: tokenError,
+  } = useQuery<TokenInfo>({
     queryKey: ["/api/team/accept", token],
     queryFn: () => apiRequest(`/api/team/accept/${token}`),
     enabled: !!token,
@@ -62,8 +66,7 @@ export default function JoinTeam() {
     !!user && !!tokenInfo && emailsMatch(user.email, tokenInfo.invitedEmail);
   const wrongAccountSignedIn =
     !!user && !!tokenInfo && !emailsMatch(user.email, tokenInfo.invitedEmail);
-  const isOwnerViewingInvite =
-    !!user && !!tokenInfo && getEffectiveCompanyId(user) === user.id;
+  const isOwnerViewingInvite = !!user && !!tokenInfo && getEffectiveCompanyId(user) === user.id;
 
   useEffect(() => {
     if (tokenInfo?.companyName) {
@@ -77,11 +80,7 @@ export default function JoinTeam() {
     }
   }, [tokenInfo]);
 
-  const completeJoin = async (data: {
-    companyName?: string;
-    token?: string;
-    user?: User;
-  }) => {
+  const completeJoin = async (data: { companyName?: string; token?: string; user?: User }) => {
     if (!data.token || !data.user) {
       toast({
         title: "Could not finish joining the team",
@@ -245,7 +244,7 @@ export default function JoinTeam() {
     return (
       <div className="flex min-h-screen items-center justify-center p-4">
         <Card className="w-full max-w-md">
-          <CardContent className="pt-8 pb-8 text-center">
+          <CardContent className="pb-8 pt-8 text-center">
             <AlertCircle className="mx-auto mb-4 h-12 w-12 text-destructive" />
             <h2 className="text-xl font-semibold">Invalid invitation link</h2>
             <p className="mt-2 text-muted-foreground">
@@ -275,11 +274,12 @@ export default function JoinTeam() {
     return (
       <div className="flex min-h-screen items-center justify-center p-4">
         <Card className="w-full max-w-md">
-          <CardContent className="pt-8 pb-8 text-center">
+          <CardContent className="pb-8 pt-8 text-center">
             <AlertCircle className="mx-auto mb-4 h-12 w-12 text-destructive" />
             <h2 className="text-xl font-semibold">Invitation expired or invalid</h2>
             <p className="mt-2 text-muted-foreground">
-              This invitation link may have expired (links are valid for 7 days) or has already been used.
+              This invitation link may have expired (links are valid for 7 days) or has already been
+              used.
             </p>
             <p className="mt-4 text-sm text-muted-foreground">
               Contact{" "}
@@ -298,11 +298,12 @@ export default function JoinTeam() {
     return (
       <div className="flex min-h-screen items-center justify-center p-4">
         <Card className="w-full max-w-md">
-          <CardContent className="pt-8 pb-8 text-center">
+          <CardContent className="pb-8 pt-8 text-center">
             <CheckCircle className="mx-auto mb-4 h-12 w-12 text-green-500" />
             <h2 className="text-xl font-semibold">Welcome to the team!</h2>
             <p className="mt-2 text-muted-foreground">
-              You have joined{companyName ? ` ${companyName}` : " the team"} on EventLink. Redirecting to your dashboard...
+              You have joined{companyName ? ` ${companyName}` : " the team"} on EventLink.
+              Redirecting to your dashboard...
             </p>
           </CardContent>
         </Card>
@@ -322,7 +323,7 @@ export default function JoinTeam() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 bg-muted/30">
+    <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
       {freelancerBlocked && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-xl">
@@ -331,10 +332,12 @@ export default function JoinTeam() {
               This invitation is for employer accounts
             </h2>
             <p className="mb-4 text-sm leading-relaxed text-gray-500">
-              Your account is registered as a freelancer on EventLink. Team invitations can only be accepted by employer accounts.
+              Your account is registered as a freelancer on EventLink. Team invitations can only be
+              accepted by employer accounts.
             </p>
             <p className="mb-6 text-sm leading-relaxed text-gray-500">
-              If you need to join this company's team, please register a separate employer account using a different email address, then accept the invitation from there.
+              If you need to join this company&apos;s team, please register a separate employer
+              account using a different email address, then accept the invitation from there.
             </p>
             <a
               href="/dashboard"
@@ -351,7 +354,7 @@ export default function JoinTeam() {
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-orange-100">
             <Users className="h-8 w-8 text-orange-600" />
           </div>
-          <h1 className="text-2xl font-bold">You've been invited</h1>
+          <h1 className="text-2xl font-bold">You&apos;ve been invited</h1>
           {tokenInfo.companyName && (
             <p className="mt-1 text-muted-foreground">
               Join <span className="font-semibold">{tokenInfo.companyName}</span> on EventLink as{" "}
@@ -406,7 +409,7 @@ export default function JoinTeam() {
             ) : inviteEmailMatchesUser ? (
               <div className="space-y-4">
                 <p className="text-sm text-muted-foreground">
-                  You're signed in as <span className="font-medium">{user.email}</span>.
+                  You&apos;re signed in as <span className="font-medium">{user.email}</span>.
                 </p>
                 <Button
                   className="w-full bg-orange-500 hover:bg-orange-600"
@@ -420,17 +423,12 @@ export default function JoinTeam() {
                   }
                   disabled={acceptMutation.isPending || signingIn}
                 >
-                  {acceptMutation.isPending && (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  )}
+                  {acceptMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   Accept Invitation
                 </Button>
               </div>
             ) : (
-              <Tabs
-                value={activeTab}
-                onValueChange={(v) => setActiveTab(v as "create" | "signin")}
-              >
+              <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "create" | "signin")}>
                 <TabsList className="mb-4 grid w-full grid-cols-2">
                   <TabsTrigger value="create">Create account</TabsTrigger>
                   <TabsTrigger value="signin">Sign in</TabsTrigger>
@@ -491,10 +489,9 @@ export default function JoinTeam() {
                         minLength={8}
                         autoComplete="new-password"
                       />
-                      {confirmPassword &&
-                        createPassword !== confirmPassword && (
-                          <p className="text-xs text-destructive">Passwords do not match</p>
-                        )}
+                      {confirmPassword && createPassword !== confirmPassword && (
+                        <p className="text-xs text-destructive">Passwords do not match</p>
+                      )}
                     </div>
                     <Button
                       type="submit"
@@ -505,9 +502,7 @@ export default function JoinTeam() {
                         confirmPassword !== createPassword
                       }
                     >
-                      {registering && (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      )}
+                      {registering && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       Create account & join team
                     </Button>
                   </form>
@@ -540,16 +535,15 @@ export default function JoinTeam() {
 
                       setSigningIn(true);
                       try {
-                        const { error, user: signedInUser, token: signedInToken } = await signIn(
-                          signInEmail,
-                          signInPassword
-                        );
+                        const {
+                          error,
+                          user: signedInUser,
+                          token: signedInToken,
+                        } = await signIn(signInEmail, signInPassword);
                         if (error) {
                           const msg = error.message || "Invalid email or password.";
                           toast({
-                            title: msg.includes("verify")
-                              ? "Email not verified"
-                              : "Sign in failed",
+                            title: msg.includes("verify") ? "Email not verified" : "Sign in failed",
                             description: msg,
                             variant: "destructive",
                           });
@@ -611,9 +605,7 @@ export default function JoinTeam() {
                       className="w-full bg-orange-500 hover:bg-orange-600"
                       disabled={signingIn}
                     >
-                      {signingIn && (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      )}
+                      {signingIn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       Sign In & Accept
                     </Button>
                   </form>

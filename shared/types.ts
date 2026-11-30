@@ -12,6 +12,8 @@ export interface User {
   password_reset_token?: string | null;
   password_reset_expires?: Date | null;
   auth_provider?: "email" | "google" | "facebook" | "linkedin";
+  subscription_tier?: "free" | "pro" | null;
+  id_verified?: boolean | null;
   google_id?: string | null;
   facebook_id?: string | null;
   linkedin_id?: string | null;
@@ -34,12 +36,14 @@ export interface FreelancerProfile {
   superpower?: string;
   bio?: string;
   location?: string;
+  country?: string;
+  state_province?: string;
   experience_years?: number;
   skills: string[];
-  portfolio_url?: string;
   linkedin_url?: string;
   website_url?: string;
   availability_status: "available" | "busy" | "unavailable";
+  profile_is_public?: boolean;
   profile_photo_url?: string;
   cv_file_name?: string;
   cv_file_type?: string;
@@ -56,6 +60,8 @@ export interface RecruiterProfile {
   contact_name: string;
   company_type: string;
   location: string;
+  country?: string;
+  state_province?: string;
   description: string;
   website_url?: string;
   linkedin_url?: string;
@@ -68,9 +74,12 @@ export interface Job {
   id: number;
   recruiter_id: number;
   posted_by_user_id?: number | null;
+  is_freelancer_posted?: boolean;
   title: string;
   company: string;
   location: string;
+  country?: string;
+  currency?: string;
   type: string;
   rate: string;
   description: string;
@@ -89,6 +98,10 @@ export interface Job {
   posted_date?: string;
   created_at: string;
   updated_at: string;
+  // enriched by getFreelancerPostedJobs
+  application_count?: number;
+  shortlisted_count?: number;
+  hired_count?: number;
 }
 
 export interface JobApplication {
@@ -104,6 +117,8 @@ export interface JobApplication {
   job_title?: string;
   job_company?: string;
   recruiter_id?: number | null;
+  job_is_freelancer_posted?: boolean;
+  job_posted_by_user_id?: number | null;
   rating_id?: number;
   rating?: number;
   review?: string;
@@ -136,13 +151,22 @@ export interface FreelancerFormData {
   superpower: string;
   bio: string;
   location: string;
+  country: string;
+  state_province: string;
   experience_years: string;
   skills: string[];
-  portfolio_url: string;
   linkedin_url: string;
   website_url: string;
   availability_status: "available" | "busy" | "unavailable";
   profile_photo_url: string;
+  phone?: string;
+  contact_email?: string;
+  card_dark_mode?: boolean;
+  profile_theme?: {
+    accent?: string;
+    font?: "inter" | "playfair" | "poppins" | "space-grotesk";
+    section_order?: string[];
+  };
 }
 
 export interface RecruiterFormData {
@@ -150,6 +174,8 @@ export interface RecruiterFormData {
   contact_name: string;
   company_type: string;
   location: string;
+  country: string;
+  state_province: string;
   description: string;
   website_url: string;
   linkedin_url: string;
@@ -159,10 +185,13 @@ export interface RecruiterFormData {
 export interface JobFormData {
   title: string;
   location: string;
+  country?: string;
+  currency?: string;
   rate: string;
   description: string;
   event_date: string; // Start date (mandatory)
   end_date?: string; // End date (optional)
   start_time?: string; // Start time (optional)
   end_time?: string; // End time (optional)
+  positions?: string; // How many people the job needs (1–50)
 }

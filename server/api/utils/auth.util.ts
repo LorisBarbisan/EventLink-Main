@@ -1,9 +1,11 @@
 import { Request } from "express";
 import jwt from "jsonwebtoken";
 import { storage } from "server/storage";
+import { JWT_SECRET } from "../config/env";
+import { SITE_URL } from "../config/site";
 
 const ADMIN_EMAILS = process.env.ADMIN_EMAILS
-  ? process.env.ADMIN_EMAILS.split(",").map(email => email.trim().toLowerCase())
+  ? process.env.ADMIN_EMAILS.split(",").map((email) => email.trim().toLowerCase())
   : [];
 
 // TODO: Export these from auth.ts to avoid duplication
@@ -11,12 +13,12 @@ export const blacklistedTokens = new Set<string>();
 
 export const generateJWTToken = (user: any) => {
   const userWithRole = computeUserRole(user);
-  const JWT_SECRET = process.env.JWT_SECRET!;
   return jwt.sign(
     {
       id: userWithRole.id,
       email: userWithRole.email,
       role: userWithRole.role,
+      subscription_tier: userWithRole.subscription_tier || "free",
     },
     JWT_SECRET,
     { expiresIn: "24h" }
@@ -24,8 +26,6 @@ export const generateJWTToken = (user: any) => {
 };
 
 export const verifyJWTToken = (token: string) => {
-  const JWT_SECRET = process.env.JWT_SECRET;
-  if (!JWT_SECRET) return null;
   try {
     return jwt.verify(token, JWT_SECRET);
   } catch (error: unknown) {
@@ -51,7 +51,7 @@ export const blacklistToken = (token: string): void => {
 // Helper function to get the correct origin for redirects and email links
 export function getOrigin(req: Request): string {
   if (process.env.NODE_ENV === "production") {
-    return "https://eventlink.one";
+    return SITE_URL;
   }
   const protocol = req.headers["x-forwarded-proto"]?.includes("https") ? "https" : req.protocol;
   const host = req.get("host");
@@ -73,7 +73,7 @@ export const computeUserRole = (user: any) => {
       .then(() => {
         console.log(`✅ Updated ${user.email} to admin role in database`);
       })
-      .catch(error => {
+      .catch((error) => {
         console.error(`❌ Failed to update admin role for ${user.email}:`, error);
       });
   }

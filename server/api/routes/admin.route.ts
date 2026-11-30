@@ -3,8 +3,12 @@ import {
   addFeedbackResponse,
   adminDeleteUser,
   adminLinkTeamMember,
-  bootstrapCreateFirstAdmin,
-  bootstrapGrantAdminAccess,
+  adminListTaxRates,
+  adminUpdateTaxRate,
+  adminCheckGovuk,
+  adminUpdateDocumentDates,
+  getAdminDocuments,
+  bulkUpdateSubscription,
   exportAdminXLSX,
   getAdminJobDetail,
   getAdminJobs,
@@ -16,8 +20,11 @@ import {
   getAllUsers,
   getAnalyticsOverview,
   getFeedbackStats,
+  getDirectOffers,
   getNotifyFreelancersPreview,
+  getPendingGuestJobs,
   grantAdminAccess,
+  moderateGuestJob,
   notifyFreelancersForJob,
   retriggerJobAlerts,
   revokeAdminAccess,
@@ -25,10 +32,26 @@ import {
   sendContactReply,
   updateFeedbackStatus,
   updateUserStatus,
+  updateUserSubscription,
 } from "../controllers/admin.controller";
 import { requireAdminAuth } from "../middleware/admin.middleware";
+import { booksUsage } from "../services/books-usage.service";
 
 export function registerAdminRoutes(app: Express) {
+  // Books usage: counts and dates only, never content (admin only)
+  app.get("/api/admin/books-usage", requireAdminAuth, async (req, res) => {
+    try {
+      // Record who looked, so access to this view is itself accountable
+      console.log(
+        `[books-usage] viewed by admin user ${(req as any).user?.id} at ${new Date().toISOString()}`
+      );
+      res.json(await booksUsage());
+    } catch (err) {
+      console.error("[books-usage] failed:", err);
+      res.status(500).json({ error: "Failed to load Books usage" });
+    }
+  });
+
   // Get all feedback (admin only)
   app.get("/api/admin/feedback", requireAdminAuth, getAllFeedback);
 
@@ -46,6 +69,11 @@ export function registerAdminRoutes(app: Express) {
 
   // Send reply to contact message (admin only)
   app.post("/api/admin/contact-messages/:id/reply", requireAdminAuth, sendContactReply);
+
+  // Guest job moderation queue (admin only)
+  app.get("/api/admin/jobs/pending-guest", requireAdminAuth, getPendingGuestJobs);
+  app.get("/api/admin/direct-offers", requireAdminAuth, getDirectOffers);
+  app.post("/api/admin/jobs/:id/moderate", requireAdminAuth, moderateGuestJob);
 
   // Get all jobs (admin only)
   app.get("/api/admin/jobs", requireAdminAuth, getAdminJobs);
@@ -76,6 +104,7 @@ export function registerAdminRoutes(app: Express) {
 
   // Update user status (admin only)
   app.patch("/api/admin/users/:id/status", requireAdminAuth, updateUserStatus);
+  app.patch("/api/admin/users/:id/subscription", requireAdminAuth, updateUserSubscription);
 
   // Hard delete a user account (admin only)
   app.delete("/api/admin/users/:id", requireAdminAuth, adminDeleteUser);
@@ -96,11 +125,17 @@ export function registerAdminRoutes(app: Express) {
   // Admin: link two existing employer accounts as company + team member
   app.post("/api/admin/team/link", requireAdminAuth, adminLinkTeamMember);
 
-  // Bootstrap endpoint for initial admin setup (no auth required)
-  // Special override endpoint for admin@eventlink.one production access
-  app.post("/api/admin/grant-admin-access", bootstrapGrantAdminAccess);
+  // Bulk subscription update (admin only)
+  app.post("/api/admin/users/subscription/bulk", requireAdminAuth, bulkUpdateSubscription);
 
-  app.post("/api/admin/create-first-admin", bootstrapCreateFirstAdmin);
+  // Admin Documents — see all uploaded docs + fill in missing expiry dates
+  app.get("/api/admin/documents", requireAdminAuth, getAdminDocuments);
+  app.patch("/api/admin/documents/:id/dates", requireAdminAuth, adminUpdateDocumentDates);
+
+  // Tax rates management (admin only)
+  app.get("/api/admin/tax-rates", requireAdminAuth, adminListTaxRates);
+  app.patch("/api/admin/tax-rates/:taxYear", requireAdminAuth, adminUpdateTaxRate);
+  app.post("/api/admin/tax-rates/check-govuk", requireAdminAuth, adminCheckGovuk);
 
   // Admin Dashboard Route (will be handled by frontend routing)
   app.get("/api/admin/*", (req, res, next) => {

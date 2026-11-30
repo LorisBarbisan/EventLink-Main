@@ -16,9 +16,10 @@ import NotificationItem from "./NotificationItem";
 
 interface NotificationSystemProps {
   userId: number;
+  dark?: boolean;
 }
 
-export function NotificationSystem({ userId }: NotificationSystemProps) {
+export function NotificationSystem({ userId, dark }: NotificationSystemProps) {
   const [isOpen, setIsOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -123,9 +124,9 @@ export function NotificationSystem({ userId }: NotificationSystemProps) {
     // Navigate to action URL if provided, or derive from notification data for new_message type
     let targetUrl = notification.action_url;
 
-    if (!targetUrl && notification.type === "new_message" && notification.data) {
+    if (!targetUrl && notification.type === "new_message" && notification.metadata) {
       try {
-        const parsed = JSON.parse(notification.data);
+        const parsed = JSON.parse(notification.metadata);
         if (parsed.conversation_id) {
           targetUrl = `/dashboard?tab=messages&conversationId=${parsed.conversation_id}`;
         }
@@ -203,7 +204,7 @@ export function NotificationSystem({ userId }: NotificationSystemProps) {
         variant="ghost"
         size="sm"
         onClick={() => setIsOpen(!isOpen)}
-        className="relative"
+        className={`relative ${dark ? "text-white hover:bg-white/10" : ""}`}
         data-testid="button-notifications"
       >
         <Bell className="h-5 w-5" />
@@ -220,6 +221,8 @@ export function NotificationSystem({ userId }: NotificationSystemProps) {
       {isOpen && (
         <>
           {/* Mobile backdrop */}
+          {/* Backdrop click-to-close is a mouse convenience; Escape and the bell button also close it */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
           <div
             className="fixed inset-0 z-40 bg-black/5 sm:hidden"
             onClick={() => setIsOpen(false)}

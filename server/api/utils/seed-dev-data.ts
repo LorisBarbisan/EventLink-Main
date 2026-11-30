@@ -9,7 +9,6 @@ dotenv.config();
 import { db } from "../config/db";
 import {
   freelancer_profiles,
-  job_applications,
   recruiter_profiles,
   teamMembers,
   users,
@@ -19,18 +18,26 @@ import bcrypt from "bcryptjs";
 
 const HASH = await bcrypt.hash("Password123!", 10);
 
-async function upsertUser(email: string, role: "recruiter" | "freelancer", firstName: string, lastName: string) {
+async function upsertUser(
+  email: string,
+  role: "recruiter" | "freelancer",
+  firstName: string,
+  lastName: string
+) {
   const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (existing[0]) return existing[0];
-  const [u] = await db.insert(users).values({
-    email,
-    password: HASH,
-    role,
-    first_name: firstName,
-    last_name: lastName,
-    email_verified: true,
-    status: "active",
-  }).returning();
+  const [u] = await db
+    .insert(users)
+    .values({
+      email,
+      password: HASH,
+      role,
+      first_name: firstName,
+      last_name: lastName,
+      email_verified: true,
+      status: "active",
+    })
+    .returning();
   return u;
 }
 
@@ -39,36 +46,51 @@ async function upsertUser(email: string, role: "recruiter" | "freelancer", first
 const companies = [
   {
     email: "events@livenation-uk.dev",
-    firstName: "Sarah", lastName: "Mitchell",
-    company: "Live Nation UK", type: "Agency", location: "London",
+    firstName: "Sarah",
+    lastName: "Mitchell",
+    company: "Live Nation UK",
+    type: "Agency",
+    location: "London",
     website: "https://www.livenation.co.uk",
     desc: "Leading live entertainment company producing large-scale music events and festivals across the UK.",
   },
   {
     email: "ops@aegpresents.dev",
-    firstName: "James", lastName: "Robertson",
-    company: "AEG Presents", type: "Agency", location: "London",
+    firstName: "James",
+    lastName: "Robertson",
+    company: "AEG Presents",
+    type: "Agency",
+    location: "London",
     website: "https://www.aegpresents.com",
     desc: "Global promoter and producer of live music events, including concerts, festivals, and tours.",
   },
   {
     email: "hiring@festivalrepublic.dev",
-    firstName: "Emma", lastName: "Clarke",
-    company: "Festival Republic", type: "Festival Organiser", location: "Manchester",
+    firstName: "Emma",
+    lastName: "Clarke",
+    company: "Festival Republic",
+    type: "Festival Organiser",
+    location: "Manchester",
     website: "https://www.festivalrepublic.com",
     desc: "One of the UK's leading festival promoters, operating Latitude, Reading, Leeds and more.",
   },
   {
     email: "crew@eventim-apollo.dev",
-    firstName: "David", lastName: "Patel",
-    company: "Eventim Apollo", type: "Venue", location: "London",
+    firstName: "David",
+    lastName: "Patel",
+    company: "Eventim Apollo",
+    type: "Venue",
+    location: "London",
     website: "https://www.eventimapollo.com",
     desc: "Iconic 5,000-capacity music venue in Hammersmith, hosting major artists year-round.",
   },
   {
     email: "staffing@showsec.dev",
-    firstName: "Claire", lastName: "Nguyen",
-    company: "Showsec", type: "Security & Crowd Management", location: "Leicester",
+    firstName: "Claire",
+    lastName: "Nguyen",
+    company: "Showsec",
+    type: "Security & Crowd Management",
+    location: "Leicester",
     website: "https://www.showsec.co.uk",
     desc: "UK's leading crowd management and event security company.",
   },
@@ -77,74 +99,158 @@ const companies = [
 // Team members (sub-accounts for some companies)
 const teamMemberDefs = [
   // Live Nation team members
-  { companyEmail: "events@livenation-uk.dev", email: "tom.baker@livenation-uk.dev", firstName: "Tom", lastName: "Baker", role: "manager" as const, accepted: true },
-  { companyEmail: "events@livenation-uk.dev", email: "lucy.chen@livenation-uk.dev", firstName: "Lucy", lastName: "Chen", role: "manager" as const, accepted: true },
-  { companyEmail: "events@livenation-uk.dev", email: "invited.pending@livenation-uk.dev", firstName: "Pending", lastName: "Invite", role: "manager" as const, accepted: false },
+  {
+    companyEmail: "events@livenation-uk.dev",
+    email: "tom.baker@livenation-uk.dev",
+    firstName: "Tom",
+    lastName: "Baker",
+    role: "manager" as const,
+    accepted: true,
+  },
+  {
+    companyEmail: "events@livenation-uk.dev",
+    email: "lucy.chen@livenation-uk.dev",
+    firstName: "Lucy",
+    lastName: "Chen",
+    role: "manager" as const,
+    accepted: true,
+  },
+  {
+    companyEmail: "events@livenation-uk.dev",
+    email: "invited.pending@livenation-uk.dev",
+    firstName: "Pending",
+    lastName: "Invite",
+    role: "manager" as const,
+    accepted: false,
+  },
 
   // AEG team members
-  { companyEmail: "ops@aegpresents.dev", email: "rachel.woods@aegpresents.dev", firstName: "Rachel", lastName: "Woods", role: "admin" as const, accepted: true },
-  { companyEmail: "ops@aegpresents.dev", email: "mike.jones@aegpresents.dev", firstName: "Mike", lastName: "Jones", role: "manager" as const, accepted: true },
+  {
+    companyEmail: "ops@aegpresents.dev",
+    email: "rachel.woods@aegpresents.dev",
+    firstName: "Rachel",
+    lastName: "Woods",
+    role: "admin" as const,
+    accepted: true,
+  },
+  {
+    companyEmail: "ops@aegpresents.dev",
+    email: "mike.jones@aegpresents.dev",
+    firstName: "Mike",
+    lastName: "Jones",
+    role: "manager" as const,
+    accepted: true,
+  },
 
   // Festival Republic — one member
-  { companyEmail: "hiring@festivalrepublic.dev", email: "anna.smith@festivalrepublic.dev", firstName: "Anna", lastName: "Smith", role: "manager" as const, accepted: true },
+  {
+    companyEmail: "hiring@festivalrepublic.dev",
+    email: "anna.smith@festivalrepublic.dev",
+    firstName: "Anna",
+    lastName: "Smith",
+    role: "manager" as const,
+    accepted: true,
+  },
 ];
 
 // ── Freelancers ──────────────────────────────────────────────────────────────
 
 const freelancers = [
   {
-    email: "alex.turner@freelance.dev", firstName: "Alex", lastName: "Turner",
-    title: "Stage Manager", location: "London",
+    email: "alex.turner@freelance.dev",
+    firstName: "Alex",
+    lastName: "Turner",
+    title: "Stage Manager",
+    location: "London",
     skills: ["Stage Management", "Event Production", "Crew Coordination", "Health & Safety"],
     bio: "Experienced stage manager with 8+ years in live music events, festivals and theatre productions across the UK.",
     availability: "available" as const,
   },
   {
-    email: "priya.shah@freelance.dev", firstName: "Priya", lastName: "Shah",
-    title: "Sound Engineer", location: "Manchester",
+    email: "priya.shah@freelance.dev",
+    firstName: "Priya",
+    lastName: "Shah",
+    title: "Sound Engineer",
+    location: "Manchester",
     skills: ["FOH Mixing", "Monitor Engineering", "DiGiCo", "Avid S6L", "Line Arrays"],
     bio: "FOH and monitor engineer with extensive festival experience. Credits include Reading, Glastonbury, and multiple arena tours.",
     availability: "available" as const,
   },
   {
-    email: "ben.harris@freelance.dev", firstName: "Ben", lastName: "Harris",
-    title: "Lighting Designer", location: "Bristol",
+    email: "ben.harris@freelance.dev",
+    firstName: "Ben",
+    lastName: "Harris",
+    title: "Lighting Designer",
+    location: "Bristol",
     skills: ["Lighting Design", "grandMA3", "Avolites", "Robe Fixtures", "Festival Lighting"],
     bio: "Creative lighting designer specialising in large-scale outdoor festivals and arena concerts.",
     availability: "busy" as const,
   },
   {
-    email: "sophie.wright@freelance.dev", firstName: "Sophie", lastName: "Wright",
-    title: "Event Coordinator", location: "Birmingham",
-    skills: ["Event Planning", "Vendor Management", "Budget Control", "Artist Liaison", "Logistics"],
+    email: "sophie.wright@freelance.dev",
+    firstName: "Sophie",
+    lastName: "Wright",
+    title: "Event Coordinator",
+    location: "Birmingham",
+    skills: [
+      "Event Planning",
+      "Vendor Management",
+      "Budget Control",
+      "Artist Liaison",
+      "Logistics",
+    ],
     bio: "Detail-oriented event coordinator with experience across music, corporate and charity sectors.",
     availability: "available" as const,
   },
   {
-    email: "dan.okafor@freelance.dev", firstName: "Dan", lastName: "Okafor",
-    title: "Video Operator (vMix)", location: "London",
+    email: "dan.okafor@freelance.dev",
+    firstName: "Dan",
+    lastName: "Okafor",
+    title: "Video Operator (vMix)",
+    location: "London",
     skills: ["vMix", "Live Streaming", "IMAG", "Ross Video", "Blackmagic"],
     bio: "Specialist live video operator with credits on BBC broadcasts, major festival streams and hybrid events.",
     availability: "available" as const,
   },
   {
-    email: "maya.patel@freelance.dev", firstName: "Maya", lastName: "Patel",
-    title: "Production Manager", location: "Glasgow",
-    skills: ["Production Management", "Budget Planning", "Site Management", "Health & Safety", "Logistics"],
+    email: "maya.patel@freelance.dev",
+    firstName: "Maya",
+    lastName: "Patel",
+    title: "Production Manager",
+    location: "Glasgow",
+    skills: [
+      "Production Management",
+      "Budget Planning",
+      "Site Management",
+      "Health & Safety",
+      "Logistics",
+    ],
     bio: "Seasoned production manager with 12 years leading large-scale outdoor events and stadium shows.",
     availability: "unavailable" as const,
   },
   {
-    email: "jack.morrison@freelance.dev", firstName: "Jack", lastName: "Morrison",
-    title: "Rigger", location: "Leeds",
+    email: "jack.morrison@freelance.dev",
+    firstName: "Jack",
+    lastName: "Morrison",
+    title: "Rigger",
+    location: "Leeds",
     skills: ["Rigging", "IRATA", "Arena Rigging", "Roof Systems", "Load Calculations"],
     bio: "IRATA certified rigger specialising in concert touring and arena productions.",
     availability: "available" as const,
   },
   {
-    email: "lisa.fernandez@freelance.dev", firstName: "Lisa", lastName: "Fernandez",
-    title: "Crowd Safety Manager", location: "London",
-    skills: ["Crowd Safety", "Risk Assessment", "Evacuation Planning", "Event Security", "NVQ Level 4"],
+    email: "lisa.fernandez@freelance.dev",
+    firstName: "Lisa",
+    lastName: "Fernandez",
+    title: "Crowd Safety Manager",
+    location: "London",
+    skills: [
+      "Crowd Safety",
+      "Risk Assessment",
+      "Evacuation Planning",
+      "Event Security",
+      "NVQ Level 4",
+    ],
     bio: "Licensed crowd safety manager with extensive experience at UK's largest festivals and sporting events.",
     availability: "available" as const,
   },
@@ -156,65 +262,106 @@ const freelancers = [
 const jobDefs = [
   {
     companyEmail: "events@livenation-uk.dev",
-    title: "FOH Sound Engineer — Summer Tour", company: "Live Nation UK", location: "London",
-    type: "freelance" as const, rate: "£450/day", status: "active" as const,
+    title: "FOH Sound Engineer — Summer Tour",
+    company: "Live Nation UK",
+    location: "London",
+    type: "freelance" as const,
+    rate: "£450/day",
+    status: "active" as const,
     desc: "Seeking an experienced FOH sound engineer for a 6-week UK summer arena tour. Must have experience with DiGiCo SD range.",
-    event_date: "2026-07-01", end_date: "2026-08-15",
+    event_date: "2026-07-01",
+    end_date: "2026-08-15",
   },
   {
     companyEmail: "events@livenation-uk.dev",
-    title: "Stage Manager — Festival Season", company: "Live Nation UK", location: "Various UK",
-    type: "freelance" as const, rate: "£350/day", status: "active" as const,
+    title: "Stage Manager — Festival Season",
+    company: "Live Nation UK",
+    location: "Various UK",
+    type: "freelance" as const,
+    rate: "£350/day",
+    status: "active" as const,
     desc: "Experienced stage managers needed across our summer festival portfolio. Multiple positions available.",
     event_date: "2026-06-01",
   },
   {
     companyEmail: "tom.baker@livenation-uk.dev",
-    title: "Runner / Stage Hand", company: "Live Nation UK", location: "O2 Arena, London",
-    type: "temporary" as const, rate: "£150/day", status: "active" as const,
+    title: "Runner / Stage Hand",
+    company: "Live Nation UK",
+    location: "O2 Arena, London",
+    type: "temporary" as const,
+    rate: "£150/day",
+    status: "active" as const,
     desc: "General stage hands and runners required for production load-in at the O2. 3-day call.",
-    event_date: "2026-06-10", end_date: "2026-06-12",
+    event_date: "2026-06-10",
+    end_date: "2026-06-12",
   },
   {
     companyEmail: "ops@aegpresents.dev",
-    title: "Production Manager — Hyde Park Series", company: "AEG Presents", location: "Hyde Park, London",
-    type: "contract" as const, rate: "£600/day", status: "active" as const,
+    title: "Production Manager — Hyde Park Series",
+    company: "AEG Presents",
+    location: "Hyde Park, London",
+    type: "contract" as const,
+    rate: "£600/day",
+    status: "active" as const,
     desc: "Senior production manager required for BST Hyde Park 2026. 8-week contract covering full production period.",
-    event_date: "2026-07-05", end_date: "2026-07-13",
+    event_date: "2026-07-05",
+    end_date: "2026-07-13",
   },
   {
     companyEmail: "ops@aegpresents.dev",
-    title: "Lighting Designer", company: "AEG Presents", location: "The O2, London",
-    type: "freelance" as const, rate: "£500/day", status: "private" as const,
+    title: "Lighting Designer",
+    company: "AEG Presents",
+    location: "The O2, London",
+    type: "freelance" as const,
+    rate: "£500/day",
+    status: "private" as const,
     desc: "Creative LD sought for a major pop arena tour. grandMA3 essential.",
     event_date: "2026-09-01",
   },
   {
     companyEmail: "hiring@festivalrepublic.dev",
-    title: "Site Safety Manager — Reading Festival", company: "Festival Republic", location: "Reading",
-    type: "freelance" as const, rate: "£400/day", status: "active" as const,
+    title: "Site Safety Manager — Reading Festival",
+    company: "Festival Republic",
+    location: "Reading",
+    type: "freelance" as const,
+    rate: "£400/day",
+    status: "active" as const,
     desc: "Experienced site safety manager required for Reading Festival 2026. NEBOSH essential.",
-    event_date: "2026-08-21", end_date: "2026-08-25",
+    event_date: "2026-08-21",
+    end_date: "2026-08-25",
   },
   {
     companyEmail: "hiring@festivalrepublic.dev",
-    title: "Crowd Safety Coordinator", company: "Festival Republic", location: "Leeds",
-    type: "freelance" as const, rate: "£350/day", status: "closed" as const,
+    title: "Crowd Safety Coordinator",
+    company: "Festival Republic",
+    location: "Leeds",
+    type: "freelance" as const,
+    rate: "£350/day",
+    status: "closed" as const,
     desc: "Crowd safety coordinator for Leeds Festival. Position now filled.",
     event_date: "2026-08-21",
   },
   {
     companyEmail: "crew@eventim-apollo.dev",
-    title: "Venue Technical Manager", company: "Eventim Apollo", location: "Hammersmith, London",
-    type: "full-time" as const, rate: "£45,000/year", status: "active" as const,
+    title: "Venue Technical Manager",
+    company: "Eventim Apollo",
+    location: "Hammersmith, London",
+    type: "full-time" as const,
+    rate: "£45,000/year",
+    status: "active" as const,
     desc: "Permanent venue technical manager position overseeing all technical aspects of the Apollo.",
   },
   {
     companyEmail: "staffing@showsec.dev",
-    title: "Senior Crowd Manager", company: "Showsec", location: "Multiple UK Venues",
-    type: "freelance" as const, rate: "£280/day", status: "active" as const,
+    title: "Senior Crowd Manager",
+    company: "Showsec",
+    location: "Multiple UK Venues",
+    type: "freelance" as const,
+    rate: "£280/day",
+    status: "active" as const,
     desc: "Senior crowd managers required across our venue portfolio throughout summer. NVQ Level 4 Spectator Safety essential.",
-    event_date: "2026-06-01", end_date: "2026-09-30",
+    event_date: "2026-06-01",
+    end_date: "2026-09-30",
   },
 ];
 
@@ -229,7 +376,11 @@ for (const c of companies) {
   companyUsers[c.email] = u;
 
   // Recruiter profile
-  const existing = await db.select().from(recruiter_profiles).where(eq(recruiter_profiles.user_id, u.id)).limit(1);
+  const existing = await db
+    .select()
+    .from(recruiter_profiles)
+    .where(eq(recruiter_profiles.user_id, u.id))
+    .limit(1);
   if (!existing[0]) {
     await db.insert(recruiter_profiles).values({
       user_id: u.id,
@@ -249,7 +400,7 @@ for (const m of teamMemberDefs) {
   const companyOwner = companyUsers[m.companyEmail];
   if (!companyOwner) continue;
 
-  let memberUser = m.accepted
+  const memberUser = m.accepted
     ? await upsertUser(m.email, "recruiter", m.firstName, m.lastName)
     : null;
 
@@ -271,7 +422,9 @@ for (const m of teamMemberDefs) {
       inviteAcceptedAt: m.accepted ? new Date() : null,
     });
   }
-  console.log(`  👥 Team member: ${m.email} → ${m.companyEmail} (${m.accepted ? "accepted" : "pending"})`);
+  console.log(
+    `  👥 Team member: ${m.email} → ${m.companyEmail} (${m.accepted ? "accepted" : "pending"})`
+  );
 }
 
 // Create freelancer accounts
@@ -280,7 +433,11 @@ for (const f of freelancers) {
   const u = await upsertUser(f.email, "freelancer", f.firstName, f.lastName);
   freelancerUsers.push(u);
 
-  const existing = await db.select().from(freelancer_profiles).where(eq(freelancer_profiles.user_id, u.id)).limit(1);
+  const existing = await db
+    .select()
+    .from(freelancer_profiles)
+    .where(eq(freelancer_profiles.user_id, u.id))
+    .limit(1);
   if (!existing[0]) {
     await db.insert(freelancer_profiles).values({
       user_id: u.id,
@@ -314,9 +471,7 @@ for (const j of jobDefs) {
   const recruiterId = recruiterUserMap[j.companyEmail];
   if (!recruiterId) continue;
 
-  const existingJob = await db.execute(
-    sql`SELECT id FROM jobs WHERE title = ${j.title} LIMIT 1`
-  );
+  const existingJob = await db.execute(sql`SELECT id FROM jobs WHERE title = ${j.title} LIMIT 1`);
   if (existingJob.length > 0) {
     createdJobIds.push((existingJob[0] as any).id as number);
     continue;
