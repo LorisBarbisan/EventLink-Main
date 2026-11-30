@@ -25,7 +25,6 @@ import { Ir35GuidanceTab } from "./fms/Ir35GuidanceTab";
 import { TeamManagementPanel } from "./fms/TeamManagementPanel";
 import { BookingCalendar } from "./fms/BookingCalendar";
 import { CompanyProfilePanel } from "./fms/CompanyProfilePanel";
-import { InvoicePanel } from "./fms/InvoicePanel";
 import { CrewAvailabilityPanel } from "./fms/CrewAvailabilityPanel";
 import { ExportButton } from "./fms/ExportButton";
 import { SendEnquiryModal } from "./fms/SendEnquiryModal";
@@ -50,7 +49,6 @@ import {
   MapPin,
   MessageSquare,
   Plus,
-  Receipt,
   Scale,
   Search,
   Send,
@@ -383,7 +381,7 @@ export default function SimplifiedRecruiterDashboard() {
 
   // If not subscribed and on an FMS-only tab, reset to jobs
   useEffect(() => {
-    const fmsTabs = ["calendar", "availability", "invoices", "ir35"];
+    const fmsTabs = ["calendar", "availability", "ir35"];
     if (!isSubscribed && !subLoading && fmsTabs.includes(activeTab)) {
       setActiveTab("jobs");
     }
@@ -912,13 +910,6 @@ export default function SimplifiedRecruiterDashboard() {
                   </SelectItem>
                 )}
                 {isSubscribed && (
-                  <SelectItem value="invoices">
-                    <span className="flex items-center gap-2">
-                      <Receipt className="h-4 w-4" /> Invoices
-                    </span>
-                  </SelectItem>
-                )}
-                {isSubscribed && (
                   <SelectItem value="ir35">
                     <span className="flex items-center gap-2">
                       <Scale className="h-4 w-4" /> IR35
@@ -959,10 +950,6 @@ export default function SimplifiedRecruiterDashboard() {
               />
             </TabsContent>
           )}
-          {/* Invoices Tab */}
-          <TabsContent value="invoices">
-            <InvoicePanel />
-          </TabsContent>
           {/* My Crew Tab */}
           <TabsContent value="crew" className="space-y-6" data-help="dashboard.tab.crew">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
