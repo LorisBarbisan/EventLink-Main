@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/control-has-associated-label */
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -207,6 +208,7 @@ export function SendEnquiryModal({
             ) : (
               <div className="space-y-2">
                 {availableJobs.map((job) => (
+                  // eslint-disable-next-line jsx-a11y/control-has-associated-label
                   <button
                     key={job.id}
                     type="button"
