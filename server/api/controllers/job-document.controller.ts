@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { db } from "../config/db";
 import { jobDocuments, jobs, job_applications } from "../../../shared/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { ObjectStorageService } from "../utils/object-storage";
 import {
   isLocalPath,
@@ -121,7 +121,7 @@ export async function getJobDocuments(req: Request, res: Response) {
           and(
             eq(job_applications.job_id, jobId),
             eq(job_applications.freelancer_id, userId),
-            eq(job_applications.status, "hired")
+            inArray(job_applications.status as any, ["hired", "completed"])
           )
         );
       if (!hired) {
@@ -267,7 +267,7 @@ export async function uploadFreelancerJobDocument(req: Request, res: Response) {
         body: buffer,
       });
       if (!uploadRes.ok) throw new Error(`Storage upload failed (${uploadRes.status})`);
-    } catch (uploadError: any) {
+    } catch {
       console.warn(`⚠️  Object storage unavailable, falling back to local disk`);
       storedKey = await saveLocally(fileKey, buffer);
     }

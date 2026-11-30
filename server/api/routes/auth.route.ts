@@ -21,6 +21,7 @@ import {
   verifyEmail,
 } from "../controllers/auth.controller";
 import { authenticateJWT, getOAuthConfig, handleOAuthError } from "../middleware/auth.middleware";
+import { createOAuthState } from "../lib/oauth-state";
 import { sanitizeAuthInput } from "../middleware/sanitize-auth.middleware";
 import { storage } from "../../storage";
 import { generateJWTToken } from "../utils/auth.util";
@@ -41,6 +42,43 @@ export function registerAuthRoutes(app: Express) {
   app.use("/api/auth/forgot-password", passwordRateLimit);
   app.use("/api/auth/reset-password", passwordRateLimit);
 
+  // Signup and verification-email limits. Every signup sends an email from our
+  // domain, so an unlimited endpoint is an unlimited way to send mail as us.
+  // Per address: generous, because a crew signing up together on a venue's
+  // wifi share one IP — a short burst allowance plus an hourly cap. Globally:
+  // a ceiling that no single network can reach alone.
+  const signupBurst = rateLimit({
+    windowMs: 60 * 1000,
+    max: 10,
+    message: { error: "Too many sign-ups from this network. Please wait a minute and try again." },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+  const signupHourly = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 40,
+    message: { error: "Too many sign-ups from this network. Please try again later." },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+  const signupGlobal = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 500,
+    keyGenerator: () => "global",
+    message: { error: "Sign-ups are busy right now. Please try again shortly." },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+  const resendLimit = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 10,
+    message: { error: "Too many verification emails requested. Please try again later." },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+  app.use("/api/auth/signup", signupBurst, signupHourly, signupGlobal);
+  app.use("/api/auth/resend-verification", resendLimit);
+
   // Apply input sanitization
   app.use("/api/auth", sanitizeAuthInput);
 
@@ -55,8 +93,8 @@ export function registerAuthRoutes(app: Express) {
 
   // Google OAuth routes — manual implementation bypassing passport-oauth2 token exchange
   app.get("/api/auth/google", (req, res) => {
-    const role = req.query.role as string;
-    const state = role ? Buffer.from(JSON.stringify({ role })).toString("base64") : "";
+    const role = req.query.role as string | undefined;
+    const state = createOAuthState(res, role ? { role } : {});
     const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
     const params = new URLSearchParams({
       client_id: clientId,
@@ -65,7 +103,7 @@ export function registerAuthRoutes(app: Express) {
       scope: "openid profile email",
       access_type: "offline",
       prompt: "consent",
-      ...(state ? { state } : {}),
+      state, // always sent now, never conditional
     });
     res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
   });
@@ -73,24 +111,30 @@ export function registerAuthRoutes(app: Express) {
   app.get("/api/auth/google/callback", handleGoogleCallback);
 
   // Facebook OAuth routes
-  app.get(
-    "/api/auth/facebook",
+  app.get("/api/auth/facebook", (req, res, next) => {
+    const role = req.query.role as string | undefined;
+    const state = createOAuthState(res, role ? { role } : {});
     passport.authenticate("facebook", {
       scope: ["email", "public_profile"],
-    })
-  );
+      state,
+    })(req, res, next);
+  });
 
   app.get("/api/auth/facebook/callback", handleFacebookCallback);
 
   // Apple OAuth routes
-  app.get("/api/auth/apple", passport.authenticate("apple"));
+  app.get("/api/auth/apple", (req, res, next) => {
+    const role = req.query.role as string | undefined;
+    const state = createOAuthState(res, role ? { role } : {});
+    passport.authenticate("apple", { state })(req, res, next);
+  });
 
   app.post("/api/auth/apple/callback", handleAppleCallback);
 
   // LinkedIn OAuth routes
   app.get("/api/auth/linkedin", (req, res, next) => {
-    const role = req.query.role as string;
-    const state = role ? Buffer.from(JSON.stringify({ role })).toString("base64") : undefined;
+    const role = req.query.role as string | undefined;
+    const state = createOAuthState(res, role ? { role } : {});
     passport.authenticate("linkedin", {
       scope: ["openid", "profile", "email"],
       state,
@@ -133,18 +177,21 @@ export function registerAuthRoutes(app: Express) {
   app.delete("/api/auth/delete-account", authenticateJWT, deleteAccount);
 
   // Admin diagnostics endpoint
-  app.get("/api/admin/diagnostics", getAdminDiagnostics);
+  app.get("/api/admin/diagnostics", authenticateJWT, getAdminDiagnostics);
 
   // Unsubscribe from marketing emails via token link (PECR compliance)
   app.get("/api/auth/unsubscribe", async (req: Request, res: Response) => {
-    const { token } = req.query as { token?: string };
+    const { token, type } = req.query as { token?: string; type?: string };
     if (!token) return res.status(400).json({ error: "Missing unsubscribe token" });
 
     try {
       const user = await storage.getUserByUnsubscribeToken(token);
       if (!user) return res.status(404).json({ error: "Invalid or expired unsubscribe token" });
 
-      if (!user.marketing_emails_opt_out) {
+      if (type === "credentials") {
+        // Credential expiry reminders are a separate preference from marketing.
+        await storage.setCredentialRemindersOptOut(user.id);
+      } else if (!user.marketing_emails_opt_out) {
         await storage.setMarketingOptOut(user.id);
       }
 
@@ -201,7 +248,7 @@ export function registerAuthRoutes(app: Express) {
             last_name: recruiter.last_name,
           },
         });
-      } catch (err) {
+      } catch {
         res.status(500).json({ error: "Dev recruiter login failed" });
       }
     });

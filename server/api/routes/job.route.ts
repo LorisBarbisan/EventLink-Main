@@ -2,6 +2,10 @@ import type { Express, Request } from "express";
 import rateLimit from "express-rate-limit";
 import {
   closeJob,
+  completeJob,
+  getJobCrew,
+  getJobsDueForCompletion,
+  snoozeCompletion,
   createJob,
   createFreelancerJob,
   deleteJob,
@@ -17,6 +21,7 @@ import {
   updateJob,
 } from "../controllers/job.controller";
 import { submitGuestJob, confirmGuestJob } from "../controllers/guest-job.controller";
+import { submitDirectOffer, confirmDirectOffer } from "../controllers/direct-offer.controller";
 import { authenticateJWT, authenticateOptionalJWT } from "../middleware/auth.middleware";
 import { requireRole } from "../middleware/role.middleware";
 import { resolveCompanyId, resolveCompanyIdOptional } from "../middleware/team.middleware";
@@ -34,9 +39,13 @@ const guestJobIpLimiter = rateLimit({
 const guestJobEmailLimiter = rateLimit({
   windowMs: 24 * 60 * 60 * 1000,
   max: 2,
+  // Key on the email only. IP-based limiting is handled by guestJobIpLimiter
+  // (whose default key-gen normalises IPv6 correctly); using req.ip here without
+  // the ipKeyGenerator helper trips express-rate-limit's IPv6 validation. The
+  // `skip` below guarantees an email is present whenever this limiter runs.
   keyGenerator: (req: Request) => {
     const email = (req.body?.contact_email as string | undefined) ?? "";
-    return email.toLowerCase().trim() || req.ip || "unknown";
+    return email.toLowerCase().trim() || "unknown";
   },
   message: {
     error: "This email address has already submitted the maximum number of job posts today.",
@@ -49,16 +58,57 @@ const guestJobEmailLimiter = rateLimit({
   },
 });
 
+// Direct offer ("send me a job"): the magic-link step is the real control —
+// the email must be a working mailbox before anything is created — so the
+// per-email limit (10/day) does the meaningful work. The IP limit is only a
+// blunt backstop against a crude flood, and it must stay loose: carrier-grade
+// NAT and office/venue networks put many legitimate clients behind one address,
+// so a tight per-IP cap would reject strangers who have done nothing wrong.
+// skipFailedRequests means only a submission that actually stored a draft
+// counts — validation errors and 429s no longer burn quota.
+const directOfferIpLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 15,
+  message: { error: "Too many offers from this device. Please try again in an hour." },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipFailedRequests: true,
+});
+
+const directOfferEmailLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  max: 10,
+  keyGenerator: (req: Request) => {
+    const email = (req.body?.contact_email as string | undefined) ?? "";
+    return email.toLowerCase().trim() || "unknown";
+  },
+  message: { error: "This email address has sent the maximum number of offers today." },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req: Request) => !req.body?.contact_email,
+  skipFailedRequests: true,
+});
+
 export function registerJobRoutes(app: Express) {
   // Guest job submission (no auth required) — rate limited by IP and email
   app.post("/api/jobs/guest", guestJobIpLimiter, guestJobEmailLimiter, submitGuestJob);
   app.get("/api/jobs/guest/confirm", confirmGuestJob);
 
+  // Direct offer ("send me a job") — no auth required; rate limited by IP and email
+  app.post("/api/jobs/direct", directOfferIpLimiter, directOfferEmailLimiter, submitDirectOffer);
+  app.get("/api/jobs/direct/confirm", confirmDirectOffer);
+
   // Get job posting presets
   app.get("/api/jobs/presets", getJobPresets);
 
   // Get jobs by recruiter
-  app.get("/api/jobs/recruiter/:recruiterId", getJobsByRecruiter);
+  // An employer's own jobs, in every status — so only that company (or an admin)
+  app.get(
+    "/api/jobs/recruiter/:recruiterId",
+    authenticateJWT,
+    resolveCompanyId,
+    getJobsByRecruiter
+  );
 
   // Create new job (recruiter / employer)
   app.post("/api/jobs", authenticateJWT, resolveCompanyId, createJob);
@@ -76,6 +126,7 @@ export function registerJobRoutes(app: Express) {
   app.get("/api/jobs/:id/link-views", authenticateJWT, getJobLinkViewCount);
 
   // Get job by ID — must come after all specific /api/jobs/* routes
+  app.get("/api/jobs/completion-due", authenticateJWT, resolveCompanyId, getJobsDueForCompletion);
   app.get("/api/jobs/:id", authenticateOptionalJWT, resolveCompanyIdOptional, getJobById);
 
   // Public: active jobs posted by a specific freelancer (profile page)
@@ -86,6 +137,16 @@ export function registerJobRoutes(app: Express) {
 
   // Close job manually
   app.put("/api/jobs/:jobId/close", authenticateJWT, resolveCompanyId, closeJob);
+  app.get("/api/jobs/:jobId/crew", authenticateJWT, resolveCompanyId, getJobCrew);
+  app.post(
+    "/api/jobs/:jobId/completion-snooze",
+    authenticateJWT,
+    resolveCompanyId,
+    snoozeCompletion
+  );
+
+  // Mark job as completed (event happened successfully)
+  app.put("/api/jobs/:jobId/complete", authenticateJWT, resolveCompanyId, completeJob);
 
   // Reopen a closed job (resets to private/unposted)
   app.put("/api/jobs/:jobId/reopen", authenticateJWT, resolveCompanyId, reopenJob);

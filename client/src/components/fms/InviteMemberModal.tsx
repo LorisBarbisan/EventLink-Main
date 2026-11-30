@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/label-has-associated-control */
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -45,7 +46,9 @@ export function InviteMemberModal({ open, onOpenChange }: InviteMemberModalProps
       let body: any = {};
       try {
         body = await err.response?.json();
-      } catch {}
+      } catch {
+        /* noop */
+      }
       if (body?.error === "SEAT_LIMIT_REACHED") {
         setSeatError(body.message ?? "Seat limit reached.");
       } else if (body?.error === "User is already a team member") {
@@ -71,10 +74,21 @@ export function InviteMemberModal({ open, onOpenChange }: InviteMemberModalProps
 
         {seatError ? (
           <div className="space-y-4">
-            <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm text-amber-800">
-              {seatError} <Link href="/pricing" className="underline font-medium">Upgrade</Link> to add more members.
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+              {seatError}{" "}
+              <Link href="/pricing" className="font-medium underline">
+                Upgrade
+              </Link>{" "}
+              to add more members.
             </div>
-            <Button variant="outline" className="w-full" onClick={() => { setSeatError(null); onOpenChange(false); }}>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                setSeatError(null);
+                onOpenChange(false);
+              }}
+            >
               Close
             </Button>
           </div>
@@ -93,21 +107,29 @@ export function InviteMemberModal({ open, onOpenChange }: InviteMemberModalProps
 
             <div className="space-y-3">
               <Label>Role</Label>
-              <RadioGroup value={role} onValueChange={(v) => setRole(v as "admin" | "manager")} className="space-y-3">
-                <div className="flex items-start gap-3 p-3 rounded-lg border border-gray-200 cursor-pointer hover:border-orange-300 transition-colors">
+              <RadioGroup
+                value={role}
+                onValueChange={(v) => setRole(v as "admin" | "manager")}
+                className="space-y-3"
+              >
+                <div className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 p-3 transition-colors hover:border-orange-300">
                   <RadioGroupItem value="admin" id="role-admin" className="mt-0.5" />
                   <div>
-                    <Label htmlFor="role-admin" className="font-medium cursor-pointer">Admin</Label>
-                    <p className="text-xs text-muted-foreground mt-0.5">
+                    <Label htmlFor="role-admin" className="cursor-pointer font-medium">
+                      Admin
+                    </Label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       Can manage team members and company profile
                     </p>
                   </div>
                 </div>
-                <div className="flex items-start gap-3 p-3 rounded-lg border border-gray-200 cursor-pointer hover:border-orange-300 transition-colors">
+                <div className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 p-3 transition-colors hover:border-orange-300">
                   <RadioGroupItem value="manager" id="role-manager" className="mt-0.5" />
                   <div>
-                    <Label htmlFor="role-manager" className="font-medium cursor-pointer">Manager</Label>
-                    <p className="text-xs text-muted-foreground mt-0.5">
+                    <Label htmlFor="role-manager" className="cursor-pointer font-medium">
+                      Manager
+                    </Label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       Can manage bookings, enquiries, and briefs
                     </p>
                   </div>
@@ -116,11 +138,7 @@ export function InviteMemberModal({ open, onOpenChange }: InviteMemberModalProps
             </div>
 
             <div className="flex gap-3 pt-1">
-              <Button
-                variant="outline"
-                className="flex-1"
-                onClick={() => onOpenChange(false)}
-              >
+              <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
               <Button

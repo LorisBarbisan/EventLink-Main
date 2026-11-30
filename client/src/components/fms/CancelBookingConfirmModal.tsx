@@ -1,10 +1,5 @@
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { format } from "date-fns";
@@ -61,15 +56,15 @@ export function CancelBookingConfirmModal({ open, onOpenChange, booking }: Props
           <p className="text-sm text-muted-foreground">
             This will cancel the booking for{" "}
             <span className="font-medium text-foreground">{freelancerName}</span> on{" "}
-            <span className="font-medium text-foreground">{eventDate}</span>. They will be
-            notified by email.
+            <span className="font-medium text-foreground">{eventDate}</span>. They will be notified
+            by email.
           </p>
           {hasBrief && (
             <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-900/20">
               <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" />
               <p className="text-sm text-amber-800 dark:text-amber-200">
-                A brief has already been sent to this freelancer. They will receive a
-                cancellation notification.
+                A brief has already been sent to this freelancer. They will receive a cancellation
+                notification.
               </p>
             </div>
           )}

@@ -119,7 +119,9 @@ export function FreelancerHistoryPool({ onRehire }: Props) {
               <div className="flex items-center gap-3 text-sm">
                 <div className="flex items-center gap-1 text-muted-foreground">
                   <Briefcase className="h-3.5 w-3.5" />
-                  <span>{entry.bookingCount} booking{entry.bookingCount !== 1 ? "s" : ""}</span>
+                  <span>
+                    {entry.bookingCount} booking{entry.bookingCount !== 1 ? "s" : ""}
+                  </span>
                 </div>
                 {entry.avgRating !== null && (
                   <div className="flex items-center gap-1 text-amber-500">
@@ -130,7 +132,9 @@ export function FreelancerHistoryPool({ onRehire }: Props) {
                 )}
                 <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
                   <Clock className="h-3 w-3" />
-                  <span>{formatDistanceToNow(new Date(entry.lastBookedAt), { addSuffix: true })}</span>
+                  <span>
+                    {formatDistanceToNow(new Date(entry.lastBookedAt), { addSuffix: true })}
+                  </span>
                 </div>
               </div>
 
@@ -138,7 +142,10 @@ export function FreelancerHistoryPool({ onRehire }: Props) {
               {entry.bookingCount > 1 && (
                 <div className="flex gap-1.5 text-xs">
                   {entry.statusBreakdown.completed > 0 && (
-                    <Badge variant="outline" className="border-green-200 bg-green-50 text-green-700">
+                    <Badge
+                      variant="outline"
+                      className="border-green-200 bg-green-50 text-green-700"
+                    >
                       {entry.statusBreakdown.completed} completed
                     </Badge>
                   )}

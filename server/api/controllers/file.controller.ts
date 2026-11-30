@@ -130,7 +130,10 @@ const EVENTLINK_PROMOTIONAL_EMAIL = "eventlink@eventlink.one";
 
 export async function downloadCV(req: Request, res: Response) {
   try {
-    const freelancerId = parseInt(req.params.freelancerId);
+    const freelancerId = Number(req.params.freelancerId);
+    if (!Number.isInteger(freelancerId) || freelancerId <= 0) {
+      return res.status(400).json({ error: "Invalid freelancer id" });
+    }
 
     // Get profile first to check if it's the promotional account
     const profile = await storage.getFreelancerProfile(freelancerId);
@@ -397,43 +400,5 @@ export async function downloadAttachment(req: Request, res: Response) {
     if (!res.headersSent) {
       res.status(500).json({ error: "Failed to download attachment" });
     }
-  }
-}
-
-// Report attachment
-export async function reportAttachment(req: Request, res: Response) {
-  try {
-    if (!(req as any).user) {
-      return res.status(401).json({ error: "Not authenticated" });
-    }
-
-    const attachmentId = parseInt(req.params.attachmentId);
-
-    if (Number.isNaN(attachmentId)) {
-      return res.status(400).json({ error: "Invalid attachment ID" });
-    }
-
-    const { reason, details } = req.body;
-
-    if (!["malware", "inappropriate", "harassment", "other"].includes(reason)) {
-      return res.status(400).json({ error: "Invalid report reason" });
-    }
-
-    const attachment = await storage.getMessageAttachmentById(attachmentId);
-    if (!attachment) {
-      return res.status(404).json({ error: "Attachment not found" });
-    }
-
-    const report = await storage.createFileReport({
-      attachment_id: attachmentId,
-      reporter_id: (req as any).user.id,
-      report_reason: reason,
-      report_details: details || null,
-    });
-
-    res.status(201).json(report);
-  } catch (error) {
-    console.error("Report attachment error:", error);
-    res.status(500).json({ error: "Failed to report attachment" });
   }
 }

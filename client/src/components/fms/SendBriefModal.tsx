@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/label-has-associated-control */
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -141,7 +142,11 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
       setPendingFiles((prev) => [...prev, entry]);
       try {
         const { uploadURL } = await apiRequest("/api/briefs/attachment-upload-url");
-        await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+        await fetch(uploadURL, {
+          method: "PUT",
+          body: file,
+          headers: { "Content-Type": file.type },
+        });
         // Extract path from signed URL
         const url = new URL(uploadURL);
         const objectPath = url.pathname;
@@ -150,7 +155,9 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
         );
       } catch {
         setPendingFiles((prev) =>
-          prev.map((f) => (f.file === file ? { ...f, uploading: false, error: "Upload failed" } : f))
+          prev.map((f) =>
+            f.file === file ? { ...f, uploading: false, error: "Upload failed" } : f
+          )
         );
       }
     }
@@ -217,7 +224,11 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
       onOpenChange(false);
     },
     onError: (err: any) => {
-      toast({ title: "Failed to send brief", description: err?.message ?? "Something went wrong.", variant: "destructive" });
+      toast({
+        title: "Failed to send brief",
+        description: err?.message ?? "Something went wrong.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -225,7 +236,7 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Send Brief — {job?.title ?? booking.eventTitle ?? "Booking"}</DialogTitle>
         </DialogHeader>
@@ -233,10 +244,7 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
         {/* Template selector */}
         {templates.length > 0 && (
           <div className="flex items-center gap-2">
-            <Select
-              value={selectedTemplateId}
-              onValueChange={(v) => setSelectedTemplateId(v)}
-            >
+            <Select value={selectedTemplateId} onValueChange={(v) => setSelectedTemplateId(v)}>
               <SelectTrigger className="flex-1">
                 <SelectValue placeholder="Load a saved template…" />
               </SelectTrigger>
@@ -252,7 +260,9 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => { if (selectedTemplateId) applyTemplate(selectedTemplateId); }}
+              onClick={() => {
+                if (selectedTemplateId) applyTemplate(selectedTemplateId);
+              }}
             >
               Load
             </Button>
@@ -264,7 +274,7 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
         <div className="space-y-5">
           {/* Event Details */}
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Event Details
             </p>
             <div className="grid grid-cols-2 gap-3">
@@ -274,7 +284,11 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
               </div>
               <div className="space-y-1.5">
                 <Label>Event date *</Label>
-                <Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+                <Input
+                  type="date"
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Call time</Label>
@@ -287,7 +301,7 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
 
           {/* Location & Role */}
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Location & Role
             </p>
             <div className="grid grid-cols-2 gap-3">
@@ -301,7 +315,11 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
               </div>
               <div className="space-y-1.5">
                 <Label>Agreed rate</Label>
-                <Input value={agreedRate} onChange={(e) => setAgreedRate(e.target.value)} placeholder="e.g. £150/day" />
+                <Input
+                  value={agreedRate}
+                  onChange={(e) => setAgreedRate(e.target.value)}
+                  placeholder="e.g. £150/day"
+                />
               </div>
             </div>
           </div>
@@ -310,13 +328,17 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
 
           {/* Brief Details */}
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Brief Details
             </p>
             <div className="space-y-3">
               <div className="space-y-1.5">
                 <Label>Dress code</Label>
-                <Input value={dresscode} onChange={(e) => setDresscode(e.target.value)} placeholder="e.g. Smart casual / All black" />
+                <Input
+                  value={dresscode}
+                  onChange={(e) => setDresscode(e.target.value)}
+                  placeholder="e.g. Smart casual / All black"
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Parking information</Label>
@@ -324,7 +346,11 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
               </div>
               <div className="space-y-1.5">
                 <Label>Contact on the day</Label>
-                <Input value={contactOnDay} onChange={(e) => setContactOnDay(e.target.value)} placeholder="Name, phone number" />
+                <Input
+                  value={contactOnDay}
+                  onChange={(e) => setContactOnDay(e.target.value)}
+                  placeholder="Name, phone number"
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Schedule / Running order</Label>
@@ -351,18 +377,27 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
 
           {/* Attachments */}
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Attachments
             </p>
             <div className="space-y-2">
               {pendingFiles.map((f) => (
-                <div key={f.file.name} className="flex items-center gap-2 text-sm border rounded-md px-3 py-2">
-                  <Paperclip className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                <div
+                  key={f.file.name}
+                  className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                >
+                  <Paperclip className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
                   <span className="flex-1 truncate">{f.file.name}</span>
-                  {f.uploading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+                  {f.uploading && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                  )}
                   {f.error && <span className="text-xs text-red-500">{f.error}</span>}
                   {!f.uploading && (
-                    <button type="button" onClick={() => removeFile(f.file)} className="text-muted-foreground hover:text-foreground">
+                    <button
+                      type="button"
+                      onClick={() => removeFile(f.file)}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
                       <X className="h-3.5 w-3.5" />
                     </button>
                   )}
@@ -387,7 +422,9 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
                     className="hidden"
                     onChange={handleFileSelect}
                   />
-                  <p className="text-xs text-muted-foreground">PDF, DOC, DOCX, JPG, PNG — max 10 MB each, up to 5 files</p>
+                  <p className="text-xs text-muted-foreground">
+                    PDF, DOC, DOCX, JPG, PNG — max 10 MB each, up to 5 files
+                  </p>
                 </>
               )}
             </div>
@@ -403,7 +440,9 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
                 checked={saveAsTemplate}
                 onCheckedChange={(v) => setSaveAsTemplate(!!v)}
               />
-              <Label htmlFor="saveTemplate" className="cursor-pointer">Save as template for future briefs</Label>
+              <Label htmlFor="saveTemplate" className="cursor-pointer">
+                Save as template for future briefs
+              </Label>
             </div>
             {saveAsTemplate && (
               <Input
@@ -416,7 +455,11 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={sendMutation.isPending}>
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={sendMutation.isPending}
+          >
             Cancel
           </Button>
           <Button
@@ -425,7 +468,9 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
             className="bg-orange-500 hover:bg-orange-600"
           >
             {sendMutation.isPending ? (
-              <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending…</>
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending…
+              </>
             ) : (
               "Send Brief"
             )}

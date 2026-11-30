@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/control-has-associated-label */
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -70,7 +71,13 @@ export function Ir35BookingTable() {
   const updateRow = (id: number, patch: Partial<RowState>) => {
     setRowState((prev) => ({
       ...prev,
-      [id]: { ...getRow({ booking: { id } } as any), ...prev[id], ...patch, dirty: true, saved: false },
+      [id]: {
+        ...getRow({ booking: { id } } as any),
+        ...prev[id],
+        ...patch,
+        dirty: true,
+        saved: false,
+      },
     }));
   };
 
@@ -102,14 +109,16 @@ export function Ir35BookingTable() {
   if (isLoading) {
     return (
       <div className="space-y-2">
-        {[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-12 w-full" />
+        ))}
       </div>
     );
   }
 
   if (allBookings.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground italic">
+      <p className="text-sm italic text-muted-foreground">
         No confirmed bookings yet. IR35 status can be recorded once a booking is confirmed.
       </p>
     );
@@ -119,51 +128,73 @@ export function Ir35BookingTable() {
     <div className="overflow-x-auto rounded-lg border">
       <table className="min-w-full text-sm">
         <thead>
-          <tr className="bg-gray-50 border-b">
-            <th className="px-4 py-3 text-left font-medium text-gray-600 whitespace-nowrap">Event Date</th>
-            <th className="px-4 py-3 text-left font-medium text-gray-600 whitespace-nowrap">Freelancer</th>
-            <th className="px-4 py-3 text-left font-medium text-gray-600 whitespace-nowrap">Role</th>
-            <th className="px-4 py-3 text-left font-medium text-gray-600 whitespace-nowrap">Status</th>
-            <th className="px-4 py-3 text-left font-medium text-gray-600 whitespace-nowrap">IR35 Status</th>
-            <th className="px-4 py-3 text-left font-medium text-gray-600 whitespace-nowrap min-w-[180px]">Notes</th>
-            <th className="px-4 py-3 text-left font-medium text-gray-600 whitespace-nowrap">Action</th>
+          <tr className="border-b bg-gray-50">
+            <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-600">
+              Event Date
+            </th>
+            <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-600">
+              Freelancer
+            </th>
+            <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-600">
+              Role
+            </th>
+            <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-600">
+              Status
+            </th>
+            <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-600">
+              IR35 Status
+            </th>
+            <th className="min-w-[180px] whitespace-nowrap px-4 py-3 text-left font-medium text-gray-600">
+              Notes
+            </th>
+            <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-600">
+              Action
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100">
           {allBookings.map((row) => {
             const state = getRow(row);
             const colours = IR35_COLOURS[state.ir35Status] ?? IR35_COLOURS.not_assessed;
-            const isPending = ir35Mutation.isPending && (ir35Mutation.variables as any)?.bookingId === row.booking.id;
+            const isPending =
+              ir35Mutation.isPending &&
+              (ir35Mutation.variables as any)?.bookingId === row.booking.id;
             const statusCfg = STATUS_BADGE[row.booking.status];
 
             return (
-              <tr key={row.booking.id} className="hover:bg-gray-50 transition-colors">
-                <td className="px-4 py-3 whitespace-nowrap text-gray-700">
+              <tr key={row.booking.id} className="transition-colors hover:bg-gray-50">
+                <td className="whitespace-nowrap px-4 py-3 text-gray-700">
                   {row.booking.eventDate
                     ? format(new Date(row.booking.eventDate), "dd/MM/yyyy")
                     : "—"}
                 </td>
-                <td className="px-4 py-3 whitespace-nowrap font-medium text-gray-900">
+                <td className="whitespace-nowrap px-4 py-3 font-medium text-gray-900">
                   {`${row.freelancerFirstName ?? ""} ${row.freelancerLastName ?? ""}`.trim() || "—"}
                 </td>
-                <td className="px-4 py-3 whitespace-nowrap text-gray-600">
+                <td className="whitespace-nowrap px-4 py-3 text-gray-600">
                   {row.freelancerTitle ?? row.jobTitle ?? "—"}
                 </td>
-                <td className="px-4 py-3 whitespace-nowrap">
+                <td className="whitespace-nowrap px-4 py-3">
                   {statusCfg && (
                     <Badge className={`${statusCfg.className} border-0 text-xs`}>
                       {statusCfg.label}
                     </Badge>
                   )}
                 </td>
-                <td className="px-4 py-3 whitespace-nowrap">
+                <td className="whitespace-nowrap px-4 py-3">
                   <Select
                     value={state.ir35Status}
-                    onValueChange={(val) => updateRow(row.booking.id, { ir35Status: val as Ir35Status })}
+                    onValueChange={(val) =>
+                      updateRow(row.booking.id, { ir35Status: val as Ir35Status })
+                    }
                   >
                     <SelectTrigger
-                      className="h-8 text-xs w-40"
-                      style={{ backgroundColor: colours.bg, color: colours.text, borderColor: colours.bg }}
+                      className="h-8 w-40 text-xs"
+                      style={{
+                        backgroundColor: colours.bg,
+                        color: colours.text,
+                        borderColor: colours.bg,
+                      }}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -183,7 +214,7 @@ export function Ir35BookingTable() {
                     onChange={(e) => updateRow(row.booking.id, { ir35Notes: e.target.value })}
                   />
                 </td>
-                <td className="px-4 py-3 whitespace-nowrap">
+                <td className="whitespace-nowrap px-4 py-3">
                   {state.saved && !state.dirty ? (
                     <span className="flex items-center gap-1 text-xs text-green-600">
                       <Check className="h-3.5 w-3.5" /> Saved
@@ -191,7 +222,7 @@ export function Ir35BookingTable() {
                   ) : state.dirty ? (
                     <Button
                       size="sm"
-                      className="h-7 text-xs bg-orange-500 hover:bg-orange-600"
+                      className="h-7 bg-orange-500 text-xs hover:bg-orange-600"
                       disabled={isPending}
                       onClick={() =>
                         ir35Mutation.mutate({

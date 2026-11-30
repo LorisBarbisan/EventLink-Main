@@ -1,152 +1,298 @@
 import type { Request, Response } from "express";
-import { db } from "../config/db.js";
-import { calendar_connections } from "../../../shared/schema.js";
-import { eq } from "drizzle-orm";
-import { getGoogleAuthUrl, connectGoogleCalendar } from "../services/googleCalendar.service.js";
-import { getOutlookAuthUrl, connectOutlookCalendar } from "../services/outlookCalendar.service.js";
-import { syncAllBookings } from "../services/calendarSync.service.js";
+import { db } from "../config/db";
+import { calendar_connections, freelancer_date_availability } from "@shared/schema";
+import { and, eq, gte, lte } from "drizzle-orm";
+import { createOAuthState, verifyOAuthState } from "../lib/oauth-state";
+import {
+  getGoogleAuthUrl,
+  connectGoogleCalendar,
+  fetchExternalGoogleEvents,
+} from "../services/googleCalendar.service";
+import {
+  syncAllBookings,
+  disconnectCalendar,
+  syncAvailabilityDay,
+} from "../services/calendarSync.service";
+import { SITE_URL } from "../config/site";
 
-// Simple tamper-evident state token: base64(json) — employer ID stored in session for security
-function makeStateToken(employerId: number): string {
-  return Buffer.from(JSON.stringify({ uid: employerId, ts: Date.now() })).toString("base64url");
+// ── Status ─────────────────────────────────────────────────────────────────
+
+export async function getCalendarStatus(req: Request, res: Response): Promise<void> {
+  const userId = (req as any).user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const [conn] = await db
+    .select({
+      provider: calendar_connections.provider,
+      status: calendar_connections.status,
+      last_error: calendar_connections.last_error,
+      push_bookings: calendar_connections.push_bookings,
+      push_availability: calendar_connections.push_availability,
+      read_external: calendar_connections.read_external,
+      last_write_sync_at: calendar_connections.last_write_sync_at,
+      last_read_sync_at: calendar_connections.last_read_sync_at,
+    })
+    .from(calendar_connections)
+    .where(eq(calendar_connections.user_id, userId))
+    .limit(1);
+
+  res.json({ connected: !!conn, connection: conn ?? null });
 }
 
-function parseStateToken(state: string): number | null {
+// ── Google OAuth ────────────────────────────────────────────────────────────
+
+export function initiateGoogleConnect(req: Request, res: Response): void {
+  const userId = (req as any).user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const state = createOAuthState(res, { uid: userId, purpose: "calendar" });
+  res.redirect(getGoogleAuthUrl(state));
+}
+
+export async function googleCallback(req: Request, res: Response): Promise<void> {
+  const { ok, payload } = verifyOAuthState(req, res);
+  const code = req.query.code as string | undefined;
+
+  if (!ok || !code || payload.purpose !== "calendar") {
+    res.redirect(`${SITE_URL}/dashboard?tab=books&section=calendar&calError=invalid_state`);
+    return;
+  }
+
   try {
-    const { uid, ts } = JSON.parse(Buffer.from(state, "base64url").toString());
-    // Expire after 10 minutes
-    if (Date.now() - ts > 10 * 60 * 1000) return null;
-    return typeof uid === "number" ? uid : null;
-  } catch {
-    return null;
+    await connectGoogleCalendar(payload.uid as number, code);
+    await syncAllBookings(payload.uid as number);
+    res.redirect(`${SITE_URL}/dashboard?tab=books&section=calendar&calSuccess=google`);
+  } catch (err) {
+    console.error("[calendar] Google connect failed:", err);
+    res.redirect(`${SITE_URL}/dashboard?tab=books&section=calendar&calError=google_connect`);
   }
 }
 
-// GET /api/calendar/debug — temporary, shows what redirect URI the server will use
-export const debugCalendar = (req: Request, res: Response) => {
-  const host = req.headers["x-forwarded-host"] || req.headers.host;
-  const proto = req.headers["x-forwarded-proto"] || "https";
-  const envVar = process.env.GOOGLE_CALENDAR_REDIRECT_URI;
-  const appUrl = process.env.APP_URL;
-  const derived = `${proto}://${host}/api/calendar/google/callback`;
-  const testUrl = getGoogleAuthUrl("test-state", req);
-  return res.json({
-    GOOGLE_CALENDAR_REDIRECT_URI: envVar || "(not set)",
-    APP_URL: appUrl || "(not set)",
-    GOOGLE_CLIENT_ID_SET: !!process.env.GOOGLE_CLIENT_ID,
-    GOOGLE_CLIENT_SECRET_SET: !!process.env.GOOGLE_CLIENT_SECRET,
-    x_forwarded_host: req.headers["x-forwarded-host"] || "(not set)",
-    host_header: req.headers.host || "(not set)",
-    redirect_uri_that_will_be_used: envVar || derived,
-    generated_auth_url: testUrl,
-  });
-};
+// ── Manual sync ─────────────────────────────────────────────────────────────
 
-// GET /api/calendar/status
-export const getCalendarStatus = async (req: Request, res: Response) => {
-  try {
-    const employerId = req.user?.id;
-    if (!employerId) return res.status(401).json({ error: "Unauthorised" });
-    const [conn] = await db
-      .select({
-        provider: calendar_connections.provider,
-        connectedAt: calendar_connections.connectedAt,
-      })
-      .from(calendar_connections)
-      .where(eq(calendar_connections.employerId, employerId));
-    return res.json({
-      connected: !!conn,
-      provider: conn?.provider ?? null,
-      connectedAt: conn?.connectedAt ?? null,
-    });
-  } catch {
-    return res.status(500).json({ error: "Internal server error" });
+export async function triggerSync(req: Request, res: Response): Promise<void> {
+  const userId = (req as any).user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
-};
 
-// GET /api/calendar/google/connect
-// Returns JSON { url } so the frontend can redirect with its auth header intact
-export const connectGoogle = async (req: Request, res: Response) => {
   try {
-    if (!req.user?.id) return res.status(401).json({ error: "Unauthorised" });
-    const state = makeStateToken(req.user.id);
-    const url = getGoogleAuthUrl(state, req);
-    return res.json({ url });
-  } catch {
-    return res.status(500).json({ error: "Internal server error" });
+    await syncAllBookings(userId);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[calendar] Sync failed:", err);
+    res.status(500).json({ error: "Sync failed" });
   }
-};
+}
 
-// GET /api/calendar/google/callback — public, OAuth redirect target
-export const googleCallback = async (req: Request, res: Response) => {
-  try {
-    const state = req.query.state as string | undefined;
-    const employerId = state ? parseStateToken(state) : null;
-    if (!employerId) return res.redirect("/dashboard?tab=calendar&error=auth");
-    const code = req.query.code as string;
-    if (!code) return res.redirect("/dashboard?tab=calendar&error=no_code");
-    await connectGoogleCalendar(employerId, code, req);
-    return res.redirect("/dashboard?tab=calendar&connected=google");
-  } catch (err: any) {
-    console.error("Google calendar callback error:", err.message, err.stack);
-    const errorCode = encodeURIComponent(err.message?.slice(0, 80) ?? "unknown");
-    return res.redirect(`/dashboard?tab=calendar&error=connect_failed&detail=${errorCode}`);
+// ── Disconnect ──────────────────────────────────────────────────────────────
+
+export async function disconnect(req: Request, res: Response): Promise<void> {
+  const userId = (req as any).user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
-};
 
-// GET /api/calendar/outlook/connect
-// Returns JSON { url } so the frontend can redirect with its auth header intact
-export const connectOutlook = async (req: Request, res: Response) => {
   try {
-    if (!req.user?.id) return res.status(401).json({ error: "Unauthorised" });
-    const state = makeStateToken(req.user.id);
-    const url = getOutlookAuthUrl(state);
-    return res.json({ url });
-  } catch {
-    return res.status(500).json({ error: "Internal server error" });
+    await disconnectCalendar(userId);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[calendar] Disconnect failed:", err);
+    res.status(500).json({ error: "Disconnect failed" });
   }
-};
+}
 
-// GET /api/calendar/outlook/callback — public, OAuth redirect target
-export const outlookCallback = async (req: Request, res: Response) => {
-  try {
-    const state = req.query.state as string | undefined;
-    const employerId = state ? parseStateToken(state) : null;
-    if (!employerId) return res.redirect("/dashboard?tab=calendar&error=auth");
-    const code = req.query.code as string;
-    if (!code) return res.redirect("/dashboard?tab=calendar&error=no_code");
-    await connectOutlookCalendar(employerId, code);
-    return res.redirect("/dashboard?tab=calendar&connected=outlook");
-  } catch (err: any) {
-    console.error("Outlook calendar callback error:", err.message);
-    return res.redirect("/dashboard?tab=calendar&error=connect_failed");
+// ── Update preferences ──────────────────────────────────────────────────────
+
+export async function updatePreferences(req: Request, res: Response): Promise<void> {
+  const userId = (req as any).user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
-};
 
-// POST /api/calendar/sync — manual full sync
-export const syncCalendar = async (req: Request, res: Response) => {
+  const { push_bookings, push_availability, read_external } = req.body as {
+    push_bookings?: boolean;
+    push_availability?: boolean;
+    read_external?: boolean;
+  };
+
+  await db
+    .update(calendar_connections)
+    .set({
+      ...(push_bookings !== undefined && { push_bookings }),
+      ...(push_availability !== undefined && { push_availability }),
+      ...(read_external !== undefined && { read_external }),
+      updated_at: new Date(),
+    })
+    .where(eq(calendar_connections.user_id, userId));
+
+  res.json({ ok: true });
+}
+
+// ── Webhook handlers ────────────────────────────────────────────────────────
+
+export async function googleWebhookHandler(req: Request, res: Response): Promise<void> {
+  // Google sends a sync notification; acknowledge immediately then trigger read sync
+  res.status(200).send();
+
+  const channelId = req.headers["x-goog-channel-id"] as string | undefined;
+  if (!channelId) return;
+
+  // Find the connection by channel id
+  const [conn] = await db
+    .select({ user_id: calendar_connections.user_id })
+    .from(calendar_connections)
+    .where(eq(calendar_connections.webhook_channel_id, channelId))
+    .limit(1);
+
+  if (!conn) return;
+
   try {
-    const employerId = req.user?.id;
-    if (!employerId) return res.status(401).json({ error: "Unauthorised" });
-    const results = await syncAllBookings(employerId);
-    return res.json({ success: true, ...results });
-  } catch (err: any) {
-    console.error("Calendar sync error:", err.message);
-    if (err.message === "No calendar connected") {
-      return res.status(400).json({ error: err.message });
+    const { readExternalEvents } = await import("../services/calendarSync.service");
+    await readExternalEvents(conn.user_id);
+  } catch (err) {
+    console.error("[calendar] Google webhook read failed:", err);
+  }
+}
+
+// ── Availability ────────────────────────────────────────────────────────────
+
+export async function listAvailability(req: Request, res: Response): Promise<void> {
+  const userId = (req as any).user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const { from, to } = req.query as { from?: string; to?: string };
+
+  const query = db
+    .select()
+    .from(freelancer_date_availability)
+    .where(eq(freelancer_date_availability.freelancer_id, userId));
+
+  const rows = await (from && to
+    ? db
+        .select()
+        .from(freelancer_date_availability)
+        .where(
+          and(
+            eq(freelancer_date_availability.freelancer_id, userId),
+            gte(freelancer_date_availability.date, from),
+            lte(freelancer_date_availability.date, to)
+          )
+        )
+    : query);
+
+  res.json(rows);
+}
+
+export async function setAvailability(req: Request, res: Response): Promise<void> {
+  const userId = (req as any).user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const { date, status, note } = req.body as {
+    date: string;
+    status: "available" | "tentative" | "unavailable";
+    note?: string;
+  };
+
+  if (!date || !status) {
+    res.status(400).json({ error: "date and status are required" });
+    return;
+  }
+
+  const [row] = await db
+    .insert(freelancer_date_availability)
+    .values({ freelancer_id: userId, date, status, note: note ?? null })
+    .onConflictDoUpdate({
+      target: [freelancer_date_availability.freelancer_id, freelancer_date_availability.date],
+      set: { status, note: note ?? null, updated_at: new Date() },
+    })
+    .returning();
+
+  // Push to calendar if status is unavailable (and optionally tentative - user preference)
+  if (status === "unavailable") {
+    // Look for existing calendar event id in a simple per-user JSON store (use booking_event_ids pattern)
+    const eventId = await syncAvailabilityDay(userId, date, null);
+    // Store the returned event id for later delete/update (future enhancement)
+    console.log(`[calendar] Availability ${date} -> eventId: ${eventId}`);
+  }
+
+  res.json(row);
+}
+
+// ── External Google Calendar events ────────────────────────────────────────
+
+export async function getExternalEvents(req: Request, res: Response): Promise<void> {
+  const userId = (req as any).user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const [conn] = await db
+    .select({
+      read_external: calendar_connections.read_external,
+      provider: calendar_connections.provider,
+    })
+    .from(calendar_connections)
+    .where(eq(calendar_connections.user_id, userId))
+    .limit(1);
+
+  if (!conn?.read_external) {
+    res.json([]);
+    return;
+  }
+
+  const { from, to } = req.query as { from?: string; to?: string };
+  if (!from || !to) {
+    res.status(400).json({ error: "from and to query params are required" });
+    return;
+  }
+
+  try {
+    if (conn.provider === "google") {
+      const events = await fetchExternalGoogleEvents(userId, from, to);
+      res.json(events);
+    } else {
+      res.json([]);
     }
-    return res.status(500).json({ error: "Internal server error" });
+  } catch (err) {
+    console.error("[calendar] fetchExternalGoogleEvents failed:", err);
+    res.status(500).json({ error: "Failed to fetch external events" });
   }
-};
+}
 
-// DELETE /api/calendar/disconnect
-export const disconnectCalendar = async (req: Request, res: Response) => {
-  try {
-    const employerId = req.user?.id;
-    if (!employerId) return res.status(401).json({ error: "Unauthorised" });
-    await db.delete(calendar_connections).where(eq(calendar_connections.employerId, employerId));
-    return res.json({ success: true });
-  } catch {
-    return res.status(500).json({ error: "Internal server error" });
+export async function deleteAvailability(req: Request, res: Response): Promise<void> {
+  const userId = (req as any).user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
-};
+
+  const { date } = req.params;
+
+  await db
+    .delete(freelancer_date_availability)
+    .where(
+      and(
+        eq(freelancer_date_availability.freelancer_id, userId),
+        eq(freelancer_date_availability.date, date)
+      )
+    );
+
+  res.json({ ok: true });
+}

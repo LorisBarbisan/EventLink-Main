@@ -47,7 +47,7 @@ function formatBytes(bytes: number) {
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="grid grid-cols-3 gap-2 py-2.5 border-b border-gray-100 last:border-0">
+    <div className="grid grid-cols-3 gap-2 border-b border-gray-100 py-2.5 last:border-0">
       <span className="text-sm font-medium text-gray-500">{label}</span>
       <span className="col-span-2 text-sm text-gray-900">{value}</span>
     </div>
@@ -79,7 +79,7 @@ export default function BriefAcknowledgePage() {
   // Loading
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
       </div>
     );
@@ -88,10 +88,10 @@ export default function BriefAcknowledgePage() {
   // Not found
   if (isError || !data) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4 text-center">
-        <FileText className="h-12 w-12 text-gray-300 mb-4" />
-        <h1 className="text-xl font-semibold text-gray-700 mb-2">Brief not found</h1>
-        <p className="text-gray-500 text-sm">This brief link is invalid or has expired.</p>
+      <div className="flex min-h-screen flex-col items-center justify-center px-4 text-center">
+        <FileText className="mb-4 h-12 w-12 text-gray-300" />
+        <h1 className="mb-2 text-xl font-semibold text-gray-700">Brief not found</h1>
+        <p className="text-sm text-gray-500">This brief link is invalid or has expired.</p>
       </div>
     );
   }
@@ -101,10 +101,10 @@ export default function BriefAcknowledgePage() {
   // Already acknowledged (before user submits this session)
   if (brief.status === "acknowledged" && !confirmed) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4 text-center">
-        <CheckCircle2 className="h-16 w-16 text-green-500 mb-4" />
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">Already acknowledged</h1>
-        <p className="text-gray-500 mb-2">You have already acknowledged this brief.</p>
+      <div className="flex min-h-screen flex-col items-center justify-center px-4 text-center">
+        <CheckCircle2 className="mb-4 h-16 w-16 text-green-500" />
+        <h1 className="mb-2 text-2xl font-bold text-gray-900">Already acknowledged</h1>
+        <p className="mb-2 text-gray-500">You have already acknowledged this brief.</p>
         {brief.acknowledgedAt && (
           <p className="text-sm text-gray-400">
             Acknowledged on {format(new Date(brief.acknowledgedAt), "d MMMM yyyy 'at' HH:mm")}
@@ -117,10 +117,10 @@ export default function BriefAcknowledgePage() {
   // Successfully confirmed this session
   if (confirmed) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4 text-center">
-        <CheckCircle2 className="h-16 w-16 text-green-500 mb-4" />
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">Brief acknowledged</h1>
-        <p className="text-gray-500 mb-1">{employerName} has been notified.</p>
+      <div className="flex min-h-screen flex-col items-center justify-center px-4 text-center">
+        <CheckCircle2 className="mb-4 h-16 w-16 text-green-500" />
+        <h1 className="mb-2 text-2xl font-bold text-gray-900">Brief acknowledged</h1>
+        <p className="mb-1 text-gray-500">{employerName} has been notified.</p>
         <p className="text-sm text-gray-400">You can close this page.</p>
         <div className="mt-8 text-xs text-gray-300">EventLink — The UK Events Industry Network</div>
       </div>
@@ -132,19 +132,23 @@ export default function BriefAcknowledgePage() {
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
       <div className="bg-[#1E3A5F] py-6 text-center">
-        <h1 className="text-white text-2xl font-bold">EventLink</h1>
+        <h1 className="text-2xl font-bold text-white">EventLink</h1>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 py-8 space-y-6">
+      <div className="mx-auto max-w-2xl space-y-6 px-4 py-8">
         <div className="text-center">
           <h2 className="text-xl font-bold text-gray-900">Job Brief from {employerName}</h2>
-          <p className="text-gray-500 text-sm mt-1">Please read carefully and confirm you have understood it.</p>
+          <p className="mt-1 text-sm text-gray-500">
+            Please read carefully and confirm you have understood it.
+          </p>
         </div>
 
         {/* Core details card */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-5 py-3 bg-gray-50 border-b border-gray-200">
-            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Event Details</h3>
+        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+          <div className="border-b border-gray-200 bg-gray-50 px-5 py-3">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-700">
+              Event Details
+            </h3>
           </div>
           <div className="px-5 py-1">
             <DetailRow label="Event" value={brief.eventTitle} />
@@ -158,51 +162,53 @@ export default function BriefAcknowledgePage() {
 
         {/* Dress code */}
         {brief.dresscode && (
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-5 py-4">
-            <h3 className="text-sm font-semibold text-gray-700 mb-2">Dress Code</h3>
+          <div className="rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm">
+            <h3 className="mb-2 text-sm font-semibold text-gray-700">Dress Code</h3>
             <p className="text-sm text-gray-600">{brief.dresscode}</p>
           </div>
         )}
 
         {/* Parking */}
         {brief.parkingInfo && (
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-5 py-4">
-            <h3 className="text-sm font-semibold text-gray-700 mb-2">Parking</h3>
+          <div className="rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm">
+            <h3 className="mb-2 text-sm font-semibold text-gray-700">Parking</h3>
             <p className="text-sm text-gray-600">{brief.parkingInfo}</p>
           </div>
         )}
 
         {/* Contact on the day */}
         {brief.contactOnDay && (
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-5 py-4">
-            <h3 className="text-sm font-semibold text-gray-700 mb-2">Contact on the Day</h3>
+          <div className="rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm">
+            <h3 className="mb-2 text-sm font-semibold text-gray-700">Contact on the Day</h3>
             <p className="text-sm text-gray-600">{brief.contactOnDay}</p>
           </div>
         )}
 
         {/* Schedule */}
         {brief.scheduleNotes && (
-          <div className="bg-blue-50 rounded-xl border border-blue-100 px-5 py-4">
-            <h3 className="text-sm font-semibold text-blue-800 mb-2">Schedule / Running Order</h3>
-            <p className="text-sm text-blue-700 whitespace-pre-line">{brief.scheduleNotes}</p>
+          <div className="rounded-xl border border-blue-100 bg-blue-50 px-5 py-4">
+            <h3 className="mb-2 text-sm font-semibold text-blue-800">Schedule / Running Order</h3>
+            <p className="whitespace-pre-line text-sm text-blue-700">{brief.scheduleNotes}</p>
           </div>
         )}
 
         {/* Additional info */}
         {brief.details && (
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-5 py-4">
-            <h3 className="text-sm font-semibold text-gray-700 mb-2">Additional Information</h3>
-            <p className="text-sm text-gray-600 whitespace-pre-line">{brief.details}</p>
+          <div className="rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm">
+            <h3 className="mb-2 text-sm font-semibold text-gray-700">Additional Information</h3>
+            <p className="whitespace-pre-line text-sm text-gray-600">{brief.details}</p>
           </div>
         )}
 
         {/* Attachments */}
         {brief.attachments.length > 0 && (
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="px-5 py-3 bg-gray-50 border-b border-gray-200">
-              <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Attachments</h3>
+          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+            <div className="border-b border-gray-200 bg-gray-50 px-5 py-3">
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-700">
+                Attachments
+              </h3>
             </div>
-            <div className="px-5 py-3 space-y-2">
+            <div className="space-y-2 px-5 py-3">
               {brief.attachments.map((att) => (
                 <a
                   key={att.id}
@@ -213,7 +219,9 @@ export default function BriefAcknowledgePage() {
                 >
                   <Download className="h-4 w-4 flex-shrink-0" />
                   <span className="flex-1 truncate">{att.originalFilename}</span>
-                  <span className="text-xs text-gray-400 flex-shrink-0">{formatBytes(att.fileSize)}</span>
+                  <span className="flex-shrink-0 text-xs text-gray-400">
+                    {formatBytes(att.fileSize)}
+                  </span>
                 </a>
               ))}
             </div>
@@ -221,7 +229,7 @@ export default function BriefAcknowledgePage() {
         )}
 
         {/* Acknowledgement form */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-5 py-6 space-y-4">
+        <div className="space-y-4 rounded-xl border border-gray-200 bg-white px-5 py-6 shadow-sm">
           <div className="space-y-1.5">
             <Label htmlFor="note" className="text-sm text-gray-600">
               Add a message (optional)
@@ -237,17 +245,19 @@ export default function BriefAcknowledgePage() {
           <Button
             onClick={() => ackMutation.mutate()}
             disabled={ackMutation.isPending}
-            className="w-full bg-green-600 hover:bg-green-700 text-white py-3 text-base font-semibold"
+            className="w-full bg-green-600 py-3 text-base font-semibold text-white hover:bg-green-700"
           >
             {ackMutation.isPending ? (
-              <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Confirming…</>
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Confirming…
+              </>
             ) : (
               "I have read and understood this brief"
             )}
           </Button>
         </div>
 
-        <div className="text-center text-xs text-gray-400 pb-8">
+        <div className="pb-8 text-center text-xs text-gray-400">
           EventLink — The UK Events Industry Network
         </div>
       </div>

@@ -1,9 +1,4 @@
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -64,7 +59,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
   if (isJob) {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="w-full sm:max-w-md overflow-y-auto">
+        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
               <Briefcase className="h-4 w-4 text-muted-foreground" />
@@ -73,14 +68,14 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
           </SheetHeader>
           <div className="mt-6 space-y-5">
             <div>
-              <h3 className="font-semibold text-lg leading-tight">{event.title}</h3>
+              <h3 className="text-lg font-semibold leading-tight">{event.title}</h3>
               {event.company_name && (
-                <p className="text-sm text-muted-foreground mt-0.5">{event.company_name}</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">{event.company_name}</p>
               )}
             </div>
 
             <Badge
-              className={`text-xs border ${STATUS_COLOURS[event.status] ?? "bg-gray-100 text-gray-600"}`}
+              className={`border text-xs ${STATUS_COLOURS[event.status] ?? "bg-gray-100 text-gray-600"}`}
               variant="outline"
             >
               {(event.status ?? "unknown").charAt(0).toUpperCase() + (event.status ?? "").slice(1)}
@@ -110,14 +105,18 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
               {(event.start_time || event.end_time) && (
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <Clock className="h-4 w-4 flex-shrink-0" />
-                  <span>{event.start_time}{event.end_time ? ` – ${event.end_time}` : ""}</span>
+                  <span>
+                    {event.start_time}
+                    {event.end_time ? ` – ${event.end_time}` : ""}
+                  </span>
                 </div>
               )}
               {(event.application_count != null || event.hired_count != null) && (
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <Users className="h-4 w-4 flex-shrink-0" />
                   <span>
-                    {event.application_count ?? 0} application{event.application_count !== 1 ? "s" : ""}
+                    {event.application_count ?? 0} application
+                    {event.application_count !== 1 ? "s" : ""}
                     {event.hired_count > 0 && ` · ${event.hired_count} hired`}
                   </span>
                 </div>
@@ -128,8 +127,8 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
               <>
                 <Separator />
                 <div>
-                  <p className="text-xs font-medium text-muted-foreground mb-1">Description</p>
-                  <p className="text-sm whitespace-pre-wrap">{event.description}</p>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">Description</p>
+                  <p className="whitespace-pre-wrap text-sm">{event.description}</p>
                 </div>
               </>
             )}
@@ -146,7 +145,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
                   onOpenChange(false);
                 }}
               >
-                <FileText className="h-3.5 w-3.5 mr-1.5" />
+                <FileText className="mr-1.5 h-3.5 w-3.5" />
                 View Job Details
               </Button>
               <Button
@@ -158,7 +157,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
                   onOpenChange(false);
                 }}
               >
-                <Users className="h-3.5 w-3.5 mr-1.5" />
+                <Users className="mr-1.5 h-3.5 w-3.5" />
                 View Applications
               </Button>
               <Button
@@ -170,7 +169,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
                   onOpenChange(false);
                 }}
               >
-                <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+                <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
                 Go to My Jobs
               </Button>
             </div>
@@ -186,7 +185,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="w-full sm:max-w-md overflow-y-auto">
+        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
               <User className="h-4 w-4 text-muted-foreground" />
@@ -197,18 +196,20 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
             <div>
               {freelancerId ? (
                 <button
-                  className="text-left group"
+                  className="group text-left"
                   onClick={() => {
                     openProfile(freelancerId);
                     onOpenChange(false);
                   }}
                 >
-                  <h3 className="font-semibold text-lg text-blue-600 group-hover:underline">
+                  <h3 className="text-lg font-semibold text-blue-600 group-hover:underline">
                     {event.freelancerName || "Unnamed Freelancer"}
                   </h3>
                 </button>
               ) : (
-                <h3 className="font-semibold text-lg">{event.freelancerName || "Unnamed Freelancer"}</h3>
+                <h3 className="text-lg font-semibold">
+                  {event.freelancerName || "Unnamed Freelancer"}
+                </h3>
               )}
               {event.freelancerTitle && (
                 <p className="text-sm text-muted-foreground">{event.freelancerTitle}</p>
@@ -216,7 +217,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
             </div>
 
             <Badge
-              className={`text-xs border ${STATUS_COLOURS[event.status] ?? "bg-gray-100 text-gray-600"}`}
+              className={`border text-xs ${STATUS_COLOURS[event.status] ?? "bg-gray-100 text-gray-600"}`}
               variant="outline"
             >
               {(event.status ?? "unknown").charAt(0).toUpperCase() + (event.status ?? "").slice(1)}
@@ -254,7 +255,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
                   <Briefcase className="h-4 w-4 flex-shrink-0" />
                   {event.jobId ? (
                     <button
-                      className="text-blue-600 hover:underline text-left"
+                      className="text-left text-blue-600 hover:underline"
                       onClick={() => {
                         openJobDetail(event.jobId);
                         onOpenChange(false);
@@ -273,7 +274,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
               <>
                 <Separator />
                 <div>
-                  <p className="text-xs font-medium text-muted-foreground mb-1">Notes</p>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">Notes</p>
                   <p className="text-sm">{event.employerNotes}</p>
                 </div>
               </>
@@ -292,7 +293,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
                     onOpenChange(false);
                   }}
                 >
-                  <User className="h-3.5 w-3.5 mr-1.5" />
+                  <User className="mr-1.5 h-3.5 w-3.5" />
                   View Freelancer Profile
                 </Button>
               )}
@@ -305,7 +306,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
                   onOpenChange(false);
                 }}
               >
-                <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+                <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
                 Go to Bookings
               </Button>
               <Button
@@ -317,7 +318,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
                   onOpenChange(false);
                 }}
               >
-                <Users className="h-3.5 w-3.5 mr-1.5" />
+                <Users className="mr-1.5 h-3.5 w-3.5" />
                 Go to My Crew
               </Button>
               {event.status !== "cancelled" && event.status !== "completed" && (
@@ -330,7 +331,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
                     setCancelOpen(true);
                   }}
                 >
-                  <XCircle className="h-3.5 w-3.5 mr-1.5" />
+                  <XCircle className="mr-1.5 h-3.5 w-3.5" />
                   Cancel Booking
                 </Button>
               )}
@@ -338,11 +339,7 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
           </div>
         </SheetContent>
       </Sheet>
-      <CancelBookingConfirmModal
-        open={cancelOpen}
-        onOpenChange={setCancelOpen}
-        booking={event}
-      />
+      <CancelBookingConfirmModal open={cancelOpen} onOpenChange={setCancelOpen} booking={event} />
     </>
   );
 }

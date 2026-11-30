@@ -23,6 +23,7 @@ interface FreelancerBookingResult {
     venueAddress: string | null;
     cancellationReason: string | null;
     cancelledBy: string | null;
+    reported_at: string | null;
     createdAt: string;
     updatedAt: string;
   };
@@ -33,10 +34,12 @@ interface FreelancerBookingResult {
     eventDate: string | null;
     payRate: string | null;
   };
+  isDirectOffer?: boolean;
   employer: {
     id: number;
     firstName: string;
     lastName: string;
+    email: string | null;
     companyName: string | null;
     profilePicture: string | null;
   };
@@ -83,7 +86,9 @@ function IcalSubscribeButton() {
 export default function MyJobs() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const [activeFilter, setActiveFilter] = useState<BookingStatus | "all">("all");
+  const [activeFilter, setActiveFilter] = useState<BookingStatus | "all" | "active" | "past">(
+    "active"
+  );
 
   // Docs modal state
   const [docsJobId, setDocsJobId] = useState<number | null>(null);
@@ -115,6 +120,58 @@ export default function MyJobs() {
       queryClient.invalidateQueries({ queryKey: ["/api/bookings/freelancer"] });
     },
   });
+
+  const acceptMutation = useMutation({
+    mutationFn: async (bookingId: number) => {
+      return apiRequest(`/api/bookings/${bookingId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "confirmed", note: "Accepted by freelancer" }),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/freelancer"] });
+      toast({ title: "Offer accepted", description: "It's now a confirmed booking." });
+    },
+    onError: () => toast({ title: "Couldn't accept the offer", variant: "destructive" }),
+  });
+
+  const declineMutation = useMutation({
+    mutationFn: async (bookingId: number) => {
+      return apiRequest(`/api/bookings/${bookingId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "cancelled",
+          cancellationReason: "Declined by freelancer",
+        }),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/freelancer"] });
+      toast({ title: "Offer declined" });
+    },
+    onError: () => toast({ title: "Couldn't decline the offer", variant: "destructive" }),
+  });
+
+  const reportMutation = useMutation({
+    mutationFn: async ({ bookingId, reason }: { bookingId: number; reason: string }) => {
+      return apiRequest(`/api/bookings/${bookingId}/report`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/freelancer"] });
+      toast({ title: "Offer reported", description: "Thanks — an admin will take a look." });
+    },
+    onError: () => toast({ title: "Couldn't report the offer", variant: "destructive" }),
+  });
+
+  const handleReport = (bookingId: number) => {
+    const reason = window.prompt("What's wrong with this offer? (optional)");
+    // Cancelling the prompt returns null; an empty string is a valid "no reason".
+    if (reason === null) return;
+    reportMutation.mutate({ bookingId, reason });
+  };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -196,7 +253,13 @@ export default function MyJobs() {
   };
 
   const filtered =
-    bookings?.filter((r) => activeFilter === "all" || r.booking.status === activeFilter) ?? [];
+    bookings?.filter((r) => {
+      if (activeFilter === "all") return true;
+      if (activeFilter === "active")
+        return ["enquired", "confirmed", "briefed"].includes(r.booking.status);
+      if (activeFilter === "past") return ["completed", "cancelled"].includes(r.booking.status);
+      return r.booking.status === activeFilter;
+    }) ?? [];
 
   const upcoming = filtered.filter(
     (r) =>
@@ -223,21 +286,19 @@ export default function MyJobs() {
 
       {/* Filter tabs */}
       <div className="mb-6 flex gap-1 overflow-x-auto rounded-lg bg-gray-100 p-1">
-        {(["all", "enquired", "confirmed", "briefed", "completed", "cancelled"] as const).map(
-          (f) => (
-            <button
-              key={f}
-              onClick={() => setActiveFilter(f)}
-              className={`flex-shrink-0 rounded-md px-3 py-1.5 text-sm font-medium capitalize transition-colors ${
-                activeFilter === f
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-700"
-              }`}
-            >
-              {f}
-            </button>
-          )
-        )}
+        {(["active", "all", "enquired", "confirmed", "briefed", "past"] as const).map((f) => (
+          <button
+            key={f}
+            onClick={() => setActiveFilter(f)}
+            className={`flex-shrink-0 rounded-md px-3 py-1.5 text-sm font-medium capitalize transition-colors ${
+              activeFilter === f
+                ? "bg-white text-gray-900 shadow-sm"
+                : "text-gray-500 hover:text-gray-700"
+            }`}
+          >
+            {f}
+          </button>
+        ))}
       </div>
 
       {isLoading ? (
@@ -282,11 +343,35 @@ export default function MyJobs() {
                     </p>
                   </div>
                   <span
+                    data-help={`bookings.status.${booking.status}`}
                     className={`flex-shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${statusConfig.bg} ${statusConfig.color}`}
                   >
                     {statusConfig.label}
                   </span>
                 </div>
+
+                {result.isDirectOffer && (
+                  <div
+                    data-help="jobs.offer.about"
+                    className="mb-3 inline-flex items-center gap-1 rounded-full bg-purple-100 px-2.5 py-1 text-xs font-medium text-purple-700"
+                  >
+                    📩 Sent to you directly
+                  </div>
+                )}
+                {result.isDirectOffer &&
+                  (booking.reported_at ? (
+                    <span className="mb-3 ml-2 inline-flex items-center text-xs text-gray-400">
+                      Reported
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => handleReport(booking.id)}
+                      disabled={reportMutation.isPending}
+                      className="mb-3 ml-2 text-xs text-gray-400 underline-offset-2 hover:text-gray-600 hover:underline disabled:opacity-50"
+                    >
+                      Report
+                    </button>
+                  ))}
 
                 {/* Employer info */}
                 <div className="mb-3 flex items-center gap-2">
@@ -303,9 +388,16 @@ export default function MyJobs() {
                       </div>
                     )}
                   </div>
-                  <p className="text-sm text-gray-600">
-                    {employer.companyName || `${employer.firstName} ${employer.lastName}`}
-                  </p>
+                  <div className="min-w-0 text-sm">
+                    <p className="text-gray-600">
+                      {employer.companyName || `${employer.firstName} ${employer.lastName}`}
+                    </p>
+                    {result.isDirectOffer && employer.email && (
+                      <p className="truncate text-xs text-gray-400" title="Verified email">
+                        {employer.email}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 {/* Booking details */}
@@ -343,24 +435,47 @@ export default function MyJobs() {
 
                 {/* Docs button — shown for all non-cancelled bookings */}
                 {booking.status !== "cancelled" && (
-                  <button
-                    onClick={() => {
-                      setDocsJobId(job.id);
-                      setDocsJobTitle(job.title);
-                    }}
-                    className="mb-2 mt-1 inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100"
-                  >
-                    📎 Docs
-                  </button>
+                  <div className="mb-2 mt-1 flex flex-wrap gap-2">
+                    <button
+                      onClick={() => {
+                        setDocsJobId(job.id);
+                        setDocsJobTitle(job.title);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100"
+                    >
+                      📎 Docs
+                    </button>
+                  </div>
                 )}
 
-                {["enquired", "confirmed"].includes(booking.status) && (
-                  <button
-                    onClick={() => cancelMutation.mutate(booking.id)}
-                    className="mt-2 block text-sm text-gray-400 transition-colors hover:text-red-600"
-                  >
-                    Cancel this booking
-                  </button>
+                {booking.status === "enquired" && result.isDirectOffer ? (
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      data-help="jobs.offer.accept"
+                      onClick={() => acceptMutation.mutate(booking.id)}
+                      disabled={acceptMutation.isPending}
+                      className="flex-1 rounded-lg bg-gradient-to-r from-purple-600 to-purple-800 px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      data-help="jobs.offer.decline"
+                      onClick={() => declineMutation.mutate(booking.id)}
+                      disabled={declineMutation.isPending}
+                      className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                ) : (
+                  ["enquired", "confirmed"].includes(booking.status) && (
+                    <button
+                      onClick={() => cancelMutation.mutate(booking.id)}
+                      className="mt-2 block text-sm text-gray-400 transition-colors hover:text-red-600"
+                    >
+                      Cancel this booking
+                    </button>
+                  )
                 )}
               </div>
             );
@@ -394,14 +509,20 @@ export default function MyJobs() {
               </div>
             )}
             <div className="mb-5">
-              <label className="mb-2 block text-sm font-medium text-gray-700">Document type</label>
+              <label
+                htmlFor="myjobs-document-type-367"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Document type
+              </label>
               <select
+                id="myjobs-document-type-367"
                 value={docType}
                 onChange={(e) => {
                   setDocType(e.target.value);
                   setCustomDocName("");
                 }}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-base md:text-sm"
               >
                 <option value="invoice">Invoice</option>
                 <option value="travel_receipt">Travel Receipt</option>
@@ -420,7 +541,7 @@ export default function MyJobs() {
                   value={customDocName}
                   onChange={(e) => setCustomDocName(e.target.value)}
                   placeholder="Enter document name..."
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-orange-400 md:text-sm"
                   maxLength={60}
                 />
               </div>

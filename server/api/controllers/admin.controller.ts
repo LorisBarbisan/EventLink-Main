@@ -1,12 +1,19 @@
 import type { Request, Response } from "express";
-import ExcelJS from "exceljs";
+import { ukDate, ukToday } from "@shared/job-dates";
+import {
+  addTypedSheet,
+  createWorkbook,
+  streamWorkbook,
+  type ColSpec,
+  type ColType,
+} from "../utils/xlsx";
 import { storage } from "../../storage";
-import { generateJWTToken } from "../utils/auth.util";
-import { sendContactReplyEmail } from "../utils/emailService";
+import { sendContactReplyEmail, sendEmail } from "../utils/emailService";
 import { emailService } from "../utils/emailNotificationService";
 import { db } from "../config/db";
 import { teamMembers, users } from "../../../shared/schema";
 import { eq } from "drizzle-orm";
+import { SITE_URL } from "../config/site";
 
 // Get all feedback (admin only)
 export async function getAllFeedback(req: Request, res: Response) {
@@ -34,7 +41,10 @@ export async function getFeedbackStats(req: Request, res: Response) {
 // Update feedback status (admin only)
 export async function updateFeedbackStatus(req: Request, res: Response) {
   try {
-    const feedbackId = parseInt(req.params.id);
+    const feedbackId = Number(req.params.id);
+    if (!Number.isInteger(feedbackId) || feedbackId <= 0) {
+      return res.status(400).json({ error: "Invalid feedback id" });
+    }
     const { status } = req.body;
 
     if (!["pending", "in_review", "resolved", "closed"].includes(status)) {
@@ -52,7 +62,10 @@ export async function updateFeedbackStatus(req: Request, res: Response) {
 // Add admin response to feedback (admin only)
 export async function addFeedbackResponse(req: Request, res: Response) {
   try {
-    const feedbackId = parseInt(req.params.id);
+    const feedbackId = Number(req.params.id);
+    if (!Number.isInteger(feedbackId) || feedbackId <= 0) {
+      return res.status(400).json({ error: "Invalid feedback id" });
+    }
     const { response } = req.body;
 
     if (!response) {
@@ -241,6 +254,19 @@ export async function getPendingGuestJobs(req: Request, res: Response) {
   }
 }
 
+// Read-only oversight list of recent direct offers (admin only). No moderation
+// controls — direct offers are private and already delivered to the freelancer.
+export async function getDirectOffers(req: Request, res: Response) {
+  try {
+    const offers = await storage.listDirectOffersForAdmin();
+    const reportedCount = offers.filter((o) => o.reportedAt).length;
+    res.json({ offers, total: offers.length, reportedCount });
+  } catch (error) {
+    console.error("getDirectOffers error:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+}
+
 // Approve or reject a guest job (admin only)
 export async function moderateGuestJob(req: Request, res: Response) {
   try {
@@ -251,6 +277,15 @@ export async function moderateGuestJob(req: Request, res: Response) {
     const { decision, note } = req.body as { decision: string; note?: string };
     if (decision !== "approved" && decision !== "rejected") {
       return res.status(400).json({ error: "decision must be 'approved' or 'rejected'" });
+    }
+    // A private job (e.g. a direct offer) is not a publication candidate.
+    // Moderating it would publish or close a private arrangement, so refuse.
+    const existing = await storage.getJobById(jobId);
+    if (!existing) {
+      return res.status(404).json({ error: "Job not found" });
+    }
+    if (existing.status === "private") {
+      return res.status(409).json({ error: "A private job cannot be moderated for publication." });
     }
     const moderatorId = (req as any).user?.id;
     const job = await storage.moderateJob(jobId, decision, moderatorId, note);
@@ -490,98 +525,6 @@ export async function revokeAdminAccess(req: Request, res: Response) {
 
 // Bootstrap endpoint for initial admin setup (no auth required)
 // Special override endpoint for admin@eventlink.one production access
-export async function bootstrapGrantAdminAccess(req: Request, res: Response) {
-  try {
-    const { email } = req.body;
-
-    if (!email) {
-      return res.status(400).json({ error: "Email is required" });
-    }
-
-    // Only allow admin@eventlink.one for this override
-    if (email.trim().toLowerCase() !== "admin@eventlink.one") {
-      return res.status(403).json({ error: "This endpoint is only for admin@eventlink.one" });
-    }
-
-    // Find user by email
-    const user = await storage.getUserByEmail(email.trim().toLowerCase());
-    if (!user) {
-      return res.status(404).json({ error: "User not found with that email address." });
-    }
-
-    // Update user role to admin
-    const updatedUser = await storage.updateUserRole(user.id, "admin");
-
-    // Generate JWT token using the same function as signin to ensure consistency
-    const token = generateJWTToken(updatedUser);
-
-    res.json({
-      message: "Admin access granted successfully!",
-      token: token,
-      user: {
-        id: updatedUser.id,
-        email: updatedUser.email,
-        first_name: updatedUser.first_name,
-        last_name: updatedUser.last_name,
-        role: updatedUser.role,
-      },
-    });
-  } catch (error) {
-    console.error("Grant admin access error:", error);
-    res.status(500).json({ error: "Failed to grant admin access" });
-  }
-}
-
-export async function bootstrapCreateFirstAdmin(req: Request, res: Response) {
-  try {
-    const { email } = req.body;
-
-    if (!email) {
-      return res.status(400).json({ error: "Email is required" });
-    }
-
-    // Email allowlist restriction removed for bootstrap - any existing user can become admin
-
-    // Check if any admins already exist (to prevent abuse)
-    const existingAdmins = await storage.getAdminUsers();
-    const realAdmins = existingAdmins.filter((admin) => admin.role === "admin");
-
-    if (realAdmins.length > 0) {
-      return res.status(400).json({
-        error: "Admin users already exist. Use the regular admin management interface.",
-      });
-    }
-
-    // Find user by email
-    const user = await storage.getUserByEmail(email.trim().toLowerCase());
-    if (!user) {
-      return res
-        .status(404)
-        .json({ error: "User not found with that email address. Please register first." });
-    }
-
-    // Update user role to admin
-    const updatedUser = await storage.updateUserRole(user.id, "admin");
-
-    // Generate JWT token using the same function as signin to ensure consistency
-    const token = generateJWTToken(updatedUser);
-
-    res.json({
-      message: "First admin created successfully! You can now use the admin dashboard.",
-      token: token,
-      user: {
-        id: updatedUser.id,
-        email: updatedUser.email,
-        first_name: updatedUser.first_name,
-        last_name: updatedUser.last_name,
-        role: updatedUser.role,
-      },
-    });
-  } catch (error) {
-    console.error("Bootstrap admin creation error:", error);
-    res.status(500).json({ error: "Failed to create first admin" });
-  }
-}
 
 // Manually trigger job alert emails for a specific job (admin only)
 export async function retriggerJobAlerts(req: Request, res: Response) {
@@ -762,55 +705,16 @@ export async function notifyFreelancersForJob(req: Request, res: Response) {
 
 // --- XLSX Export Helpers ---
 
-function fmtDate(d: unknown): string {
-  if (!d) return "";
-  try {
-    return new Date(d as string).toISOString().slice(0, 10);
-  } catch {
-    return String(d);
-  }
+/** Timestamp → "YYYY-MM-DD", which addTypedSheet turns into a real date cell. */
+function isoDay(d: unknown): string | null {
+  if (!d) return null;
+  const t = new Date(d as string);
+  return Number.isNaN(t.getTime()) ? null : ukDate(t);
 }
 
-function str(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  return String(v);
-}
-
-/** Apply bold header style and auto-fit column widths to a worksheet. */
-function styleSheet(ws: ExcelJS.Worksheet, headers: string[]) {
-  const headerRow = ws.getRow(1);
-  headerRow.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD8690E" } };
-    cell.alignment = { vertical: "middle" };
-    cell.border = {
-      bottom: { style: "thin", color: { argb: "FFB85C0A" } },
-    };
-  });
-  headerRow.height = 20;
-
-  // Auto-fit column widths based on header label length (with generous min/max)
-  headers.forEach((h, i) => {
-    ws.getColumn(i + 1).width = Math.min(Math.max(h.length + 4, 12), 40);
-  });
-
-  ws.views = [{ state: "frozen", ySplit: 1 }];
-}
-
-/** Add a sheet with headers + data rows, returning the worksheet. */
-function addSheet(
-  wb: ExcelJS.Workbook,
-  name: string,
-  headers: string[],
-  rows: unknown[][]
-): ExcelJS.Worksheet {
-  const ws = wb.addWorksheet(name);
-  ws.addRow(headers);
-  for (const row of rows) {
-    ws.addRow(row.map(str));
-  }
-  styleSheet(ws, headers);
-  return ws;
+/** Column specs from headers; anything not listed in `types` is text. */
+function cols(headers: string[], types: Record<string, ColType> = {}): ColSpec[] {
+  return headers.map((header) => ({ header, type: types[header] ?? "text" }));
 }
 
 // Export all admin dashboard data as a multi-sheet XLSX workbook
@@ -844,44 +748,40 @@ export async function exportAdminXLSX(req: Request, res: Response) {
         .map((r: any) => [r.user_id, r.country as string])
     );
 
-    const wb = new ExcelJS.Workbook();
-    wb.creator = "EventLink Admin";
-    wb.created = new Date();
+    const wb = createWorkbook();
 
     // Sheet 1 — Overview
-    addSheet(
-      wb,
-      "Overview",
-      ["Metric", "Value"],
-      [
-        ["Total Users", analytics.users.total],
-        ["Active Users", analytics.users.active],
-        ["New Users This Month", analytics.users.thisMonth],
-        ["Total Jobs", analytics.jobs.total],
-        ["Active Jobs", analytics.jobs.active],
-        ["New Jobs This Month", analytics.jobs.thisMonth],
-        ["Pending Feedback", analytics.feedback.pending],
-        ["Total Applications", analytics.applications.total],
-        ["Hired Applications", analytics.applications.hired],
-        ["Applications This Month", analytics.applications.thisMonth],
-      ]
-    );
+    addTypedSheet(wb, "Overview", cols(["Metric", "Value"], { Value: "number" }), [
+      ["Total Users", analytics.users.total],
+      ["Active Users", analytics.users.active],
+      ["New Users This Month", analytics.users.thisMonth],
+      ["Total Jobs", analytics.jobs.total],
+      ["Active Jobs", analytics.jobs.active],
+      ["New Jobs This Month", analytics.jobs.thisMonth],
+      ["Pending Feedback", analytics.feedback.pending],
+      ["Total Applications", analytics.applications.total],
+      ["Hired Applications", analytics.applications.hired],
+      ["Applications This Month", analytics.applications.thisMonth],
+    ]);
 
     // Sheet 2 — Users
-    addSheet(
+    addTypedSheet(
       wb,
       "Users",
-      [
-        "ID",
-        "Full Name",
-        "Email",
-        "Role",
-        "Country",
-        "Status",
-        "Email Verified",
-        "Join Date",
-        "Profile Status",
-      ],
+      cols(
+        [
+          "ID",
+          "Full Name",
+          "Email",
+          "Role",
+          "Country",
+          "Status",
+          "Email Verified",
+          "Join Date",
+          "Profile Status",
+        ],
+        { ID: "number", "Join Date": "date" }
+      ),
       (usersResult.users || []).map((u: any) => [
         u.id,
         `${u.first_name ?? ""} ${u.last_name ?? ""}`.trim(),
@@ -890,28 +790,31 @@ export async function exportAdminXLSX(req: Request, res: Response) {
         u.profile_country ?? recruiterCountryByUserId.get(u.id) ?? "",
         u.status ?? "",
         u.email_verified ? "Yes" : "No",
-        fmtDate(u.created_at),
+        isoDay(u.created_at),
         u.profile_status ?? "",
       ])
     );
 
     // Sheet 3 — Jobs
-    addSheet(
+    addTypedSheet(
       wb,
       "Jobs",
-      [
-        "ID",
-        "Title",
-        "Company",
-        "Location",
-        "Status",
-        "Type",
-        "Applications",
-        "Hired",
-        "Posted By",
-        "Poster Email",
-        "Created Date",
-      ],
+      cols(
+        [
+          "ID",
+          "Title",
+          "Company",
+          "Location",
+          "Status",
+          "Type",
+          "Applications",
+          "Hired",
+          "Posted By",
+          "Poster Email",
+          "Created Date",
+        ],
+        { ID: "number", Applications: "number", Hired: "number", "Created Date": "date" }
+      ),
       (jobsResult.jobs || []).map((j: any) => [
         j.id,
         j.title ?? "",
@@ -923,15 +826,18 @@ export async function exportAdminXLSX(req: Request, res: Response) {
         j.hired_count ?? 0,
         j.recruiter_name ?? "",
         j.recruiter_email ?? "",
-        fmtDate(j.created_at),
+        isoDay(j.created_at),
       ])
     );
 
     // Sheet 4 — Feedback
-    addSheet(
+    addTypedSheet(
       wb,
       "Feedback",
-      ["ID", "Type", "Status", "User Email", "Description", "Admin Response", "Created Date"],
+      cols(
+        ["ID", "Type", "Status", "User Email", "Description", "Admin Response", "Created Date"],
+        { ID: "number", "Created Date": "date" }
+      ),
       (feedbackList || []).map((f: any) => [
         f.id,
         f.type ?? "",
@@ -939,15 +845,18 @@ export async function exportAdminXLSX(req: Request, res: Response) {
         f.user?.email ?? "",
         f.description ?? "",
         f.admin_response ?? "",
-        fmtDate(f.created_at),
+        isoDay(f.created_at),
       ])
     );
 
     // Sheet 5 — Contact Messages
-    addSheet(
+    addTypedSheet(
       wb,
       "Contact Messages",
-      ["ID", "Name", "Email", "Subject", "Message", "Status", "Replied", "Created Date"],
+      cols(["ID", "Name", "Email", "Subject", "Message", "Status", "Replied", "Created Date"], {
+        ID: "number",
+        "Created Date": "date",
+      }),
       (contactList || []).map((m: any) => [
         m.id,
         m.name ?? "",
@@ -956,25 +865,28 @@ export async function exportAdminXLSX(req: Request, res: Response) {
         m.message ?? "",
         m.status ?? "",
         m.replied_at ? "Yes" : "No",
-        fmtDate(m.created_at),
+        isoDay(m.created_at),
       ])
     );
 
     // Sheet 6 — Ratings (Moderation)
-    addSheet(
+    addTypedSheet(
       wb,
       "Ratings",
-      [
-        "ID",
-        "Rating",
-        "Comment",
-        "Status",
-        "Flagged",
-        "Employer Email",
-        "Job Title",
-        "Admin Notes",
-        "Created Date",
-      ],
+      cols(
+        [
+          "ID",
+          "Rating",
+          "Comment",
+          "Status",
+          "Flagged",
+          "Employer Email",
+          "Job Title",
+          "Admin Notes",
+          "Created Date",
+        ],
+        { ID: "number", Rating: "number", "Created Date": "date" }
+      ),
       (ratingsAll || []).map((r: any) => [
         r.id,
         r.overall_rating ?? "",
@@ -984,32 +896,30 @@ export async function exportAdminXLSX(req: Request, res: Response) {
         r.recruiter?.email ?? "",
         r.job_title ?? "",
         r.admin_notes ?? "",
-        fmtDate(r.created_at),
+        isoDay(r.created_at),
       ])
     );
 
     // Sheet 7 — Admin Management
-    addSheet(
+    addTypedSheet(
       wb,
       "Admin Management",
-      ["ID", "Full Name", "Email", "Role", "Status", "Join Date"],
+      cols(["ID", "Full Name", "Email", "Role", "Status", "Join Date"], {
+        ID: "number",
+        "Join Date": "date",
+      }),
       (adminUsers || []).map((a: any) => [
         a.id,
         `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim(),
         a.email,
         a.role ?? "",
         a.status ?? "",
-        fmtDate(a.created_at),
+        isoDay(a.created_at),
       ])
     );
 
-    const filename = `eventlink_admin_export_${new Date().toISOString().slice(0, 10)}.xlsx`;
-    res.setHeader(
-      "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    );
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-    await wb.xlsx.write(res);
+    const filename = `eventlink_admin_export_${ukToday()}.xlsx`;
+    await streamWorkbook(wb, res, filename);
     res.end();
   } catch (error) {
     console.error("Admin XLSX export error:", error);
@@ -1018,6 +928,47 @@ export async function exportAdminXLSX(req: Request, res: Response) {
 }
 
 // Send bulk in-app messages to filtered users (admin only)
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Renders an admin broadcast as a full branded EventLink email (same navy/orange
+// template as the automatic emails), carrying the whole message — not a preview.
+function buildBroadcastEmailHtml(recipientName: string, body: string): string {
+  const site = SITE_URL;
+  const bodyHtml = escapeHtml(body).replace(/\r?\n/g, "<br/>");
+  return `
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
+<body style="margin:0;padding:0;background-color:#F3F4F6;font-family:Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#F3F4F6;padding:32px 16px;"><tr><td align="center">
+    <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.06);">
+      <tr><td style="background-color:#1B2A4A;padding:28px 36px 20px 36px;border-bottom:4px solid #D8690E;">
+        <p style="margin:0;font-size:22px;font-weight:bold;color:#D8690E;letter-spacing:1px;">EventLink</p>
+        <p style="margin:4px 0 0 0;font-size:12px;color:#9CA3AF;text-transform:uppercase;letter-spacing:0.5px;">Event Industry Professional Network</p>
+      </td></tr>
+      <tr><td style="padding:36px 36px 24px 36px;">
+        <p style="margin:0 0 16px 0;font-size:16px;color:#1F2937;">Hi ${escapeHtml(recipientName)},</p>
+        <div style="margin:0 0 16px 0;font-size:15px;color:#374151;line-height:1.6;">${bodyHtml}</div>
+        <p style="margin:24px 0 0 0;font-size:14px;color:#374151;">The EventLink Team<br/><a href="${site}" style="color:#D8690E;text-decoration:none;">eventlink.one</a></p>
+      </td></tr>
+      <tr><td style="background-color:#F9FAFB;padding:20px 36px;border-top:1px solid #E5E7EB;">
+        <p style="margin:0;font-size:12px;color:#9CA3AF;line-height:1.6;">You are receiving this because you have an EventLink account. You can reply to this message from your dashboard.</p>
+      </td></tr>
+    </table>
+  </td></tr></table>
+</body></html>`.trim();
+}
+
+function buildBroadcastText(recipientName: string, body: string): string {
+  return `Hi ${recipientName},\n\n${body}\n\nThe EventLink Team\neventlink.one`;
+}
+
 export async function sendBulkMessages(req: Request, res: Response) {
   try {
     const adminUser = (req as any).user;
@@ -1078,6 +1029,11 @@ export async function sendBulkMessages(req: Request, res: Response) {
         ? `${adminUser.first_name} ${adminUser.last_name}`
         : "EventLink";
 
+    const broadcastSubject =
+      typeof emailSubject === "string" && emailSubject.trim()
+        ? emailSubject.trim()
+        : "A message from EventLink";
+
     for (const recipient of recipients) {
       try {
         const conversation = await storage.getOrCreateConversation(adminUser.id, recipient.id);
@@ -1099,30 +1055,19 @@ export async function sendBulkMessages(req: Request, res: Response) {
           action_url: conversationUrl,
         });
 
-        // Send email notification (non-blocking — failures don't abort the loop)
-        const recipientName =
-          recipient.first_name && recipient.last_name
-            ? `${recipient.first_name} ${recipient.last_name}`
-            : recipient.email;
-        const messagePreview =
-          message.trim().length > 150 ? `${message.trim().substring(0, 150)}...` : message.trim();
+        // Send the FULL message as a branded EventLink email (not just a preview).
+        // Greeting uses the first name only. Non-blocking — a failure doesn't abort.
+        const greetingName = recipient.first_name?.trim() || "there";
 
-        emailService
-          .sendMessageNotification({
-            recipientId: recipient.id,
-            recipientEmail: recipient.email,
-            recipientName,
-            senderName: adminName,
-            messagePreview,
-            conversationId: conversation.id,
-            emailSubject:
-              typeof emailSubject === "string" && emailSubject.trim()
-                ? emailSubject.trim()
-                : undefined,
-          })
-          .catch((err: any) =>
-            console.error(`Bulk message email failed for user ${recipient.id}:`, err)
-          );
+        sendEmail({
+          to: recipient.email,
+          subject: broadcastSubject,
+          text: buildBroadcastText(greetingName, message.trim()),
+          html: buildBroadcastEmailHtml(greetingName, message.trim()),
+          fromName: "EventLink Team",
+        }).catch((err: unknown) =>
+          console.error(`Bulk message email failed for user ${recipient.id}:`, err)
+        );
 
         sent++;
       } catch (err) {
@@ -1240,5 +1185,208 @@ export async function adminLinkTeamMember(req: Request, res: Response) {
   } catch (error) {
     console.error("adminLinkTeamMember error:", error);
     return res.status(500).json({ error: "Internal server error" });
+  }
+}
+
+export async function updateUserSubscription(req: Request, res: Response) {
+  try {
+    const userId = parseInt(req.params.id);
+    const { tier } = req.body;
+    if (isNaN(userId)) return res.status(400).json({ error: "Invalid user ID" });
+    if (!["free", "pro"].includes(tier)) return res.status(400).json({ error: "Invalid tier" });
+    const updated = await storage.updateSubscriptionTier(userId, tier as "free" | "pro");
+    if (!updated) return res.status(404).json({ error: "User not found" });
+    return res.json({
+      id: updated.id,
+      email: updated.email,
+      subscription_tier: updated.subscription_tier,
+    });
+  } catch (error) {
+    console.error("updateUserSubscription error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+}
+
+export async function bulkUpdateSubscription(req: Request, res: Response) {
+  try {
+    const adminUser = (req as any).user;
+    const { emails, tier } = req.body;
+
+    if (!Array.isArray(emails) || emails.length === 0) {
+      return res.status(400).json({ error: "emails must be a non-empty array" });
+    }
+    if (emails.length > 100) {
+      return res.status(400).json({ error: "Maximum 100 emails per request" });
+    }
+    if (!["free", "pro"].includes(tier)) {
+      return res.status(400).json({ error: "tier must be 'free' or 'pro'" });
+    }
+
+    const updated: string[] = [];
+    const notFound: string[] = [];
+
+    for (const email of emails) {
+      if (typeof email !== "string") continue;
+      const user = await storage.getUserByEmail(email.trim().toLowerCase());
+      if (!user) {
+        notFound.push(email);
+        continue;
+      }
+      await storage.updateSubscriptionTier(user.id, tier as "free" | "pro");
+      updated.push(email);
+    }
+
+    console.log(
+      `Admin ${adminUser?.email} (id=${adminUser?.id}) bulk set subscription to '${tier}' for: [${updated.join(", ")}]`
+    );
+
+    return res.json({ updated, notFound });
+  } catch (error) {
+    console.error("bulkUpdateSubscription error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+}
+
+// Reject an expiry date more than 10 years out or more than 5 years past.
+function adminExpiryDateError(value: string): string | null {
+  const expiry = new Date(value);
+  if (Number.isNaN(expiry.getTime())) return "Expiry date is not a valid date.";
+  const now = new Date();
+  const maxFuture = new Date(now);
+  maxFuture.setFullYear(now.getFullYear() + 10);
+  const maxPast = new Date(now);
+  maxPast.setFullYear(now.getFullYear() - 5);
+  if (expiry.getTime() > maxFuture.getTime()) return "That expiry date is more than 10 years away.";
+  if (expiry.getTime() < maxPast.getTime())
+    return "That expiry date is more than 5 years in the past.";
+  return null;
+}
+
+// Admin documents view: every current document with owner + expiry status.
+export async function getAdminDocuments(_req: Request, res: Response) {
+  try {
+    const documents = await storage.getAdminDocuments();
+    res.json(documents);
+  } catch (error) {
+    console.error("getAdminDocuments error:", error);
+    res.status(500).json({ error: "Failed to load documents" });
+  }
+}
+
+// Admin sets/corrects a document's expiry (and optional issue) date.
+export async function adminUpdateDocumentDates(req: Request, res: Response) {
+  try {
+    const documentId = parseInt(req.params.id, 10);
+    if (Number.isNaN(documentId)) {
+      return res.status(400).json({ error: "Invalid document id" });
+    }
+    const { issueDate, expiryDate, noExpiry } = req.body as {
+      issueDate?: string | null;
+      expiryDate?: string;
+      noExpiry?: boolean;
+    };
+    if (!noExpiry) {
+      if (!expiryDate) {
+        return res.status(400).json({ error: "An expiry date is required" });
+      }
+      const err = adminExpiryDateError(expiryDate);
+      if (err) {
+        return res.status(400).json({ error: err });
+      }
+    }
+    const updated = await storage.adminSetDocumentDates(documentId, {
+      issue_date: issueDate || null,
+      expiry_date: noExpiry ? null : expiryDate!,
+      expiry_source: noExpiry ? "not_applicable" : "entered",
+    });
+    if (!updated) {
+      return res.status(404).json({ error: "Document not found" });
+    }
+    res.json({ success: true, document: updated });
+  } catch (error) {
+    console.error("adminUpdateDocumentDates error:", error);
+    res.status(500).json({ error: "Failed to update document dates" });
+  }
+}
+
+// ── Tax rates management ──────────────────────────────────────────────────────
+
+export async function adminListTaxRates(req: Request, res: Response) {
+  try {
+    const rates = await storage.listTaxRates();
+    return res.json(rates);
+  } catch (err) {
+    console.error("adminListTaxRates error:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+}
+
+export async function adminUpdateTaxRate(req: Request, res: Response) {
+  try {
+    const taxYear = req.params.taxYear;
+    const { bands, stale_flag } = req.body;
+    if (!bands) return res.status(400).json({ error: "bands is required" });
+
+    const existing = await storage.getTaxRate(taxYear);
+    if (!existing) return res.status(404).json({ error: "Tax year not found" });
+
+    const updated = await storage.upsertTaxRate({
+      tax_year: taxYear,
+      effective_from: existing.effective_from,
+      bands,
+      govuk_etag: existing.govuk_etag,
+      govuk_checked_at: existing.govuk_checked_at,
+      stale_flag: stale_flag ?? false,
+    });
+    return res.json(updated);
+  } catch (err) {
+    console.error("adminUpdateTaxRate error:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+}
+
+// GOVUK_INCOME_TAX_PATH is the gov.uk Content API path for the income tax rates page.
+const GOVUK_IT_PATH = "/government/publications/rates-and-allowances-income-tax";
+
+export async function adminCheckGovuk(req: Request, res: Response) {
+  try {
+    const url = `https://www.gov.uk/api/content${GOVUK_IT_PATH}`;
+    const response = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      return res.status(502).json({ error: `gov.uk returned ${response.status}` });
+    }
+    const json = (await response.json()) as Record<string, unknown>;
+    const govukUpdatedAt: string | null =
+      (json.public_updated_at as string | null) ?? (json.updated_at as string | null) ?? null;
+
+    // Update all rows with the new checked timestamp and stale flag
+    const rates = await storage.listTaxRates();
+    const checkedAt = new Date();
+    let anyStale = false;
+
+    for (const rate of rates) {
+      // Mark stale if gov.uk page updated after our last check (or no prior check)
+      const wasStale = govukUpdatedAt
+        ? !rate.govuk_checked_at || new Date(govukUpdatedAt) > new Date(rate.govuk_checked_at)
+        : false;
+      if (wasStale) anyStale = true;
+      await storage.upsertTaxRate({
+        ...rate,
+        govuk_checked_at: checkedAt,
+        stale_flag: wasStale || rate.stale_flag,
+      });
+    }
+
+    return res.json({
+      govuk_updated_at: govukUpdatedAt,
+      checked_at: checkedAt.toISOString(),
+      stale: anyStale,
+    });
+  } catch (err) {
+    console.error("adminCheckGovuk error:", err);
+    return res.status(500).json({ error: "Failed to contact gov.uk" });
   }
 }

@@ -1,3 +1,4 @@
+import { ukToday } from "@shared/job-dates";
 import { useState } from "react";
 import { Download, ChevronDown, Loader2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -37,7 +38,7 @@ export function ExportButton() {
     format: ExportFormat;
   } | null>(null);
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = ukToday();
   const yearStart = `${new Date().getFullYear()}-01-01`;
   const [dateFrom, setDateFrom] = useState(yearStart);
   const [dateTo, setDateTo] = useState(today);
@@ -92,13 +93,19 @@ export function ExportButton() {
   };
 
   const handleExportClick = (type: ExportType, format: ExportFormat) => {
-    if (!isSubscribed) { setPaywallOpen(true); return; }
+    if (!isSubscribed) {
+      setPaywallOpen(true);
+      return;
+    }
     setPendingExport({ type, format });
     setDatePickerOpen(true);
   };
 
   const handleDirectClick = (type: ExportType, format: ExportFormat) => {
-    if (!isSubscribed) { setPaywallOpen(true); return; }
+    if (!isSubscribed) {
+      setPaywallOpen(true);
+      return;
+    }
     triggerDownload(type, format);
   };
 
@@ -111,14 +118,14 @@ export function ExportButton() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="gap-1.5 shrink-0">
+          <Button variant="outline" size="sm" className="shrink-0 gap-1.5">
             <Download className="h-4 w-4" />
             Export
             <ChevronDown className="h-3.5 w-3.5 opacity-70" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
             Bookings
           </DropdownMenuLabel>
           <DropdownMenuItem onClick={() => handleExportClick("bookings", "excel")}>
@@ -128,7 +135,7 @@ export function ExportButton() {
             CSV (.csv)
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
             Crew List
           </DropdownMenuLabel>
           <DropdownMenuItem onClick={() => handleDirectClick("crew", "excel")}>
@@ -138,7 +145,7 @@ export function ExportButton() {
             CSV (.csv)
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
             Availability
           </DropdownMenuLabel>
           <DropdownMenuItem onClick={() => handleExportClick("availability", "excel")}>
@@ -183,7 +190,7 @@ export function ExportButton() {
             <Button
               onClick={handleDownload}
               disabled={isDownloading || !dateFrom || !dateTo}
-              className="bg-orange-500 hover:bg-orange-600 gap-2"
+              className="gap-2 bg-orange-500 hover:bg-orange-600"
             >
               {isDownloading ? (
                 <>

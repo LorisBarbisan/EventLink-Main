@@ -12,12 +12,7 @@ import { SendEnquiryModal } from "./SendEnquiryModal";
 import { EnquiryResponsesPanel } from "./EnquiryResponsesPanel";
 import { EnquiryArchiveModal } from "./EnquiryArchiveModal";
 import { useToast } from "@/hooks/use-toast";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Archive, ArchiveRestore, CalendarDays, Send } from "lucide-react";
 
 interface EnquirySummary {
@@ -51,7 +46,10 @@ export function EnquiryList() {
   const isSubscribed = subStatus?.subscribed ?? false;
 
   const openSendModal = () => {
-    if (!isSubscribed) { setPaywallOpen(true); return; }
+    if (!isSubscribed) {
+      setPaywallOpen(true);
+      return;
+    }
     setSendOpen(true);
   };
 
@@ -72,10 +70,17 @@ export function EnquiryList() {
       queryClient.invalidateQueries({ queryKey: ["/api/enquiries"] });
       queryClient.invalidateQueries({ queryKey: ["/api/enquiries/archived"] });
       setArchiveTarget(null);
-      toast({ title: "Enquiry archived", description: "You can restore it from the Archived view." });
+      toast({
+        title: "Enquiry archived",
+        description: "You can restore it from the Archived view.",
+      });
     },
     onError: (err: any) => {
-      toast({ title: "Could not archive", description: err?.message ?? "Something went wrong.", variant: "destructive" });
+      toast({
+        title: "Could not archive",
+        description: err?.message ?? "Something went wrong.",
+        variant: "destructive",
+      });
       setArchiveTarget(null);
     },
   });
@@ -88,7 +93,11 @@ export function EnquiryList() {
       toast({ title: "Enquiry reactivated", description: "The enquiry is now active again." });
     },
     onError: (err: any) => {
-      toast({ title: "Could not reactivate", description: err?.message ?? "Something went wrong.", variant: "destructive" });
+      toast({
+        title: "Could not reactivate",
+        description: err?.message ?? "Something went wrong.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -97,7 +106,7 @@ export function EnquiryList() {
       <div className="space-y-4">
         {[1, 2, 3].map((i) => (
           <Card key={i}>
-            <CardContent className="p-5 space-y-3">
+            <CardContent className="space-y-3 p-5">
               <Skeleton className="h-5 w-2/3" />
               <Skeleton className="h-4 w-1/3" />
               <div className="flex gap-2">
@@ -122,10 +131,7 @@ export function EnquiryList() {
             <p className="mb-6 max-w-sm text-sm text-muted-foreground">
               Send availability checks to your saved freelancers before committing to a booking.
             </p>
-            <Button
-              onClick={openSendModal}
-              className="bg-orange-500 hover:bg-orange-600"
-            >
+            <Button onClick={openSendModal} className="bg-orange-500 hover:bg-orange-600">
               <Send className="mr-2 h-4 w-4" />
               Send your first enquiry
             </Button>
@@ -146,7 +152,7 @@ export function EnquiryList() {
   return (
     <>
       {/* Header row */}
-      <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Button
           variant="outline"
           size="sm"
@@ -183,11 +189,15 @@ export function EnquiryList() {
           setLocation("/employer?tab=jobs&action=post");
         }}
       />
-      <PaywallModal open={paywallOpen} onOpenChange={setPaywallOpen} featureName="Availability Enquiries" />
+      <PaywallModal
+        open={paywallOpen}
+        onOpenChange={setPaywallOpen}
+        featureName="Availability Enquiries"
+      />
 
       {/* Archived enquiries dialog */}
       <Dialog open={archivedOpen} onOpenChange={setArchivedOpen}>
-        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+        <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Archive className="h-4 w-4" />
@@ -198,7 +208,7 @@ export function EnquiryList() {
             <div className="space-y-3">
               {[1, 2].map((i) => (
                 <Card key={i}>
-                  <CardContent className="p-4 space-y-2">
+                  <CardContent className="space-y-2 p-4">
                     <Skeleton className="h-4 w-2/3" />
                     <Skeleton className="h-3 w-1/3" />
                   </CardContent>
@@ -206,14 +216,14 @@ export function EnquiryList() {
               ))}
             </div>
           ) : archivedEnquiries.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">No archived enquiries.</p>
+            <p className="py-8 text-center text-sm text-muted-foreground">No archived enquiries.</p>
           ) : (
             <div className="space-y-3">
               {archivedEnquiries.map((enq) => (
                 <Card key={enq.id} className="opacity-80">
                   <CardContent className="p-4">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="space-y-0.5 min-w-0">
+                      <div className="min-w-0 space-y-0.5">
                         <h3 className="text-sm font-semibold leading-tight text-muted-foreground">
                           {enq.eventTitle}
                         </h3>
@@ -225,7 +235,7 @@ export function EnquiryList() {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="shrink-0 self-start flex items-center gap-1.5"
+                        className="flex shrink-0 items-center gap-1.5 self-start"
                         disabled={reactivateMutation.isPending}
                         onClick={() => reactivateMutation.mutate(enq.id)}
                       >
@@ -235,22 +245,22 @@ export function EnquiryList() {
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {enq.summary.yes > 0 && (
-                        <Badge className="bg-green-100 text-green-700 hover:bg-green-100 text-xs">
+                        <Badge className="bg-green-100 text-xs text-green-700 hover:bg-green-100">
                           {enq.summary.yes} Yes
                         </Badge>
                       )}
                       {enq.summary.maybe > 0 && (
-                        <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 text-xs">
+                        <Badge className="bg-amber-100 text-xs text-amber-700 hover:bg-amber-100">
                           {enq.summary.maybe} Maybe
                         </Badge>
                       )}
                       {enq.summary.no > 0 && (
-                        <Badge className="bg-gray-100 text-gray-500 hover:bg-gray-100 text-xs">
+                        <Badge className="bg-gray-100 text-xs text-gray-500 hover:bg-gray-100">
                           {enq.summary.no} No
                         </Badge>
                       )}
                       {enq.summary.pending > 0 && (
-                        <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100 text-xs">
+                        <Badge className="bg-blue-100 text-xs text-blue-700 hover:bg-blue-100">
                           {enq.summary.pending} Pending
                         </Badge>
                       )}
@@ -268,9 +278,13 @@ export function EnquiryList() {
 
       <EnquiryArchiveModal
         open={archiveTarget !== null}
-        onOpenChange={(open) => { if (!open) setArchiveTarget(null); }}
+        onOpenChange={(open) => {
+          if (!open) setArchiveTarget(null);
+        }}
         enquiryTitle={archiveTarget?.title ?? ""}
-        onConfirm={() => { if (archiveTarget) archiveMutation.mutate(archiveTarget.id); }}
+        onConfirm={() => {
+          if (archiveTarget) archiveMutation.mutate(archiveTarget.id);
+        }}
         isPending={archiveMutation.isPending}
       />
     </>
@@ -290,7 +304,7 @@ function EnquiryCard({ enq, selectedEnquiryId, setSelectedEnquiryId, onArchive }
       <Card className="transition-shadow hover:shadow-md">
         <CardContent className="p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-1 min-w-0">
+            <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base font-semibold leading-tight">{enq.eventTitle}</h3>
                 <Badge
@@ -310,12 +324,12 @@ function EnquiryCard({ enq, selectedEnquiryId, setSelectedEnquiryId, onArchive }
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0 self-start">
+            <div className="flex shrink-0 items-center gap-2 self-start">
               {enq.status === "closed" && (
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="text-muted-foreground hover:text-foreground px-2"
+                  className="px-2 text-muted-foreground hover:text-foreground"
                   title="Archive this enquiry"
                   onClick={onArchive}
                 >
@@ -325,9 +339,7 @@ function EnquiryCard({ enq, selectedEnquiryId, setSelectedEnquiryId, onArchive }
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() =>
-                  setSelectedEnquiryId(selectedEnquiryId === enq.id ? null : enq.id)
-                }
+                onClick={() => setSelectedEnquiryId(selectedEnquiryId === enq.id ? null : enq.id)}
               >
                 {selectedEnquiryId === enq.id ? "Hide Details" : "Details"}
               </Button>
@@ -369,10 +381,7 @@ function EnquiryCard({ enq, selectedEnquiryId, setSelectedEnquiryId, onArchive }
 
       {selectedEnquiryId === enq.id && (
         <div className="mt-2 rounded-lg border bg-muted/30">
-          <EnquiryResponsesPanel
-            enquiryId={enq.id}
-            onClose={() => setSelectedEnquiryId(null)}
-          />
+          <EnquiryResponsesPanel enquiryId={enq.id} onClose={() => setSelectedEnquiryId(null)} />
         </div>
       )}
     </div>

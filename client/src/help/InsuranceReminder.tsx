@@ -52,8 +52,15 @@ export function InsuranceReminder({ route }: { route: string }) {
       if (el) {
         window.clearInterval(poll);
         shownRef.current = true;
-        setRect(el.getBoundingClientRect());
-        hideTimer = window.setTimeout(() => setRect(null), VISIBLE_MS);
+        // Double rAF: first frame lets any CSS transitions / sticky-header
+        // layout settle; second frame measures after everything has painted.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const freshEl = visibleAnchor();
+            setRect(freshEl ? freshEl.getBoundingClientRect() : null);
+            hideTimer = window.setTimeout(() => setRect(null), VISIBLE_MS);
+          });
+        });
       } else if (tries >= 20) {
         window.clearInterval(poll); // ~6s of trying — button isn't here
       }

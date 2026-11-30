@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import {
   clearClientAuthState,
   clearSignedOutMark,
@@ -137,6 +137,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       persistAuthSession(result.token, result.user);
+      // Drop any cached queries from a previous/anonymous session so the fresh
+      // session always refetches current data (e.g. the dashboard applications
+      // list) — a safety net against any missed cache invalidation.
+      queryClient.clear();
       setUser(result.user);
 
       return { error: null, user: result.user as User, token: result.token as string };

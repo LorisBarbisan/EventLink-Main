@@ -15,6 +15,7 @@ import {
   isTokenBlacklisted,
   verifyJWTToken,
 } from "../utils/auth.util";
+import { verifyOAuthState } from "../lib/oauth-state";
 import {
   sendPasswordResetEmail,
   sendVerificationEmail,
@@ -74,6 +75,16 @@ export async function handleGoogleCallback(req: Request, res: Response) {
         "/api/auth/oauth-error?error=server_error&error_description=No authorization code received"
       );
     }
+
+    const { ok } = verifyOAuthState(req, res);
+    if (!ok) {
+      console.error("Google OAuth state verification failed");
+      return res.redirect(
+        "/api/auth/oauth-error?error=invalid_state&error_description=" +
+          encodeURIComponent("Sign-in could not be verified. Please try again.")
+      );
+    }
+    // payload.role is available from verifyOAuthState if role handling moves here later.
 
     const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
     const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || "").trim();
@@ -197,6 +208,8 @@ export async function handleGoogleCallback(req: Request, res: Response) {
         role: userWithRole.role,
         email_verified: userWithRole.email_verified,
         auth_provider: userWithRole.auth_provider || "email",
+        subscription_tier: userWithRole.subscription_tier || "free",
+        id_verified: userWithRole.id_verified ?? false,
       })
     )}`;
 
@@ -211,6 +224,14 @@ export async function handleGoogleCallback(req: Request, res: Response) {
 
 // Facebook OAuth callback
 export function handleFacebookCallback(req: Request, res: Response, next: any) {
+  const { ok } = verifyOAuthState(req, res);
+  if (!ok) {
+    console.error("Facebook OAuth state verification failed");
+    return res.redirect(
+      "/api/auth/oauth-error?error=invalid_state&error_description=" +
+        encodeURIComponent("Sign-in could not be verified. Please try again.")
+    );
+  }
   passport.authenticate("facebook", async (err: any, user: any, info: any) => {
     try {
       if (err) {
@@ -271,6 +292,8 @@ export function handleFacebookCallback(req: Request, res: Response, next: any) {
           role: userWithRole.role,
           email_verified: userWithRole.email_verified,
           auth_provider: userWithRole.auth_provider || "email",
+          id_verified: userWithRole.id_verified ?? false,
+          subscription_tier: userWithRole.subscription_tier || "free",
         })
       )}`;
 
@@ -286,6 +309,14 @@ export function handleFacebookCallback(req: Request, res: Response, next: any) {
 
 // Apple OAuth callback
 export function handleAppleCallback(req: Request, res: Response, next: any) {
+  const { ok } = verifyOAuthState(req, res);
+  if (!ok) {
+    console.error("Apple OAuth state verification failed");
+    return res.redirect(
+      "/api/auth/oauth-error?error=invalid_state&error_description=" +
+        encodeURIComponent("Sign-in could not be verified. Please try again.")
+    );
+  }
   passport.authenticate("apple", async (err: any, user: any, info: any) => {
     try {
       if (err) {
@@ -345,7 +376,9 @@ export function handleAppleCallback(req: Request, res: Response, next: any) {
           last_name: userWithRole.last_name,
           role: userWithRole.role,
           email_verified: userWithRole.email_verified,
+          id_verified: userWithRole.id_verified ?? false,
           auth_provider: userWithRole.auth_provider || "email",
+          subscription_tier: userWithRole.subscription_tier || "free",
         })
       )}`;
 
@@ -361,6 +394,14 @@ export function handleAppleCallback(req: Request, res: Response, next: any) {
 
 // LinkedIn OAuth callback
 export function handleLinkedInCallback(req: Request, res: Response, next: any) {
+  const { ok } = verifyOAuthState(req, res);
+  if (!ok) {
+    console.error("LinkedIn OAuth state verification failed");
+    return res.redirect(
+      "/api/auth/oauth-error?error=invalid_state&error_description=" +
+        encodeURIComponent("Sign-in could not be verified. Please try again.")
+    );
+  }
   passport.authenticate("linkedin", async (err: any, user: any, info: any) => {
     try {
       if (err) {
@@ -431,8 +472,10 @@ export function handleLinkedInCallback(req: Request, res: Response, next: any) {
           first_name: userWithRole.first_name,
           last_name: userWithRole.last_name,
           role: userWithRole.role,
+          id_verified: userWithRole.id_verified ?? false,
           email_verified: userWithRole.email_verified,
           auth_provider: userWithRole.auth_provider || "email",
+          subscription_tier: userWithRole.subscription_tier || "free",
         })
       )}`;
 
@@ -495,6 +538,8 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
           role: userWithRole.role,
           email_verified: userWithRole.email_verified,
           auth_provider: userWithRole.auth_provider || "email",
+          subscription_tier: userWithRole.subscription_tier || "free",
+          id_verified: userWithRole.id_verified ?? false,
         },
       });
     }
@@ -525,6 +570,8 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
           role: userWithRole.role,
           email_verified: userWithRole.email_verified,
           auth_provider: userWithRole.auth_provider || "email",
+          subscription_tier: userWithRole.subscription_tier || "free",
+          id_verified: userWithRole.id_verified ?? false,
         },
       });
     }
@@ -577,9 +624,11 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
         email: userWithRole.email,
         first_name: userWithRole.first_name,
         last_name: userWithRole.last_name,
+        id_verified: userWithRole.id_verified ?? false,
         role: userWithRole.role,
         email_verified: userWithRole.email_verified,
         auth_provider: userWithRole.auth_provider || "email",
+        subscription_tier: userWithRole.subscription_tier || "free",
       },
     });
   } catch (error) {
@@ -654,10 +703,12 @@ export async function getSession(req: Request, res: Response) {
         id: userWithRole.id,
         email: userWithRole.email,
         first_name: userWithRole.first_name,
+        id_verified: userWithRole.id_verified ?? false,
         last_name: userWithRole.last_name,
         role: userWithRole.role,
         email_verified: userWithRole.email_verified,
         auth_provider: userWithRole.auth_provider || "email",
+        subscription_tier: userWithRole.subscription_tier || "free",
         profile_photo_url: profilePhotoUrl,
         companyId,
         teamRole,
@@ -826,11 +877,13 @@ export async function signup(req: Request, res: Response) {
       user: {
         id: userWithRole.id,
         email: userWithRole.email,
+        id_verified: userWithRole.id_verified ?? false,
         first_name: userWithRole.first_name,
         last_name: userWithRole.last_name,
         role: userWithRole.role,
         email_verified: userWithRole.email_verified,
         auth_provider: userWithRole.auth_provider || "email",
+        subscription_tier: userWithRole.subscription_tier || "free",
       },
     });
   } catch (error) {
@@ -848,7 +901,9 @@ export async function signin(req: Request, res: Response) {
       return res.status(400).json({ error: "Email and password are required" });
     }
 
-    const user = await storage.getUserByEmail(email.toLowerCase().trim());
+    // Fresh read: the password must be checked against the database, never a
+    // cached copy that predates a reset.
+    const user = await storage.getUserByEmail(email.toLowerCase().trim(), { fresh: true });
     if (!user) {
       return res.status(401).json({ error: "Invalid email or password" });
     }
@@ -1186,7 +1241,10 @@ export async function changePassword(req: Request, res: Response) {
       return res.status(401).json({ error: "Not authenticated" });
     }
 
-    const { currentPassword, newPassword } = req.body;
+    // oldPassword: the name the settings form sent before this was fixed, so a
+    // tab still running the old bundle can change the password too
+    const { newPassword } = req.body;
+    const currentPassword = req.body.currentPassword ?? req.body.oldPassword;
 
     if (!currentPassword || !newPassword) {
       return res.status(400).json({ error: "Current password and new password are required" });
@@ -1247,12 +1305,14 @@ export async function updateAccount(req: Request, res: Response) {
     res.json({
       user: {
         id: userWithRole.id,
+        id_verified: userWithRole.id_verified ?? false,
         email: userWithRole.email,
         first_name: userWithRole.first_name,
         last_name: userWithRole.last_name,
         role: userWithRole.role,
         email_verified: userWithRole.email_verified,
         auth_provider: userWithRole.auth_provider || "email",
+        subscription_tier: userWithRole.subscription_tier || "free",
       },
     });
   } catch (error) {

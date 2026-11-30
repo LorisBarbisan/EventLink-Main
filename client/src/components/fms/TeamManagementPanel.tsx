@@ -45,13 +45,21 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
   suspended: { label: "Suspended", className: "bg-red-100 text-red-700 border-0" },
 };
 
-function MemberAvatar({ firstName, lastName, photoUrl }: { firstName?: string | null; lastName?: string | null; photoUrl?: string | null }) {
+function MemberAvatar({
+  firstName,
+  lastName,
+  photoUrl,
+}: {
+  firstName?: string | null;
+  lastName?: string | null;
+  photoUrl?: string | null;
+}) {
   const initials = `${(firstName ?? "?")[0]}${(lastName ?? "")[0] ?? ""}`.toUpperCase();
   if (photoUrl) {
-    return <img src={photoUrl} alt={initials} className="w-9 h-9 rounded-full object-cover" />;
+    return <img src={photoUrl} alt={initials} className="h-9 w-9 rounded-full object-cover" />;
   }
   return (
-    <div className="w-9 h-9 rounded-full bg-orange-100 text-orange-700 flex items-center justify-center text-sm font-semibold flex-shrink-0">
+    <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-orange-100 text-sm font-semibold text-orange-700">
       {initials}
     </div>
   );
@@ -66,7 +74,12 @@ interface TeamData {
     user: { id: number; email: string; first_name: string; last_name: string } | null;
     profile: { company_name: string | null; profile_photo_url: string | null } | null;
   }>;
-  delegateAccess: Array<{ id: number; delegatorUserId: number; delegateUserId: number; grantedByUserId: number }>;
+  delegateAccess: Array<{
+    id: number;
+    delegatorUserId: number;
+    delegateUserId: number;
+    grantedByUserId: number;
+  }>;
   seatLimit: number;
   seatsUsed: number;
 }
@@ -107,18 +120,23 @@ export function TeamManagementPanel() {
   });
 
   const removeMutation = useMutation({
-    mutationFn: (memberId: number) =>
-      apiRequest(`/api/team/${memberId}`, { method: "DELETE" }),
+    mutationFn: (memberId: number) => apiRequest(`/api/team/${memberId}`, { method: "DELETE" }),
     onSuccess: () => {
       toast({ title: "Member removed" });
       queryClient.invalidateQueries({ queryKey: ["/api/team"] });
       setConfirmRemove(null);
     },
-    onError: (err: any) => toast({ title: "Failed to remove member", variant: "destructive" }),
+    onError: (_err: any) => toast({ title: "Failed to remove member", variant: "destructive" }),
   });
 
   const grantDelegateMutation = useMutation({
-    mutationFn: ({ delegatorUserId, delegateUserId }: { delegatorUserId: number; delegateUserId: number }) =>
+    mutationFn: ({
+      delegatorUserId,
+      delegateUserId,
+    }: {
+      delegatorUserId: number;
+      delegateUserId: number;
+    }) =>
       apiRequest("/api/team/delegate", {
         method: "POST",
         body: JSON.stringify({ delegatorUserId, delegateUserId }),
@@ -133,7 +151,13 @@ export function TeamManagementPanel() {
   });
 
   const revokeDelegateMutation = useMutation({
-    mutationFn: ({ delegatorUserId, delegateUserId }: { delegatorUserId: number; delegateUserId: number }) =>
+    mutationFn: ({
+      delegatorUserId,
+      delegateUserId,
+    }: {
+      delegatorUserId: number;
+      delegateUserId: number;
+    }) =>
       apiRequest("/api/team/delegate", {
         method: "DELETE",
         body: JSON.stringify({ delegatorUserId, delegateUserId }),
@@ -148,18 +172,20 @@ export function TeamManagementPanel() {
   if (isLoading) {
     return (
       <div className="space-y-4">
-        {[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-16 w-full" />
+        ))}
       </div>
     );
   }
 
   if (!teamData?.team && sub?.tier !== "teams") {
     return (
-      <div className="text-center py-12 space-y-4">
+      <div className="space-y-4 py-12 text-center">
         <Users className="mx-auto h-12 w-12 text-muted-foreground" />
         <div>
           <h3 className="text-lg font-semibold">Team accounts are available on the Teams plan</h3>
-          <p className="text-muted-foreground text-sm mt-1">
+          <p className="mt-1 text-sm text-muted-foreground">
             Upgrade to Teams to invite colleagues and collaborate together.
           </p>
         </div>
@@ -192,25 +218,30 @@ export function TeamManagementPanel() {
   };
 
   return (
-    <div className="space-y-8 max-w-3xl">
+    <div className="max-w-3xl space-y-8">
       {/* Team header */}
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div className="space-y-2 flex-1">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex-1 space-y-2">
           <h3 className="text-xl font-bold">{team.name}</h3>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span>{seatsUsed} of {seatLimit} seats used</span>
+            <span>
+              {seatsUsed} of {seatLimit} seats used
+            </span>
           </div>
           <Progress value={seatPct} className="h-2 w-48" />
           {seatsUsed >= seatLimit && (
             <p className="text-xs text-amber-700">
               Seat limit reached.{" "}
-              <Link href="/pricing" className="underline">Upgrade</Link> to add more members.
+              <Link href="/pricing" className="underline">
+                Upgrade
+              </Link>{" "}
+              to add more members.
             </p>
           )}
         </div>
         {isAdmin && (
           <Button
-            className="bg-orange-500 hover:bg-orange-600 gap-2"
+            className="gap-2 bg-orange-500 hover:bg-orange-600"
             onClick={() => setShowInvite(true)}
             disabled={seatsUsed >= seatLimit}
           >
@@ -223,14 +254,16 @@ export function TeamManagementPanel() {
       {/* Members table */}
       <div className="space-y-3">
         <h4 className="font-semibold text-gray-800">Team Members</h4>
-        <div className="rounded-lg border overflow-hidden">
+        <div className="overflow-hidden rounded-lg border">
           <table className="min-w-full text-sm">
             <thead>
-              <tr className="bg-gray-50 border-b">
+              <tr className="border-b bg-gray-50">
                 <th className="px-4 py-3 text-left font-medium text-gray-600">Member</th>
                 <th className="px-4 py-3 text-left font-medium text-gray-600">Role</th>
                 <th className="px-4 py-3 text-left font-medium text-gray-600">Status</th>
-                {isAdmin && <th className="px-4 py-3 text-right font-medium text-gray-600">Actions</th>}
+                {isAdmin && (
+                  <th className="px-4 py-3 text-right font-medium text-gray-600">Actions</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -254,10 +287,15 @@ export function TeamManagementPanel() {
                           <p className="font-medium text-gray-900">
                             {m.user
                               ? `${m.user.first_name} ${m.user.last_name}`.trim()
-                              : m.member.inviteEmail ?? "Pending"}
+                              : ((m.member as any).inviteEmail ??
+                                (m.member as any).invitedEmail ??
+                                "Pending")}
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            {m.user?.email ?? m.member.inviteEmail ?? ""}
+                            {m.user?.email ??
+                              (m.member as any).inviteEmail ??
+                              (m.member as any).invitedEmail ??
+                              ""}
                           </p>
                         </div>
                       </div>
@@ -328,18 +366,20 @@ export function TeamManagementPanel() {
         <div className="space-y-4">
           <div>
             <h4 className="font-semibold text-gray-800">Delegate Access</h4>
-            <p className="text-sm text-muted-foreground mt-1">
+            <p className="mt-1 text-sm text-muted-foreground">
               Allow a team member to manage bookings on behalf of another
             </p>
           </div>
 
           {delegateAccess.length > 0 && (
-            <div className="rounded-lg border overflow-hidden">
+            <div className="overflow-hidden rounded-lg border">
               <table className="min-w-full text-sm">
                 <thead>
-                  <tr className="bg-gray-50 border-b">
+                  <tr className="border-b bg-gray-50">
                     <th className="px-4 py-3 text-left font-medium text-gray-600">Delegate</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Can act on behalf of</th>
+                    <th className="px-4 py-3 text-left font-medium text-gray-600">
+                      Can act on behalf of
+                    </th>
                     <th className="px-4 py-3 text-right font-medium text-gray-600">Action</th>
                   </tr>
                 </thead>
@@ -348,7 +388,7 @@ export function TeamManagementPanel() {
                     <tr key={da.id} className="hover:bg-gray-50">
                       <td className="px-4 py-3 font-medium">{getMemberName(da.delegateUserId)}</td>
                       <td className="px-4 py-3 text-muted-foreground">
-                        <ArrowRightLeft className="inline h-3.5 w-3.5 mr-1 text-gray-400" />
+                        <ArrowRightLeft className="mr-1 inline h-3.5 w-3.5 text-gray-400" />
                         {getMemberName(da.delegatorUserId)}
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -363,7 +403,7 @@ export function TeamManagementPanel() {
                             })
                           }
                         >
-                          <X className="h-3.5 w-3.5 mr-1" />
+                          <X className="mr-1 h-3.5 w-3.5" />
                           Revoke
                         </Button>
                       </td>
@@ -374,8 +414,8 @@ export function TeamManagementPanel() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-end gap-3 p-4 bg-gray-50 rounded-lg border">
-            <div className="space-y-1.5 flex-1 min-w-[150px]">
+          <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-gray-50 p-4">
+            <div className="min-w-[150px] flex-1 space-y-1.5">
               <p className="text-xs font-medium text-gray-600">Delegate (who will act)</p>
               <Select value={delegateId} onValueChange={setDelegateId}>
                 <SelectTrigger className="h-9 text-sm">
@@ -390,7 +430,7 @@ export function TeamManagementPanel() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5 flex-1 min-w-[150px]">
+            <div className="min-w-[150px] flex-1 space-y-1.5">
               <p className="text-xs font-medium text-gray-600">On behalf of</p>
               <Select value={delegatorId} onValueChange={setDelegatorId}>
                 <SelectTrigger className="h-9 text-sm">
@@ -409,7 +449,7 @@ export function TeamManagementPanel() {
             </div>
             <Button
               size="sm"
-              className="bg-orange-500 hover:bg-orange-600 h-9"
+              className="h-9 bg-orange-500 hover:bg-orange-600"
               disabled={!delegateId || !delegatorId || grantDelegateMutation.isPending}
               onClick={() =>
                 grantDelegateMutation.mutate({

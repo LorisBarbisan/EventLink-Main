@@ -44,13 +44,24 @@ export function initializePassport() {
         scope: ["openid", "profile", "email"],
         passReqToCallback: true,
       },
-      async (req: any, accessToken: any, refreshToken: any, params: any, profile: any, done: any) => {
+      async (
+        req: any,
+        accessToken: any,
+        refreshToken: any,
+        params: any,
+        profile: any,
+        done: any
+      ) => {
         try {
           const userInfoRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
             headers: { Authorization: `Bearer ${accessToken}` },
           });
           if (!userInfoRes.ok) {
-            console.error("Google userinfo fetch failed:", userInfoRes.status, await userInfoRes.text());
+            console.error(
+              "Google userinfo fetch failed:",
+              userInfoRes.status,
+              await userInfoRes.text()
+            );
             return done(new Error("Failed to fetch Google user info"), undefined);
           }
           const userInfo = await userInfoRes.json();
@@ -75,7 +86,9 @@ export function initializePassport() {
                 selectedRole = decoded.role;
               }
             }
-          } catch {}
+          } catch {
+            /* noop */
+          }
 
           const existingUser = await storage.getUserBySocialProvider("google", googleId);
 
@@ -185,7 +198,14 @@ export function initializePassport() {
         scope: ["openid", "profile", "email"],
         passReqToCallback: true,
       },
-      async (req: any, accessToken: any, refreshToken: any, params: any, profile: any, done: any) => {
+      async (
+        req: any,
+        accessToken: any,
+        refreshToken: any,
+        params: any,
+        profile: any,
+        done: any
+      ) => {
         try {
           const userInfoRes = await fetch("https://api.linkedin.com/v2/userinfo", {
             headers: { Authorization: `Bearer ${accessToken}` },
@@ -195,16 +215,18 @@ export function initializePassport() {
           }
           const userInfo = await userInfoRes.json();
 
-          let selectedRole: "freelancer" | "recruiter" = "freelancer";
+          let _selectedRole: "freelancer" | "recruiter" = "freelancer";
           try {
             const state = req.query?.state;
             if (state) {
               const decoded = JSON.parse(Buffer.from(state, "base64").toString());
               if (decoded.role === "recruiter" || decoded.role === "freelancer") {
-                selectedRole = decoded.role;
+                _selectedRole = decoded.role;
               }
             }
-          } catch {}
+          } catch {
+            /* noop */
+          }
 
           const linkedinId = userInfo.sub;
           const email = userInfo.email || "";

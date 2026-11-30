@@ -10,7 +10,7 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
 import { getEffectiveCompanyId, isManagerTeamMember } from "@/lib/employerContext";
-import { Bell, CreditCard, HelpCircle, LogOut, Settings, Star, User, UserCircle } from "lucide-react";
+import { Bell, HelpCircle, LogOut, Settings, Star, User, UserCircle } from "lucide-react";
 import { useLocation } from "wouter";
 
 export const UserMenu = () => {
@@ -135,7 +135,7 @@ export const UserMenu = () => {
           </Avatar>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-56" align="end" forceMount>
+      <DropdownMenuContent className="max-h-[80vh] w-56 overflow-y-auto" align="end" forceMount>
         <div className="flex items-center justify-start gap-2 p-2">
           <div className="flex flex-col space-y-1 leading-none">
             <p className="font-medium">{getDisplayName()}</p>
@@ -203,4 +203,3 @@ export const UserMenu = () => {
     </DropdownMenu>
   );
 };
-

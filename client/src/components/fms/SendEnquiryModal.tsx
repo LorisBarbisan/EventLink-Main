@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/control-has-associated-label */
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -62,7 +63,12 @@ function formatJobDate(dateStr: string | null | undefined): string {
   }
 }
 
-export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds = [], onGoToCreateJob }: Props) {
+export function SendEnquiryModal({
+  open,
+  onOpenChange,
+  preselectedFreelancerIds = [],
+  onGoToCreateJob,
+}: Props) {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -70,9 +76,16 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
   const [step, setStep] = useState<"select-job" | "enquiry-form">("select-job");
   const [selectedJob, setSelectedJob] = useState<RecruiterJob | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>(preselectedFreelancerIds);
-  useEffect(() => { setSelectedIds(preselectedFreelancerIds); }, [preselectedFreelancerIds]);
+  useEffect(() => {
+    setSelectedIds(preselectedFreelancerIds);
+  }, [preselectedFreelancerIds]);
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<EnquiryFormValues>({
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors: _errors },
+  } = useForm<EnquiryFormValues>({
     defaultValues: { callTime: "", roleRequired: "", agreedRate: "", additionalNotes: "" },
   });
 
@@ -91,21 +104,29 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
   });
 
   const mutation = useMutation({
-    mutationFn: (payload: EnquiryFormValues & {
-      eventTitle: string;
-      eventDate: string;
-      eventEndDate: string;
-      venueAddress: string;
-      freelancerIds: number[];
-    }) =>
-      apiRequest("/api/enquiries", { method: "POST", body: JSON.stringify(payload) }),
+    mutationFn: (
+      payload: EnquiryFormValues & {
+        eventTitle: string;
+        eventDate: string;
+        eventEndDate: string;
+        venueAddress: string;
+        freelancerIds: number[];
+      }
+    ) => apiRequest("/api/enquiries", { method: "POST", body: JSON.stringify(payload) }),
     onSuccess: () => {
-      toast({ title: "Availability enquiry sent", description: "Freelancers have been notified by email." });
+      toast({
+        title: "Availability enquiry sent",
+        description: "Freelancers have been notified by email.",
+      });
       queryClient.invalidateQueries({ queryKey: ["/api/enquiries"] });
       handleClose();
     },
     onError: (err: any) => {
-      toast({ title: "Failed to send enquiry", description: err?.message ?? "Please try again.", variant: "destructive" });
+      toast({
+        title: "Failed to send enquiry",
+        description: err?.message ?? "Please try again.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -144,7 +165,7 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <DialogHeader className="px-6 pt-6 pb-4 border-b">
+        <DialogHeader className="border-b px-6 pb-4 pt-6">
           <DialogTitle className="text-xl">
             {step === "select-job" ? "Send Availability Enquiry" : "Availability Enquiry"}
           </DialogTitle>
@@ -152,9 +173,10 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
 
         {/* ── Step 1: Job Selection ── */}
         {step === "select-job" && (
-          <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
             <p className="text-sm text-muted-foreground">
-              Select the job you want to check availability for. The enquiry will be sent on behalf of this job.
+              Select the job you want to check availability for. The enquiry will be sent on behalf
+              of this job.
             </p>
 
             {jobsLoading ? (
@@ -166,7 +188,7 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
                 <Briefcase className="h-10 w-10 text-muted-foreground" />
                 <div>
                   <p className="text-sm font-medium">No jobs yet</p>
-                  <p className="mt-1 text-sm text-muted-foreground max-w-xs">
+                  <p className="mt-1 max-w-xs text-sm text-muted-foreground">
                     You need to create a job first before sending availability enquiries.
                   </p>
                 </div>
@@ -186,15 +208,16 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
             ) : (
               <div className="space-y-2">
                 {availableJobs.map((job) => (
+                  // eslint-disable-next-line jsx-a11y/control-has-associated-label
                   <button
                     key={job.id}
                     type="button"
                     onClick={() => handleSelectJob(job)}
-                    className="w-full rounded-lg border bg-background px-4 py-3.5 text-left transition-colors hover:border-orange-400 hover:bg-orange-50 dark:hover:bg-orange-950/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="w-full rounded-lg border bg-background px-4 py-3.5 text-left transition-colors hover:border-orange-400 hover:bg-orange-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-orange-950/20"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium text-sm">{job.title}</p>
+                        <p className="truncate text-sm font-medium">{job.title}</p>
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                           {job.event_date && (
                             <span className="flex items-center gap-1">
@@ -214,11 +237,15 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
                         variant="outline"
                         className={
                           job.status === "active"
-                            ? "border-green-300 text-green-700 bg-green-50 dark:bg-green-950/30 text-xs shrink-0"
-                            : "text-xs shrink-0"
+                            ? "shrink-0 border-green-300 bg-green-50 text-xs text-green-700 dark:bg-green-950/30"
+                            : "shrink-0 text-xs"
                         }
                       >
-                        {job.status === "active" ? "Posted" : job.status === "private" ? "Unposted" : job.status}
+                        {job.status === "active"
+                          ? "Posted"
+                          : job.status === "private"
+                            ? "Unposted"
+                            : job.status}
                       </Badge>
                     </div>
                   </button>
@@ -226,8 +253,10 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
               </div>
             )}
 
-            <div className="pt-2 flex justify-end border-t">
-              <Button variant="outline" onClick={handleClose}>Cancel</Button>
+            <div className="flex justify-end border-t pt-2">
+              <Button variant="outline" onClick={handleClose}>
+                Cancel
+              </Button>
             </div>
           </div>
         )}
@@ -235,13 +264,13 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
         {/* ── Step 2: Enquiry Form ── */}
         {step === "enquiry-form" && selectedJob && (
           <form onSubmit={handleSubmit(onSubmit)} className="flex flex-1 flex-col overflow-hidden">
-            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
+            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-4">
               {/* Selected job pill */}
               <div className="flex items-center gap-3 rounded-lg border bg-muted/40 px-4 py-3">
-                <Briefcase className="h-4 w-4 text-muted-foreground shrink-0" />
+                <Briefcase className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium truncate">{selectedJob.title}</p>
-                  <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground mt-0.5">
+                  <p className="truncate text-sm font-medium">{selectedJob.title}</p>
+                  <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                     {selectedJob.event_date && (
                       <span className="flex items-center gap-1">
                         <CalendarDays className="h-3 w-3" />
@@ -260,17 +289,19 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="shrink-0 text-xs h-7 px-2"
+                  className="h-7 shrink-0 px-2 text-xs"
                   onClick={() => setStep("select-job")}
                 >
-                  <ChevronLeft className="h-3 w-3 mr-1" />
+                  <ChevronLeft className="mr-1 h-3 w-3" />
                   Change
                 </Button>
               </div>
 
               {/* Additional Details */}
               <div className="space-y-4">
-                <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Additional Details</h3>
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                  Additional Details
+                </h3>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="callTime">Call time (optional)</Label>
@@ -278,12 +309,20 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="agreedRate">Rate (optional)</Label>
-                    <Input id="agreedRate" placeholder="e.g. £200/day" {...register("agreedRate")} />
+                    <Input
+                      id="agreedRate"
+                      placeholder="e.g. £200/day"
+                      {...register("agreedRate")}
+                    />
                   </div>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="roleRequired">Role required (optional)</Label>
-                  <Input id="roleRequired" placeholder="e.g. Stage Manager" {...register("roleRequired")} />
+                  <Input
+                    id="roleRequired"
+                    placeholder="e.g. Stage Manager"
+                    {...register("roleRequired")}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="additionalNotes">Message (optional)</Label>
@@ -299,7 +338,9 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
               {/* Freelancer Selection */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Select Freelancers</h3>
+                  <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                    Select Freelancers
+                  </h3>
                   {selectedIds.length > 0 && (
                     <Badge className="bg-orange-100 text-orange-700 hover:bg-orange-100">
                       {selectedIds.length} selected
@@ -316,11 +357,11 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
                     No saved freelancers yet. Save freelancers from the Find Crew page first.
                   </p>
                 ) : (
-                  <div className="max-h-56 overflow-y-auto rounded-md border divide-y">
+                  <div className="max-h-56 divide-y overflow-y-auto rounded-md border">
                     {crew.map((fl) => (
                       <label
                         key={fl.user_id}
-                        className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors"
+                        className="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
                       >
                         <Checkbox
                           checked={selectedIds.includes(fl.user_id)}
@@ -330,7 +371,7 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
                           <img
                             src={fl.profile_image_url}
                             alt={`${fl.first_name} ${fl.last_name}`}
-                            className="h-9 w-9 rounded-full object-cover flex-shrink-0"
+                            className="h-9 w-9 flex-shrink-0 rounded-full object-cover"
                           />
                         ) : (
                           <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-orange-100">
@@ -338,11 +379,11 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
                           </div>
                         )}
                         <div className="min-w-0">
-                          <p className="text-sm font-medium leading-tight truncate">
+                          <p className="truncate text-sm font-medium leading-tight">
                             {fl.first_name} {fl.last_name}
                           </p>
                           {fl.title && (
-                            <p className="text-xs text-muted-foreground truncate">{fl.title}</p>
+                            <p className="truncate text-xs text-muted-foreground">{fl.title}</p>
                           )}
                         </div>
                       </label>
@@ -352,9 +393,9 @@ export function SendEnquiryModal({ open, onOpenChange, preselectedFreelancerIds 
               </div>
             </div>
 
-            <DialogFooter className="px-6 py-4 border-t gap-2">
+            <DialogFooter className="gap-2 border-t px-6 py-4">
               <Button type="button" variant="outline" onClick={() => setStep("select-job")}>
-                <ChevronLeft className="h-4 w-4 mr-1" />
+                <ChevronLeft className="mr-1 h-4 w-4" />
                 Back
               </Button>
               <Button

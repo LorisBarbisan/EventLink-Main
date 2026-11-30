@@ -336,8 +336,8 @@ export default function JoinTeam() {
               accepted by employer accounts.
             </p>
             <p className="mb-6 text-sm leading-relaxed text-gray-500">
-              If you need to join this company's team, please register a separate employer account
-              using a different email address, then accept the invitation from there.
+              If you need to join this company&apos;s team, please register a separate employer
+              account using a different email address, then accept the invitation from there.
             </p>
             <a
               href="/dashboard"
@@ -354,7 +354,7 @@ export default function JoinTeam() {
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-orange-100">
             <Users className="h-8 w-8 text-orange-600" />
           </div>
-          <h1 className="text-2xl font-bold">You've been invited</h1>
+          <h1 className="text-2xl font-bold">You&apos;ve been invited</h1>
           {tokenInfo.companyName && (
             <p className="mt-1 text-muted-foreground">
               Join <span className="font-semibold">{tokenInfo.companyName}</span> on EventLink as{" "}
@@ -409,7 +409,7 @@ export default function JoinTeam() {
             ) : inviteEmailMatchesUser ? (
               <div className="space-y-4">
                 <p className="text-sm text-muted-foreground">
-                  You're signed in as <span className="font-medium">{user.email}</span>.
+                  You&apos;re signed in as <span className="font-medium">{user.email}</span>.
                 </p>
                 <Button
                   className="w-full bg-orange-500 hover:bg-orange-600"

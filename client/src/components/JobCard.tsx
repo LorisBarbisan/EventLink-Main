@@ -21,6 +21,7 @@ import type { Job, JobApplication } from "@shared/types";
 import {
   Banknote,
   Calendar,
+  CheckCircle,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -58,6 +59,7 @@ interface JobCardProps {
   onInvite?: (jobId: number) => void;
   onViewInvited?: (jobId: number) => void;
   onClose?: (jobId: number) => void;
+  onComplete?: (jobId: number) => void;
   onReopen?: (jobId: number) => void;
   onDuplicate?: (job: Job) => void;
   onViewDetail?: (jobId: number) => void;
@@ -79,6 +81,7 @@ export function JobCard({
   onInvite,
   onViewInvited,
   onClose,
+  onComplete,
   onReopen,
   onDuplicate,
   onViewDetail,
@@ -235,6 +238,7 @@ export function JobCard({
   };
 
   const isClosed = job.status === "closed";
+  const isCompleted = (job.status as string) === "completed";
   const isPosted = job.status === "active";
   const isUnposted = job.status === "private";
 
@@ -244,11 +248,18 @@ export function JobCard({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex-1">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <h3
-                className={`text-lg font-semibold ${onViewDetail ? "cursor-pointer hover:text-primary hover:underline" : ""}`}
-                onClick={() => onViewDetail?.(job.id)}
-              >
-                {job.title}
+              <h3 className="text-lg font-semibold">
+                {onViewDetail ? (
+                  <button
+                    type="button"
+                    className="text-left hover:text-primary hover:underline"
+                    onClick={() => onViewDetail(job.id)}
+                  >
+                    {job.title}
+                  </button>
+                ) : (
+                  job.title
+                )}
               </h3>
               {isPosted && (
                 <Badge className="border-green-200 bg-green-100 text-green-800 hover:bg-green-200">
@@ -310,8 +321,8 @@ export function JobCard({
               {job.event_date && (
                 <div className="flex items-center gap-1">
                   <Calendar className="h-4 w-4" />
-                  {new Date(job.event_date).toLocaleDateString()}
-                  {job.end_date && ` - ${new Date(job.end_date).toLocaleDateString()}`}
+                  {new Date(job.event_date).toLocaleDateString("en-GB")}
+                  {job.end_date && ` - ${new Date(job.end_date).toLocaleDateString("en-GB")}`}
                 </div>
               )}
               {formatDuration(job) && (
@@ -517,8 +528,48 @@ export function JobCard({
               </Button>
             )}
 
-            {/* 7. Close / Reopen */}
-            {!isClosed && onClose && (
+            {/* 7. Mark as complete */}
+            {!isClosed && !isCompleted && onComplete && (
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                  >
+                    <CheckCircle className="mr-2 h-4 w-4" />
+                    Mark complete
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Mark job as completed</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This marks &quot;{job.title}&quot; as completed. The job will no longer accept
+                      new applications. Are you sure?
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      className="bg-emerald-600 text-white hover:bg-emerald-700"
+                      onClick={() => onComplete(job.id)}
+                    >
+                      Mark complete
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+            {isCompleted && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700">
+                <CheckCircle className="h-3.5 w-3.5" />
+                Completed
+              </span>
+            )}
+
+            {/* 8. Close / Reopen */}
+            {!isClosed && !isCompleted && onClose && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button
@@ -651,16 +702,20 @@ export function JobCard({
                 </div>
               )}
               <div className="mb-5">
-                <label className="mb-2 block text-sm font-medium text-gray-700">
+                <label
+                  htmlFor="jobcard-document-type-698"
+                  className="mb-2 block text-sm font-medium text-gray-700"
+                >
                   Document type
                 </label>
                 <select
+                  id="jobcard-document-type-698"
                   value={docType}
                   onChange={(e) => {
                     setDocType(e.target.value);
                     setCustomDocName("");
                   }}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-base md:text-sm"
                 >
                   <option value="function_sheet">Function Sheet</option>
                   <option value="purchase_order">Purchase Order</option>
@@ -678,7 +733,7 @@ export function JobCard({
                     value={customDocName}
                     onChange={(e) => setCustomDocName(e.target.value)}
                     placeholder="Enter document name..."
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-orange-400 md:text-sm"
                     maxLength={60}
                   />
                 </div>

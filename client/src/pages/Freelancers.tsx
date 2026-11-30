@@ -5,19 +5,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { COUNTRIES, CountrySelect } from "@/components/ui/country-select";
+import { CountrySelect, countryCodeFor } from "@/components/ui/country-select";
 import { GlobalLocationInput } from "@/components/ui/global-location-input";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Bookmark,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Loader2,
   MapPin,
   Search,
-  Star,
   User,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -33,7 +33,13 @@ export default function Freelancers() {
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
+  // Starts at the UK; "" means All Countries
+  // All countries: the directory shows everyone until narrowed
   const [countryFilter, setCountryFilter] = useState("");
+  const countryFiltered = !!countryFilter;
+  // On mobile the search/filter panel is collapsed by default so the freelancer
+  // cards are the first thing seen; it is always open from md up.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [, setLocation] = useLocation();
   const [contactModalOpen, setContactModalOpen] = useState(false);
@@ -148,6 +154,7 @@ export default function Freelancers() {
     relevanceScore: profile.relevance_score || 0,
     userEmail: profile.user_email || "",
     isPromotional: profile.user_email?.toLowerCase() === EVENTLINK_PROMOTIONAL_EMAIL,
+    isPro: profile.subscription_tier === "pro",
   }));
 
   return (
@@ -167,13 +174,26 @@ export default function Freelancers() {
 
         {/* Search and Filters */}
         <Card className="mb-8">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Search className="h-5 w-5 text-primary" />
-              Search & Filter Freelancers
-            </CardTitle>
+          <CardHeader className="pb-3 md:pb-6">
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              className="flex w-full items-center justify-between gap-2 md:pointer-events-none"
+              data-testid="button-toggle-crew-filters"
+            >
+              <CardTitle className="flex items-center gap-2">
+                <Search className="h-5 w-5 text-primary" />
+                Search & Filter Freelancers
+              </CardTitle>
+              <ChevronDown
+                className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform md:hidden ${
+                  filtersOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
           </CardHeader>
-          <CardContent>
+          <CardContent className={`${filtersOpen ? "block" : "hidden"} md:block`}>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
               <div className="md:col-span-2">
                 <Input
@@ -196,7 +216,7 @@ export default function Freelancers() {
                   placeholder="Filter by location..."
                   value={locationFilter}
                   onChange={(value) => setLocationFilter(value)}
-                  countryCode={COUNTRIES.find((c) => c.name === countryFilter)?.code}
+                  countryCode={countryCodeFor(countryFilter)}
                   data-testid="input-location-filter"
                 />
               </div>
@@ -258,12 +278,12 @@ export default function Freelancers() {
                   <User className="mx-auto h-12 w-12 text-muted-foreground" />
                   <h3 className="text-xl font-semibold">No Freelancers Found</h3>
                   <p className="mx-auto max-w-md text-muted-foreground">
-                    {searchQuery || locationFilter || countryFilter
+                    {searchQuery || locationFilter || countryFiltered
                       ? `No freelancers match your search criteria. Try adjusting your filters or search terms.`
                       : `There are currently no freelancer profiles available. Freelancers need to complete their profiles before appearing in search results.`}
                   </p>
                   <div className="flex justify-center gap-4 pt-4">
-                    {(searchQuery || locationFilter || countryFilter) && (
+                    {(searchQuery || locationFilter || countryFiltered) && (
                       <Button
                         variant="outline"
                         onClick={() => {
@@ -372,9 +392,9 @@ export default function Freelancers() {
             {transformedFreelancers.map((freelancer: any) => (
               <Card
                 key={freelancer.id}
-                className={`border-l-4 border-l-accent transition-shadow hover:shadow-lg ${
+                className={`transition-shadow hover:shadow-lg ${
                   highlightedFreelancer && freelancer.id === `real-${highlightedFreelancer}`
-                    ? "bg-blue-50 ring-2 ring-blue-500"
+                    ? "ring-2 ring-blue-500"
                     : ""
                 }`}
                 data-testid={`freelancer-card-${freelancer.id}`}
@@ -388,7 +408,7 @@ export default function Freelancers() {
                         freelancer.avatar.startsWith("http://")) ? (
                         <img
                           src={freelancer.avatar}
-                          alt={`${freelancer.name} profile photo`}
+                          alt={freelancer.name}
                           className="h-full w-full rounded-full bg-white object-cover"
                         />
                       ) : (
@@ -416,12 +436,6 @@ export default function Freelancers() {
                         </div>
                       )}
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                        {freelancer.rating > 0 && (
-                          <div className="flex items-center gap-1">
-                            <Star className="h-4 w-4 fill-current text-yellow-500" />
-                            <span>{freelancer.rating.toFixed(1)}</span>
-                          </div>
-                        )}
                         <Badge
                           variant={
                             freelancer.availability === "Available" ? "default" : "secondary"
@@ -429,17 +443,21 @@ export default function Freelancers() {
                           className={
                             freelancer.availability === "Available"
                               ? "bg-green-100 text-green-800"
-                              : ""
+                              : freelancer.availability === "Busy"
+                                ? "bg-yellow-100 text-yellow-800 hover:bg-yellow-100"
+                                : ""
                           }
                         >
                           {freelancer.availability}
                         </Badge>
-                        <div className="flex items-center gap-1 text-muted-foreground">
-                          <MapPin className="h-3 w-3" />
-                          <span>
-                            {[freelancer.location, freelancer.country].filter(Boolean).join(", ")}
-                          </span>
-                        </div>
+                        {(freelancer.location || freelancer.country) && (
+                          <div className="flex items-center gap-1 text-muted-foreground">
+                            <MapPin className="h-3 w-3" />
+                            <span>
+                              {[freelancer.location, freelancer.country].filter(Boolean).join(", ")}
+                            </span>
+                          </div>
+                        )}
                       </div>
                       <CompactReferenceBadge
                         freelancerId={parseInt(freelancer.id.replace("real-", ""), 10)}
@@ -485,8 +503,10 @@ export default function Freelancers() {
                         const isSaved = savedIds.includes(freelancerUserId);
                         return (
                           <Button
+                            aria-label={isSaved ? "Remove from My Crew" : "Save to My Crew"}
                             variant="ghost"
                             size="icon"
+                            data-help="dashboard.saveFreelancer"
                             className={`ml-auto h-8 w-8 ${isSaved ? "text-orange-500" : "text-muted-foreground"}`}
                             onClick={() => {
                               if (isSaved) {

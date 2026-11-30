@@ -6,6 +6,7 @@ import {
   getRelatedCrewPages,
   type CrewLandingPage,
 } from "@shared/crewLandingPages";
+import { SITE_URL } from "../config/site";
 
 const CRAWLER_USER_AGENTS = [
   // Social / link unfurlers
@@ -517,7 +518,7 @@ function buildProfilePageHtml(opts: {
 </head>
 <body>
   <header>
-    <nav><a href="https://eventlink.one">EventLink — Event Industry Professional Network</a></nav>
+    <nav><a href="${SITE_URL}">EventLink — Event Industry Professional Network</a></nav>
   </header>
   <main>
     <article>
@@ -534,7 +535,7 @@ function buildProfilePageHtml(opts: {
   </main>
   <footer>
     <p>EventLink connects event professionals with opportunities across the UK events industry.</p>
-    <a href="https://eventlink.one">Find event professionals on EventLink</a>
+    <a href="${SITE_URL}">Find event professionals on EventLink</a>
   </footer>
 </body>
 </html>`;
@@ -562,8 +563,11 @@ export function ogTagMiddleware(req: Request, res: Response, next: NextFunction)
   const jobIdMatch = req.path.match(/^\/jobs\/(\d+)$/);
   const jobSlugMatch = req.path.match(/^\/jobs\/([a-z][a-z0-9-]+)$/);
   const profileIdMatch = req.path.match(/^\/profile\/(\d+)$/);
+  const cardUserIdMatch = req.path.match(/^\/card\/(\d+)$/);
+  const profileSlugMatch = req.path.match(/^\/profile\/([a-z][a-z0-9-]+)$/);
   const freelancerSlugMatch = req.path.match(/^\/freelancers\/([a-z][a-z0-9-]+)$/);
   const employerSlugMatch = req.path.match(/^\/employers\/([a-z][a-z0-9-]+)$/);
+  const sendJobSlugMatch = req.path.match(/^\/send-job\/([a-z][a-z0-9-]+)$/);
 
   const handleJob = (jobFn: () => Promise<any>) => {
     jobFn()
@@ -659,6 +663,18 @@ export function ogTagMiddleware(req: Request, res: Response, next: NextFunction)
     return;
   }
 
+  if (cardUserIdMatch) {
+    const userId = parseInt(cardUserIdMatch[1]);
+    if (isNaN(userId)) return next();
+    handleProfile(() => storage.getFreelancerProfile(userId), userId);
+    return;
+  }
+
+  if (profileSlugMatch) {
+    handleProfile(() => storage.getFreelancerProfileBySlug(profileSlugMatch[1]));
+    return;
+  }
+
   if (freelancerSlugMatch) {
     handleProfile(() => storage.getFreelancerProfileBySlug(freelancerSlugMatch[1]));
     return;
@@ -686,6 +702,44 @@ export function ogTagMiddleware(req: Request, res: Response, next: NextFunction)
       })
       .catch((err) => {
         console.error("OG employer error:", err);
+        next();
+      });
+    return;
+  }
+
+  if (sendJobSlugMatch) {
+    const slug = sendJobSlugMatch[1];
+    storage
+      .getFreelancerProfileBySlug(slug)
+      .then((profile) => {
+        // Off or missing → a plain shell, so the link still unfurls to something.
+        if (
+          !profile ||
+          (profile as { accepts_direct_offers?: boolean }).accepts_direct_offers === false
+        ) {
+          return res.status(200).set({ "Content-Type": "text/html" }).end(buildFallbackHtml());
+        }
+        const baseUrl = getBaseUrl(req);
+        const uid = profile.user_id;
+        const hasPhoto = !!(profile.profile_photo_url && profile.profile_photo_url.trim());
+        const ogImageUrl = hasPhoto
+          ? `${baseUrl}/api/profile-photo/${uid}`
+          : `${baseUrl}/og-image.png`;
+        const fullName =
+          `${profile.first_name || ""} ${profile.last_name || ""}`.trim() || "a freelancer";
+        const html = buildOgHtml({
+          url: `${baseUrl}/send-job/${slug}`,
+          title: escapeHtml(`Send a job to ${fullName} | EventLink`),
+          description: escapeHtml(
+            `Just agreed work with ${fullName}? Send them the job in under a minute — no account needed. They get it straight away.`
+          ),
+          imageUrl: ogImageUrl,
+          linkText: "Send the job on EventLink",
+        });
+        res.status(200).set({ "Content-Type": "text/html" }).end(html);
+      })
+      .catch((err) => {
+        console.error("OG send-job error:", err);
         next();
       });
     return;
@@ -749,7 +803,7 @@ function buildNotFoundHtml(): string {
 <body>
   <h1>Profile Not Found</h1>
   <p>This profile does not exist or is no longer available on EventLink.</p>
-  <a href="https://eventlink.one/freelancers">Browse freelancers on EventLink</a>
+  <a href="${SITE_URL}/freelancers">Browse freelancers on EventLink</a>
 </body>
 </html>`;
 }
@@ -763,7 +817,7 @@ function buildFallbackHtml(): string {
   <meta property="og:type" content="website" />
   <meta property="og:title" content="EventLink - Event Industry Professional Network" />
   <meta property="og:description" content="Connect with top event professionals. Find crew, post jobs, and grow your network in the UK events industry." />
-  <meta property="og:image" content="https://eventlink.one/og-image.png" />
+  <meta property="og:image" content="${SITE_URL}/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
 </head>

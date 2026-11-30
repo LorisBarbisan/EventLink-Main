@@ -1,5 +1,6 @@
-import cron from "node-cron";
 import { and, eq, isNull, isNotNull, or, sql } from "drizzle-orm";
+import { reportError } from "../utils/error-reporting";
+import { LOCK, scheduleExclusive } from "../utils/scheduled-lock";
 import { db } from "../config/db";
 import { users, freelancer_profiles, profile_nudge_emails } from "@shared/schema";
 import { sendEmail } from "../utils/emailService";
@@ -8,8 +9,7 @@ import {
   profileNudgeEmail2,
   profileNudgeEmail3,
 } from "../utils/emailTemplates";
-
-const BASE_URL = process.env.FRONTEND_URL || "https://eventlink.one";
+import { SITE_URL } from "../config/site";
 
 type NudgeStage = 1 | 2 | 3;
 
@@ -78,8 +78,8 @@ async function runNudgeStage(stage: NudgeStage): Promise<void> {
 
   for (const row of rows) {
     const unsubscribeUrl = row.unsubscribe_token
-      ? `${BASE_URL}/unsubscribe?token=${row.unsubscribe_token}`
-      : `${BASE_URL}/unsubscribe`;
+      ? `${SITE_URL}/unsubscribe?token=${row.unsubscribe_token}`
+      : `${SITE_URL}/unsubscribe`;
 
     const template = TEMPLATE[stage]({ unsubscribeUrl });
 
@@ -129,28 +129,46 @@ async function runNudgeStage(stage: NudgeStage): Promise<void> {
 
 export function registerProfileNudgeScheduler(): void {
   // Stage 1 — Wednesday 12:00 UK
-  cron.schedule(
+  scheduleExclusive(
+    LOCK.PROFILE_NUDGE_1,
     "0 12 * * 3",
     () => {
-      runNudgeStage(1).catch((err) => console.error("❌ Profile nudge 1 error:", err));
+      runNudgeStage(1).catch((err) =>
+        reportError(err, {
+          tags: { kind: "scheduled-job" },
+          extra: { where: "❌ Profile nudge 1 error:" },
+        })
+      );
     },
     { timezone: "Europe/London" }
   );
 
   // Stage 2 — Sunday 19:00 UK
-  cron.schedule(
+  scheduleExclusive(
+    LOCK.PROFILE_NUDGE_2,
     "0 19 * * 0",
     () => {
-      runNudgeStage(2).catch((err) => console.error("❌ Profile nudge 2 error:", err));
+      runNudgeStage(2).catch((err) =>
+        reportError(err, {
+          tags: { kind: "scheduled-job" },
+          extra: { where: "❌ Profile nudge 2 error:" },
+        })
+      );
     },
     { timezone: "Europe/London" }
   );
 
   // Stage 3 — Tuesday 15:30 UK
-  cron.schedule(
+  scheduleExclusive(
+    LOCK.PROFILE_NUDGE_3,
     "30 15 * * 2",
     () => {
-      runNudgeStage(3).catch((err) => console.error("❌ Profile nudge 3 error:", err));
+      runNudgeStage(3).catch((err) =>
+        reportError(err, {
+          tags: { kind: "scheduled-job" },
+          extra: { where: "❌ Profile nudge 3 error:" },
+        })
+      );
     },
     { timezone: "Europe/London" }
   );

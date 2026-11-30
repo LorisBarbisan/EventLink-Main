@@ -5,7 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
-import { UKLocationInput } from "@/components/ui/uk-location-input";
+import { GlobalLocationInput } from "@/components/ui/global-location-input";
+import { countryCodeFor, DEFAULT_COUNTRY_CODE } from "@/components/ui/country-select";
 import { useHelpComplete } from "@/help/useHelp";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -46,6 +47,16 @@ export function NotificationSettingsForm({ user }: NotificationSettingsFormProps
   const [filterSkills, setFilterSkills] = useState<string[]>([]);
   const [filterLocations, setFilterLocations] = useState<string[]>([]);
   const [filterKeywords, setFilterKeywords] = useState<string[]>([]);
+
+  // Alert locations are searched within the freelancer's own country (UK if
+  // none is set). Same key and fetch as the dashboard, so it shares its cache.
+  const { data: freelancerProfile } = useQuery<{ country?: string | null } | null>({
+    queryKey: ["/api/freelancer/profile", user?.id],
+    queryFn: async () => (user?.id ? apiRequest(`/api/freelancer/${user.id}`) : null),
+    enabled: !!user?.id && user.role === "freelancer",
+    retry: false,
+  });
+  const alertCountryCode = countryCodeFor(freelancerProfile?.country) ?? DEFAULT_COUNTRY_CODE;
   const [locationRadiusKm, setLocationRadiusKm] = useState<number>(30);
 
   // Fetch notification preferences
@@ -384,6 +395,7 @@ export function NotificationSettingsForm({ user }: NotificationSettingsFormProps
                   data-testid="input-skill-filter"
                 />
                 <Button
+                  aria-label="Add skill"
                   type="button"
                   variant="outline"
                   size="icon"
@@ -422,11 +434,12 @@ export function NotificationSettingsForm({ user }: NotificationSettingsFormProps
             <div className="space-y-3">
               <div className="flex items-end gap-2">
                 <div className="flex-1">
-                  <UKLocationInput
+                  <GlobalLocationInput
                     id="location-input"
                     label="Locations"
                     value={locationInput}
-                    onChange={setLocationInput}
+                    onChange={(v) => setLocationInput(v)}
+                    countryCode={alertCountryCode}
                     placeholder="Start typing a location..."
                     data-testid="input-location-filter"
                   />
@@ -435,6 +448,7 @@ export function NotificationSettingsForm({ user }: NotificationSettingsFormProps
                   </p>
                 </div>
                 <Button
+                  aria-label="Add location"
                   type="button"
                   variant="outline"
                   size="icon"
@@ -468,8 +482,10 @@ export function NotificationSettingsForm({ user }: NotificationSettingsFormProps
               )}
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium">Search Radius</Label>
-                <div className="flex gap-2">
+                <p id="search-radius-label" className="text-sm font-medium">
+                  Search Radius
+                </p>
+                <div className="flex gap-2" role="group" aria-labelledby="search-radius-label">
                   {[10, 30, 60, 100].map((radius) => (
                     <Button
                       key={radius}
@@ -513,6 +529,7 @@ export function NotificationSettingsForm({ user }: NotificationSettingsFormProps
                   data-testid="input-keyword-filter"
                 />
                 <Button
+                  aria-label="Add keyword"
                   type="button"
                   variant="outline"
                   size="icon"
@@ -549,9 +566,9 @@ export function NotificationSettingsForm({ user }: NotificationSettingsFormProps
 
             {/* Date Range Filter */}
             <div className="space-y-3">
-              <Label className="text-base font-medium" data-testid="label-date-range-filter">
+              <p className="text-base font-medium" data-testid="label-date-range-filter">
                 Date Range
-              </Label>
+              </p>
               <p className="text-sm text-muted-foreground">
                 Only get notified about jobs starting within a specific date range
               </p>

@@ -22,8 +22,8 @@ export function AdminGuard({ children }: AdminGuardProps) {
 
     setDevLoggingIn(true);
     fetch("/api/auth/dev-admin-login")
-      .then(r => r.json())
-      .then(data => {
+      .then((r) => r.json())
+      .then((data) => {
         if (data.token && data.user) {
           localStorage.setItem("auth_token", data.token);
           localStorage.setItem("user", JSON.stringify(data.user));
@@ -60,9 +60,9 @@ export function AdminGuard({ children }: AdminGuardProps) {
   // Show loading while checking authentication or switching to admin in dev
   if (isLoading || (import.meta.env.DEV && devLoggingIn)) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="space-y-4 text-center">
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-primary"></div>
           <p className="text-muted-foreground">
             {import.meta.env.DEV ? "Loading admin dashboard..." : "Verifying admin access..."}
           </p>
@@ -74,9 +74,9 @@ export function AdminGuard({ children }: AdminGuardProps) {
   // In dev, show loading while waiting for the admin user to be set
   if (import.meta.env.DEV && user?.role !== "admin") {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="space-y-4 text-center">
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-primary"></div>
           <p className="text-muted-foreground">Loading admin dashboard...</p>
         </div>
       </div>
@@ -86,9 +86,9 @@ export function AdminGuard({ children }: AdminGuardProps) {
   // Handle unauthenticated users (production only)
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-destructive mx-auto"></div>
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="space-y-4 text-center">
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-destructive"></div>
           <p className="text-muted-foreground">Authentication required. Redirecting...</p>
         </div>
       </div>
@@ -98,9 +98,9 @@ export function AdminGuard({ children }: AdminGuardProps) {
   // Handle non-admin users (production only)
   if (user.role !== "admin") {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-destructive mx-auto"></div>
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="space-y-4 text-center">
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-destructive"></div>
           <p className="text-muted-foreground">Access denied. Redirecting...</p>
         </div>
       </div>

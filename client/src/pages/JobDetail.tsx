@@ -107,6 +107,11 @@ export default function JobDetail() {
     },
     onSuccess: (_, numericJobId) => {
       queryClient.invalidateQueries({ queryKey: ["/api/applications/check", numericJobId] });
+      // Refresh the freelancer's dashboard applications list so the new
+      // application shows up without a reload/re-login, and the jobs list so
+      // the "applied" state is current. (Matches the Jobs page apply flow.)
+      queryClient.invalidateQueries({ queryKey: ["/api/freelancer/applications"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       setLocation(`/application-success/${numericJobId}`);
     },
     onError: (err: Error) => {
@@ -320,10 +325,14 @@ export default function JobDetail() {
                   <div className="space-y-4">
                     <h3 className="font-semibold">Apply for this job</h3>
                     <div>
-                      <label className="mb-1 block text-sm text-muted-foreground">
+                      <label
+                        htmlFor="jobdetail-cover-letter-328"
+                        className="mb-1 block text-sm text-muted-foreground"
+                      >
                         Cover letter (optional)
                       </label>
                       <Textarea
+                        id="jobdetail-cover-letter-328"
                         placeholder="Tell the employer why you're a great fit..."
                         value={coverLetter}
                         onChange={(e) => setCoverLetter(e.target.value)}

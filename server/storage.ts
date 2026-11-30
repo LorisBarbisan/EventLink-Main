@@ -1,23 +1,34 @@
-import crypto from "node:crypto";
+import { normaliseRecordWrite } from "@shared/record-writes";
+import { NON_PUBLIC_BADGE_RESULTS } from "@shared/references";
+import { ukToday } from "@shared/job-dates";
+import { messagingAllowed } from "@shared/safety";
+import { user_blocks, user_reports } from "@shared/schema";
+
+/** A user as the messaging queries select them — not every column of the row. */
+type MessagingUser = Omit<
+  User,
+  | "credential_reminders_opt_out"
+  | "help_mode"
+  | "email_suppressed_at"
+  | "email_suppression_reason"
+  | "pending_email"
+  | "pending_email_token"
+  | "pending_email_expires"
+>;
 import {
-  availability_enquiries,
-  availability_responses,
-  bookingStatusHistory,
-  bookings,
-  brief_attachments,
-  brief_templates,
-  briefs,
   contact_messages,
   conversations,
   cv_parsed_data,
   email_notification_logs,
   feedback,
   freelancer_documents,
+  DOCUMENT_TYPE_META,
   freelancer_profiles,
   job_alert_filters,
   job_applications,
   job_link_views,
   jobs,
+  bookings,
   saved_freelancers,
   freelancer_references,
   message_attachments,
@@ -54,6 +65,7 @@ import {
   type InsertRecruiterProfile,
   type InsertUser,
   type Job,
+  type Booking,
   type JobAlertFilter,
   type JobApplication,
   type JobLinkView,
@@ -73,53 +85,128 @@ import {
   type InsertReferenceReport,
   reference_requests,
   reference_reports,
-  subscriptions,
-  team_accounts,
-  team_delegate_access,
-  type TeamAccount,
-  type TeamDelegateAccess,
   teamMembers,
   job_drafts,
   type JobDraft,
   guest_application_tokens,
   type GuestApplicationToken,
   type User,
+  freelancer_billing_profiles,
+  invoices,
+  invoice_reminders,
+  earnings_clients,
+  earnings_roles,
+  earnings_entries,
+  kit_items,
+  kit_item_files,
+  expense_categories,
+  expenses,
+  receipts,
+  mileage_rates,
+  saved_places,
+  mileage_trips,
+  job_time_entries,
+  books_audit_log,
+  type BooksAuditLog,
+  type InsertBooksAuditLog,
+  tax_rates,
+  type TaxRate,
+  type InsertTaxRate,
+  type FreelancerBillingProfile,
+  vat_payments,
+  type VatPayment,
+  type InsertFreelancerBillingProfile,
+  type Invoice,
+  type InsertInvoice,
+  type InvoiceReminder,
+  type InsertInvoiceReminder,
+  type EarningsClient,
+  type InsertEarningsClient,
+  type EarningsRole,
+  type InsertEarningsRole,
+  type EarningsEntry,
+  type InsertEarningsEntry,
+  type KitItem,
+  type InsertKitItem,
+  type KitItemFile,
+  type ExpenseCategory,
+  type InsertExpenseCategory,
+  type Expense,
+  type InsertExpense,
+  type Receipt,
+  type InsertReceipt,
+  type MileageRate,
+  type SavedPlace,
+  type InsertSavedPlace,
+  type MileageTrip,
+  type InsertMileageTrip,
+  bookingStatusHistory,
+  subscriptions,
+  team_accounts,
+  team_delegate_access,
+  briefs,
+  brief_attachments,
+  brief_templates,
+  availability_enquiries,
+  availability_responses,
   freelancer_date_availability,
+  type TeamAccount,
+  type TeamDelegateAccess,
   type FreelancerDateAvailability,
 } from "@shared/schema";
+
+// Phase 9 compat alias: FMS methods use team_members variable
+const team_members = teamMembers as any;
+import type { InferSelectModel } from "drizzle-orm";
+type JobTimeEntry = InferSelectModel<typeof job_time_entries>;
 import {
   and,
   asc,
   count,
   desc,
   eq,
+  getTableColumns,
   gt,
   gte,
   ilike,
   inArray,
   isNotNull,
+  notInArray,
   isNull,
+  lt,
   lte,
   ne,
   or,
   sql,
+  sum,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { randomBytes } from "crypto";
-
-// Alias for legacy Phase 9 methods that still reference team_members (snake_case)
-// These methods are dead code but kept for compile compatibility
-const team_members = teamMembers as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 import { db } from "./api/config/db";
 import { cache } from "./api/utils/cache.util";
+import { countryCondition } from "./api/utils/country-filter";
 import {
   freelancerKeywordCondition,
   freelancerLocationCondition,
 } from "./api/utils/freelancer-search.util";
 
+// User shapes that are safe to send to clients: never include password hashes or auth tokens.
+export type PublicUserSummary = Pick<User, "id" | "role" | "first_name" | "last_name">;
+export type SafeUser = Omit<
+  User,
+  | "password"
+  | "email_verification_token"
+  | "email_verification_expires"
+  | "password_reset_token"
+  | "password_reset_expires"
+  | "unsubscribe_token"
+>;
+
 export interface IStorage {
   // User management
   getUser(id: number): Promise<User | undefined>;
-  getUserByEmail(email: string): Promise<User | undefined>;
+  getUserByEmail(email: string, opts?: { fresh?: boolean }): Promise<User | undefined>;
+  getUserByStripeCustomerId(customerId: string): Promise<User | undefined>;
   createUser(
     user: InsertUser & { email_verification_token?: string; email_verification_expires?: Date }
   ): Promise<User>;
@@ -134,6 +221,7 @@ export interface IStorage {
   markWelcomeEmailSent(userId: number): Promise<void>;
   getUserByUnsubscribeToken(token: string): Promise<User | undefined>;
   setMarketingOptOut(userId: number): Promise<void>;
+  setCredentialRemindersOptOut(userId: number): Promise<void>;
   canSendMessageToUser(
     senderId: number,
     recipientId: number
@@ -214,6 +302,7 @@ export interface IStorage {
   ): Promise<number | null>;
   updateJob(jobId: number, job: Partial<InsertJob>): Promise<Job | undefined>;
   deleteJob(jobId: number): Promise<void>;
+  softDeleteJob(jobId: number): Promise<void>;
   searchJobs(filters: {
     keyword?: string;
     location?: string;
@@ -287,10 +376,11 @@ export interface IStorage {
   searchFreelancers(filters: {
     keyword?: string;
     location?: string;
+    country?: string;
     page?: number;
     limit?: number;
   }): Promise<{
-    results: Array<FreelancerProfile & { rating?: number; rating_count?: number }>;
+    results: Array<FreelancerProfile & { average_rating?: number; rating_count?: number }>;
     total: number;
     page: number;
     totalPages: number;
@@ -299,11 +389,12 @@ export interface IStorage {
   // Job application management
   createJobApplication(application: InsertJobApplication): Promise<JobApplication>;
   getFreelancerApplications(freelancerId: number): Promise<JobApplication[]>;
+  linkJobApplicationEarning(appId: number, earningsEntryId: number | null): Promise<void>;
   getJobApplications(jobId: number): Promise<JobApplication[]>;
   getJobApplicationById(applicationId: number): Promise<JobApplication | undefined>;
   updateApplicationStatus(
     applicationId: number,
-    status: "applied" | "reviewed" | "shortlisted" | "declined" | "hired",
+    status: "applied" | "reviewed" | "shortlisted" | "rejected" | "hired",
     rejectionMessage?: string
   ): Promise<JobApplication>;
   updateInvitationResponse(
@@ -318,15 +409,17 @@ export interface IStorage {
 
   // Messaging management
   getOrCreateConversation(userOneId: number, userTwoId: number): Promise<Conversation>;
-  getConversationsByUserId(userId: number): Promise<Array<Conversation & { otherUser: User }>>;
+  getConversationsByUserId(
+    userId: number
+  ): Promise<Array<Conversation & { otherUser: MessagingUser }>>;
   sendMessage(message: InsertMessage): Promise<Message>;
   getConversationMessages(
     conversationId: number
-  ): Promise<Array<Message & { sender: User; attachments?: MessageAttachment[] }>>;
+  ): Promise<Array<Message & { sender: MessagingUser; attachments?: MessageAttachment[] }>>;
   getConversationMessagesForUser(
     conversationId: number,
     userId: number
-  ): Promise<Array<Message & { sender: User; attachments?: MessageAttachment[] }>>;
+  ): Promise<Array<Message & { sender: MessagingUser; attachments?: MessageAttachment[] }>>;
   markMessagesAsRead(conversationId: number, userId: number): Promise<void>;
   getUnreadMessageCount(userId: number): Promise<number>;
   // Soft delete methods for messages
@@ -340,12 +433,6 @@ export interface IStorage {
   getAttachmentById(attachmentId: number): Promise<MessageAttachment | undefined>;
   getMessageById(messageId: number): Promise<Message | undefined>;
   getMessageAttachmentById(attachmentId: number): Promise<MessageAttachment | undefined>;
-  createFileReport(report: {
-    attachment_id: number;
-    reporter_id: number;
-    report_reason: string;
-    report_details: string | null;
-  }): Promise<any>;
 
   // Notification management
   createNotification(notification: InsertNotification): Promise<Notification>;
@@ -363,7 +450,7 @@ export interface IStorage {
   getRatingByJobApplication(jobApplicationId: number): Promise<Rating | undefined>;
   getFreelancerRatings(
     freelancerId: number
-  ): Promise<Array<Rating & { recruiter: User; job_title?: string }>>;
+  ): Promise<Array<Rating & { recruiter: PublicUserSummary; job_title?: string }>>;
   getFreelancerAverageRating(freelancerId: number): Promise<{ average: number; count: number }>;
   canRecruiterRateFreelancer(
     recruiterId: number,
@@ -379,7 +466,7 @@ export interface IStorage {
   updateRating(ratingId: number, updates: Partial<Rating>): Promise<Rating | undefined>;
   getAllRatings(filters?: {
     status?: string;
-  }): Promise<Array<Rating & { recruiter: User; job_title?: string }>>;
+  }): Promise<Array<Rating & { recruiter: SafeUser; job_title?: string }>>;
 
   createRatingRequestWithNotification(
     request: InsertRatingRequest,
@@ -391,10 +478,10 @@ export interface IStorage {
   getRatingRequestByJobApplication(jobApplicationId: number): Promise<RatingRequest | undefined>;
   getRecruiterRatingRequests(
     recruiterId: number
-  ): Promise<Array<RatingRequest & { freelancer: User; job_title?: string }>>;
+  ): Promise<Array<RatingRequest & { freelancer: PublicUserSummary; job_title?: string }>>;
   getFreelancerRatingRequests(
     freelancerId: number
-  ): Promise<Array<RatingRequest & { recruiter: User; job_title?: string }>>;
+  ): Promise<Array<RatingRequest & { recruiter: PublicUserSummary; job_title?: string }>>;
   updateRatingRequestStatus(
     requestId: number,
     status: "completed" | "declined"
@@ -402,7 +489,7 @@ export interface IStorage {
 
   // Feedback management for admin dashboard
   createFeedback(feedback: InsertFeedback): Promise<Feedback>;
-  getAllFeedback(status?: string, type?: string): Promise<Array<Feedback & { user?: User }>>;
+  getAllFeedback(status?: string, type?: string): Promise<Array<Feedback & { user?: SafeUser }>>;
   getFeedbackById(id: number): Promise<Feedback | undefined>;
   updateFeedbackStatus(
     id: number,
@@ -412,7 +499,7 @@ export interface IStorage {
   addAdminResponse(id: number, response: string, adminUserId: number): Promise<Feedback>;
   getFeedbackByStatus(
     status: "pending" | "in_review" | "resolved" | "closed"
-  ): Promise<Array<Feedback & { user?: User }>>;
+  ): Promise<Array<Feedback & { user?: SafeUser }>>;
   getFeedbackStats(): Promise<{
     total: number;
     pending: number;
@@ -554,6 +641,40 @@ export interface IStorage {
   getFreelancerDocumentCount(freelancerId: number): Promise<number>;
   createFreelancerDocument(document: InsertFreelancerDocument): Promise<FreelancerDocument>;
   deleteFreelancerDocument(documentId: number, freelancerId: number): Promise<void>;
+  getIncompleteCredentials(freelancerId: number): Promise<FreelancerDocument[]>;
+  getAdminDocuments(): Promise<
+    Array<{
+      id: number;
+      freelancer_id: number;
+      freelancer_name: string;
+      freelancer_email: string;
+      document_type: string;
+      custom_type_name: string | null;
+      original_filename: string;
+      issue_date: string | null;
+      expiry_date: string | null;
+      verification_status: string | null;
+      uploaded_at: Date;
+    }>
+  >;
+  adminSetDocumentDates(
+    documentId: number,
+    dates: {
+      issue_date: string | null;
+      expiry_date: string | null;
+      expiry_source: "entered" | "not_applicable";
+    }
+  ): Promise<FreelancerDocument | undefined>;
+  updateCredentialDates(
+    documentId: number,
+    freelancerId: number,
+    dates: { issue_date: string | null; expiry_date: string; expiry_source: "entered" | "derived" }
+  ): Promise<FreelancerDocument | undefined>;
+  supersedeFreelancerDocument(
+    oldDocumentId: number,
+    newDocumentId: number,
+    freelancerId: number
+  ): Promise<void>;
 
   // Job link view tracking
   createJobLinkView(view: InsertJobLinkView): Promise<JobLinkView>;
@@ -647,6 +768,14 @@ export interface IStorage {
   setJobNotificationSentAt(jobId: number): Promise<void>;
   setManualNotificationTimestamps(jobId: number, freelancerUserIds: number[]): Promise<void>;
 
+  updateSubscriptionTier(userId: number, tier: "free" | "pro"): Promise<User | undefined>;
+  updateStripeCustomer(
+    userId: number,
+    customerId: string,
+    subscriptionId: string | null
+  ): Promise<void>;
+  updateIdVerified(userId: number, verified: boolean, sessionId?: string): Promise<void>;
+
   // Guest account upgrade
   upgradeGuestAccount(
     userId: number,
@@ -686,6 +815,9 @@ export interface IStorage {
   }): Promise<JobDraft>;
   getJobDraftByTokenHash(tokenHash: string): Promise<JobDraft | undefined>;
   consumeJobDraft(draftId: number, publishedJobId: number): Promise<void>;
+  // Mark a draft single-use without publishing a job (e.g. the target
+  // freelancer turned their link off before the draft was confirmed).
+  expireJobDraft(draftId: number): Promise<void>;
   createGuestApplicationToken(data: {
     token_hash: string;
     application_id: number;
@@ -696,27 +828,247 @@ export interface IStorage {
   getGuestApplicationToken(tokenHash: string): Promise<GuestApplicationToken | undefined>;
   markGuestApplicationTokenViewed(tokenHash: string): Promise<void>;
 
-  // Crew date availability
-  upsertFreelancerDateAvailability(
+  // Billing profiles
+  getBillingProfile(
+    userId: number
+  ): Promise<import("@shared/schema").FreelancerBillingProfile | undefined>;
+  upsertBillingProfile(
+    userId: number,
+    data: Partial<import("@shared/schema").InsertFreelancerBillingProfile>
+  ): Promise<import("@shared/schema").FreelancerBillingProfile>;
+
+  // VAT payments (one per freelancer per VAT quarter)
+  listVatPayments(freelancerId: number): Promise<import("@shared/schema").VatPayment[]>;
+  upsertVatPayment(
     freelancerId: number,
-    date: string,
-    status: "available" | "tentative" | "unavailable",
-    note?: string
-  ): Promise<FreelancerDateAvailability>;
-  getFreelancerDateAvailability(
+    data: {
+      period_start: string;
+      period_end: string;
+      amount_pence: number;
+      paid_date: string;
+      notes: string | null;
+    }
+  ): Promise<import("@shared/schema").VatPayment>;
+  deleteVatPayment(freelancerId: number, id: number): Promise<boolean>;
+
+  // Invoices
+  getInvoice(id: number): Promise<import("@shared/schema").Invoice | undefined>;
+  getInvoicesByFreelancer(
     freelancerId: number,
-    fromDate: string,
-    toDate: string
-  ): Promise<FreelancerDateAvailability[]>;
-  getCrewAvailability(
-    employerId: number,
-    fromDate: string,
-    toDate: string
-  ): Promise<
-    Array<
-      FreelancerDateAvailability & { freelancer_name: string; profile_photo_url: string | null }
-    >
-  >;
+    status?: string
+  ): Promise<import("@shared/schema").Invoice[]>;
+  getInvoiceByBooking(bookingId: number): Promise<import("@shared/schema").Invoice | undefined>;
+  /** The booking (if any) linking a freelancer to a job — proof of a direct invitation. */
+  getBookingByJobAndFreelancer(jobId: number, freelancerId: number): Promise<Booking | undefined>;
+  createInvoice(
+    data: import("@shared/schema").InsertInvoice
+  ): Promise<import("@shared/schema").Invoice>;
+  updateInvoice(
+    id: number,
+    data: Partial<import("@shared/schema").InsertInvoice>
+  ): Promise<import("@shared/schema").Invoice | undefined>;
+  allocateInvoiceNumber(billingProfileId: number): Promise<string>;
+  markInvoiceSent(
+    id: number,
+    messageId: number,
+    external: boolean
+  ): Promise<import("@shared/schema").Invoice>;
+  markInvoicePaid(
+    id: number,
+    amountPence?: number,
+    paidAt?: Date
+  ): Promise<import("@shared/schema").Invoice>;
+  flipOverdueInvoices(): Promise<number>;
+
+  // Invoice reminders
+  getRemindersForInvoice(invoiceId: number): Promise<import("@shared/schema").InvoiceReminder[]>;
+  recordReminder(
+    data: import("@shared/schema").InsertInvoiceReminder
+  ): Promise<import("@shared/schema").InvoiceReminder>;
+
+  // Earnings clients
+  listEarningsClients(freelancerId: number): Promise<EarningsClient[]>;
+  listClientsWithStats(
+    freelancerId: number
+  ): Promise<(EarningsClient & { invoice_count: number; last_invoiced: string | null })[]>;
+  getEarningsClient(id: number): Promise<EarningsClient | undefined>;
+  createEarningsClient(data: InsertEarningsClient): Promise<EarningsClient>;
+  updateEarningsClient(
+    id: number,
+    data: Partial<InsertEarningsClient>
+  ): Promise<EarningsClient | undefined>;
+  archiveEarningsClient(id: number): Promise<EarningsClient | undefined>;
+  findNearMatchClient(
+    freelancerId: number,
+    name: string
+  ): Promise<{ exact: EarningsClient | null; near: EarningsClient | null }>;
+  findOrCreateClientByEmployer(
+    freelancerId: number,
+    employerUserId: number,
+    name: string
+  ): Promise<EarningsClient>;
+  findOrCreateClientByName(freelancerId: number, name: string): Promise<EarningsClient>;
+
+  // Earnings roles
+  listEarningsRoles(freelancerId: number): Promise<EarningsRole[]>;
+  createEarningsRole(data: InsertEarningsRole): Promise<EarningsRole>;
+  updateEarningsRole(
+    id: number,
+    data: Partial<InsertEarningsRole>
+  ): Promise<EarningsRole | undefined>;
+
+  // Earnings entries
+  listEarningsEntries(
+    freelancerId: number,
+    opts?: { status?: string; clientId?: number; roleId?: number; archived?: boolean }
+  ): Promise<EarningsEntry[]>;
+  listEarningsGigs(
+    freelancerId: number,
+    from: string,
+    to: string
+  ): Promise<(EarningsEntry & { client_name: string | null })[]>;
+  getEarningsEntry(id: number): Promise<EarningsEntry | undefined>;
+  getEarningsEntryWithClient(
+    id: number
+  ): Promise<(EarningsEntry & { client_name: string | null }) | undefined>;
+  getEarningsEntryByBooking(bookingId: number): Promise<EarningsEntry | undefined>;
+  getEarningsEntryByInvoice(invoiceId: number): Promise<EarningsEntry | undefined>;
+  createEarningsEntry(data: InsertEarningsEntry): Promise<EarningsEntry>;
+  updateEarningsEntry(
+    id: number,
+    data: Partial<InsertEarningsEntry>
+  ): Promise<EarningsEntry | undefined>;
+  earningsSummary(
+    freelancerId: number,
+    opts: {
+      basis: "cash" | "accruals";
+      from: string;
+      to: string;
+      groupBy?: "client" | "role" | "month";
+      currency?: string;
+    }
+  ): Promise<{
+    total_pence: number;
+    deductions_pence: number;
+    entry_count: number;
+    groups: Array<{ key: string; label: string; total_pence: number; entry_count: number }>;
+    excluded: {
+      needs_review: number;
+      needs_review_pence: number;
+      unpaid: number;
+      unpaid_pence: number;
+      other_currency: number;
+    };
+  }>;
+
+  /** Whether the freelancer has any earnings or expenses recorded (for export access). */
+  hasBooksRecords(freelancerId: number): Promise<boolean>;
+
+  // Kit items
+  listKitItems(freelancerId: number, includeDisposed?: boolean): Promise<KitItem[]>;
+  getKitItem(id: number): Promise<KitItem | undefined>;
+  createKitItem(data: InsertKitItem): Promise<KitItem>;
+  updateKitItem(id: number, data: Partial<InsertKitItem>): Promise<KitItem | undefined>;
+  listKitItemFiles(kitItemId: number): Promise<KitItemFile[]>;
+  createKitItemFile(data: Omit<KitItemFile, "id" | "created_at">): Promise<KitItemFile>;
+  deleteKitItemFile(id: number): Promise<void>;
+
+  // ── Expense categories ──────────────────────────────────────────────────────
+  listExpenseCategories(freelancerId: number): Promise<ExpenseCategory[]>;
+  createExpenseCategory(data: InsertExpenseCategory): Promise<ExpenseCategory>;
+  updateExpenseCategory(
+    id: number,
+    freelancerId: number,
+    data: Partial<InsertExpenseCategory>
+  ): Promise<ExpenseCategory | undefined>;
+
+  // ── Expenses ────────────────────────────────────────────────────────────────
+  listExpenses(
+    freelancerId: number,
+    opts: {
+      from?: string;
+      to?: string;
+      category_id?: number;
+      booking_id?: number;
+      earnings_entry_id?: number;
+      billable_to_client?: boolean;
+      page?: number;
+    }
+  ): Promise<{ expenses: Expense[]; total: number }>;
+  /** All non-archived, billable, not-yet-rebilled expenses attached to a booking. */
+  listBillableExpensesForBooking(freelancerId: number, bookingId: number): Promise<Expense[]>;
+  getExpense(id: number): Promise<Expense | undefined>;
+  createExpense(data: InsertExpense): Promise<Expense>;
+  updateExpense(
+    id: number,
+    freelancerId: number,
+    data: Partial<InsertExpense>
+  ): Promise<Expense | undefined>;
+  archiveExpense(id: number, freelancerId: number): Promise<void>;
+  listExpensesForExport(
+    freelancerId: number,
+    from: string,
+    to: string
+  ): Promise<(Expense & { category_name: string | null })[]>;
+
+  // ── Receipts ────────────────────────────────────────────────────────────────
+  createReceipt(data: InsertReceipt): Promise<Receipt>;
+  getReceipt(id: number): Promise<Receipt | undefined>;
+  listReceiptsForExpense(expenseId: number, freelancerId: number): Promise<Receipt[]>;
+  listUnattachedReceipts(freelancerId: number): Promise<Receipt[]>;
+  countUnattachedReceipts(freelancerId: number): Promise<number>;
+  attachReceipt(
+    id: number,
+    freelancerId: number,
+    expenseId: number | null
+  ): Promise<Receipt | undefined>;
+  archiveReceipt(id: number, freelancerId: number): Promise<void>;
+  // Mileage
+  getActiveRates(vehicleType: string, tripDate: string): Promise<MileageRate | undefined>;
+  listSavedPlaces(freelancerId: number): Promise<SavedPlace[]>;
+  createSavedPlace(data: InsertSavedPlace): Promise<SavedPlace>;
+  deleteSavedPlace(id: number, freelancerId: number): Promise<void>;
+  listMileageTrips(
+    freelancerId: number,
+    from: string,
+    to: string,
+    opts?: { earnings_entry_id?: number }
+  ): Promise<MileageTrip[]>;
+  createMileageTrip(data: InsertMileageTrip): Promise<MileageTrip>;
+  updateMileageTrip(
+    id: number,
+    freelancerId: number,
+    data: Partial<InsertMileageTrip>
+  ): Promise<MileageTrip | undefined>;
+  archiveMileageTrip(id: number, freelancerId: number): Promise<void>;
+  sumMileagePence(freelancerId: number, from: string, to: string): Promise<number>;
+
+  // ── Books audit log ──────────────────────────────────────────────────────────
+  appendAuditLog(data: InsertBooksAuditLog): Promise<BooksAuditLog>;
+  listAuditLog(
+    freelancerId: number,
+    entityType: string,
+    entityId: number
+  ): Promise<BooksAuditLog[]>;
+
+  // ── Tax rates ────────────────────────────────────────────────────────────────
+  listTaxRates(): Promise<TaxRate[]>;
+  getTaxRate(taxYear: string): Promise<TaxRate | undefined>;
+  upsertTaxRate(data: InsertTaxRate): Promise<TaxRate>;
+
+  // ── Overdue sync ─────────────────────────────────────────────────────────────
+  /**
+   * Promote invoiced earnings entries to "overdue" when their invoice due date
+   * (or invoiced_date + payment_terms_days) has passed. Returns the count
+   * of entries updated.
+   */
+  syncOverdueEntries(freelancerId: number): Promise<number>;
+  /** Count of overdue earnings entries for a freelancer in a date range. */
+  countOverdueEntries(
+    freelancerId: number,
+    from: string,
+    to: string
+  ): Promise<{ count: number; total_pence: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -755,10 +1107,20 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  async getUserByEmail(email: string): Promise<User | undefined> {
+  async getUserByStripeCustomerId(customerId: string): Promise<User | undefined> {
+    const result = await db
+      .select()
+      .from(users)
+      .where(eq(users.stripe_customer_id, customerId))
+      .limit(1);
+    return result[0];
+  }
+
+  async getUserByEmail(email: string, opts?: { fresh?: boolean }): Promise<User | undefined> {
     const normalizedEmail = email.toLowerCase();
     const cacheKey = `user:email:${normalizedEmail}`;
-    const cached = cache.get<User>(cacheKey);
+    // fresh: skip the cache (sign-in checks the password against the database)
+    const cached = opts?.fresh ? undefined : cache.get<User>(cacheKey);
     if (cached) return cached;
 
     // Case-insensitive email comparison using SQL lower function
@@ -784,9 +1146,9 @@ export class DatabaseStorage implements IStorage {
       first_name: user.first_name,
       last_name: user.last_name,
       role: user.role as "freelancer" | "recruiter",
-      email_verified: true,
-      email_verification_token: null,
-      email_verification_expires: null,
+      email_verified: false,
+      email_verification_token: user.email_verification_token,
+      email_verification_expires: user.email_verification_expires,
       unsubscribe_token: randomBytes(32).toString("hex"),
     };
     const result = await db.insert(users).values(userData).returning();
@@ -983,6 +1345,14 @@ export class DatabaseStorage implements IStorage {
     cache.delete(`user:${userId}`);
   }
 
+  async setCredentialRemindersOptOut(userId: number): Promise<void> {
+    await db
+      .update(users)
+      .set({ credential_reminders_opt_out: true, updated_at: new Date() })
+      .where(eq(users.id, userId));
+    cache.delete(`user:${userId}`);
+  }
+
   async linkSocialProvider(
     userId: number,
     provider: "google" | "facebook" | "linkedin",
@@ -1031,18 +1401,26 @@ export class DatabaseStorage implements IStorage {
     cache.clearPattern(`user:${userId}`);
   }
 
+  /** Drop every cached copy of a user: by id, by email and with profile. */
+  private forgetUser(userId: number, email?: string | null): void {
+    cache.delete(`user:${userId}`);
+    cache.delete(`user_with_profile:${userId}`);
+    if (email) cache.delete(`user:email:${email.toLowerCase()}`);
+  }
+
   async updateUserPassword(userId: number, hashedPassword: string): Promise<void> {
-    await db
+    const [row] = await db
       .update(users)
       .set({
         password: hashedPassword,
         updated_at: new Date(),
       })
-      .where(eq(users.id, userId));
+      .where(eq(users.id, userId))
+      .returning({ email: users.email });
 
-    // Clear the user cache so getUser() returns fresh data with new password
-    const cacheKey = `user:${userId}`;
-    cache.delete(cacheKey);
+    // Sign-in looks users up by email, so that copy must go too, or the old
+    // password keeps working (and the new one fails) until the cache expires.
+    this.forgetUser(userId, row?.email);
   }
 
   async setPasswordResetToken(email: string, token: string, expires: Date): Promise<boolean> {
@@ -1101,14 +1479,15 @@ export class DatabaseStorage implements IStorage {
         updated_at: new Date(),
       };
       if (role) updates.role = role;
-      await db
+      const [row] = await db
         .update(users)
         .set(updates as any)
-        .where(eq(users.id, userId));
+        .where(eq(users.id, userId))
+        .returning({ email: users.email });
 
-      // Clear the user cache so getUser() returns fresh data with new password
-      const cacheKey = `user:${userId}`;
-      cache.delete(cacheKey);
+      // Including the by-email copy sign-in reads, or the old password keeps
+      // working until the cache expires.
+      this.forgetUser(userId, row?.email);
 
       return true;
     } catch (error) {
@@ -1209,7 +1588,6 @@ export class DatabaseStorage implements IStorage {
       state_province: profile.state_province,
       experience_years: profile.experience_years,
       skills: profile.skills,
-      portfolio_url: profile.portfolio_url,
       linkedin_url: profile.linkedin_url,
       website_url: profile.website_url,
       availability_status: profile.availability_status as "available" | "busy" | "unavailable",
@@ -1242,7 +1620,6 @@ export class DatabaseStorage implements IStorage {
     if (profile.experience_years !== undefined)
       updateData.experience_years = profile.experience_years;
     if (profile.skills !== undefined) updateData.skills = profile.skills;
-    if (profile.portfolio_url !== undefined) updateData.portfolio_url = profile.portfolio_url;
     if (profile.linkedin_url !== undefined) updateData.linkedin_url = profile.linkedin_url;
     if (profile.website_url !== undefined) updateData.website_url = profile.website_url;
     if (profile.availability_status !== undefined)
@@ -1260,12 +1637,23 @@ export class DatabaseStorage implements IStorage {
 
     if ((profile as any).profile_is_public !== undefined)
       updateData.profile_is_public = (profile as any).profile_is_public;
+    if ((profile as any).show_calendar_publicly !== undefined)
+      updateData.show_calendar_publicly = Boolean((profile as any).show_calendar_publicly);
 
     // CV fields
     if (profile.cv_file_url !== undefined) updateData.cv_file_url = profile.cv_file_url;
     if (profile.cv_file_name !== undefined) updateData.cv_file_name = profile.cv_file_name;
     if (profile.cv_file_type !== undefined) updateData.cv_file_type = profile.cv_file_type;
     if (profile.cv_file_size !== undefined) updateData.cv_file_size = profile.cv_file_size;
+
+    // Pro card fields
+    if ((profile as any).phone !== undefined) updateData.phone = (profile as any).phone;
+    if ((profile as any).contact_email !== undefined)
+      updateData.contact_email = (profile as any).contact_email;
+    if ((profile as any).card_dark_mode !== undefined)
+      updateData.card_dark_mode = (profile as any).card_dark_mode;
+    if ((profile as any).profile_theme !== undefined)
+      updateData.profile_theme = (profile as any).profile_theme;
 
     // CV-derived structured fields
     if ((profile as any).work_history !== undefined)
@@ -1293,7 +1681,6 @@ export class DatabaseStorage implements IStorage {
         location: updateData.location || "",
         experience_years: updateData.experience_years || null,
         skills: updateData.skills || [],
-        portfolio_url: updateData.portfolio_url || "",
         linkedin_url: updateData.linkedin_url || "",
         website_url: updateData.website_url || "",
         availability_status: updateData.availability_status || "available",
@@ -1484,7 +1871,6 @@ export class DatabaseStorage implements IStorage {
         country: freelancer_profiles.country,
         experience_years: freelancer_profiles.experience_years,
         skills: freelancer_profiles.skills,
-        portfolio_url: freelancer_profiles.portfolio_url,
         linkedin_url: freelancer_profiles.linkedin_url,
         website_url: freelancer_profiles.website_url,
         availability_status: freelancer_profiles.availability_status,
@@ -1602,7 +1988,14 @@ export class DatabaseStorage implements IStorage {
     page?: number;
     limit?: number;
   }): Promise<{
-    results: Array<FreelancerProfile & { average_rating: number; rating_count: number }>;
+    results: Array<
+      FreelancerProfile & {
+        average_rating: number;
+        rating_count: number;
+        subscription_tier: string | null;
+        user_email: string;
+      }
+    >;
     total: number;
     page: number;
     totalPages: number;
@@ -1629,9 +2022,7 @@ export class DatabaseStorage implements IStorage {
       }
 
       if (country?.trim()) {
-        conditions.push(
-          sql`LOWER(${freelancer_profiles.country}) = ${country.trim().toLowerCase()}`
-        );
+        conditions.push(countryCondition(freelancer_profiles.country, country));
       }
 
       // Always fetch EventLink profile separately (if it matches filters)
@@ -1649,7 +2040,6 @@ export class DatabaseStorage implements IStorage {
           country: freelancer_profiles.country,
           experience_years: freelancer_profiles.experience_years,
           skills: freelancer_profiles.skills,
-          portfolio_url: freelancer_profiles.portfolio_url,
           linkedin_url: freelancer_profiles.linkedin_url,
           website_url: freelancer_profiles.website_url,
           availability_status: freelancer_profiles.availability_status,
@@ -1661,6 +2051,7 @@ export class DatabaseStorage implements IStorage {
           created_at: freelancer_profiles.created_at,
           updated_at: freelancer_profiles.updated_at,
           user_email: users.email,
+          subscription_tier: users.subscription_tier,
         })
         .from(freelancer_profiles)
         .innerJoin(users, eq(freelancer_profiles.user_id, users.id))
@@ -1714,8 +2105,20 @@ export class DatabaseStorage implements IStorage {
         .groupBy(freelancer_references.freelancer_id)
         .as("ref_counts");
 
+      // Subquery: 4-5 star job reviews per freelancer. These show on profiles as
+      // Recommended / Highly Recommended, so they rank the same as a reference.
+      const reviewCountsSq = db
+        .select({
+          freelancer_id: ratings.freelancer_id,
+          review_count: sql<number>`COUNT(*)::int`.as("review_count"),
+        })
+        .from(ratings)
+        .where(and(ne(ratings.status, "removed"), gte(ratings.rating, 4)))
+        .groupBy(ratings.freelancer_id)
+        .as("review_counts");
+
       // Fetch other results (excluding EventLink)
-      // Order: profiles with references first (most → fewest), then by join date (newest first)
+      // Order: most recommendations (references + 4-5 star reviews) first, then by join date (newest first)
       const otherResults = await db
         .select({
           id: freelancer_profiles.id,
@@ -1729,7 +2132,6 @@ export class DatabaseStorage implements IStorage {
           country: freelancer_profiles.country,
           experience_years: freelancer_profiles.experience_years,
           skills: freelancer_profiles.skills,
-          portfolio_url: freelancer_profiles.portfolio_url,
           linkedin_url: freelancer_profiles.linkedin_url,
           website_url: freelancer_profiles.website_url,
           availability_status: freelancer_profiles.availability_status,
@@ -1741,13 +2143,15 @@ export class DatabaseStorage implements IStorage {
           created_at: freelancer_profiles.created_at,
           updated_at: freelancer_profiles.updated_at,
           user_email: users.email,
+          subscription_tier: users.subscription_tier,
         })
         .from(freelancer_profiles)
         .innerJoin(users, eq(freelancer_profiles.user_id, users.id))
         .leftJoin(refCountsSq, eq(freelancer_profiles.user_id, refCountsSq.freelancer_id))
+        .leftJoin(reviewCountsSq, eq(freelancer_profiles.user_id, reviewCountsSq.freelancer_id))
         .where(and(...excludeEventlinkConditions))
         .orderBy(
-          sql`COALESCE(${refCountsSq.ref_count}, 0) DESC`,
+          sql`COALESCE(${refCountsSq.ref_count}, 0) + COALESCE(${reviewCountsSq.review_count}, 0) DESC`,
           desc(freelancer_profiles.created_at)
         )
         .limit(effectiveLimit)
@@ -1770,9 +2174,7 @@ export class DatabaseStorage implements IStorage {
       );
 
       return {
-        results: resultsWithRatings as unknown as Array<
-          FreelancerProfile & { average_rating: number; rating_count: number }
-        >,
+        results: resultsWithRatings as any,
         total,
         page,
         totalPages,
@@ -1825,11 +2227,15 @@ export class DatabaseStorage implements IStorage {
   // Job management methods
 
   async getAllJobs(): Promise<Job[]> {
-    return await db.select().from(jobs);
+    return await db.select().from(jobs).where(isNull(jobs.deleted_at));
   }
 
   async getAllJobsSortedByDate(): Promise<Job[]> {
-    return await db.select().from(jobs).orderBy(desc(jobs.created_at));
+    return await db
+      .select()
+      .from(jobs)
+      .where(isNull(jobs.deleted_at))
+      .orderBy(desc(jobs.created_at));
   }
 
   async getAdminJobs(
@@ -1854,6 +2260,9 @@ export class DatabaseStorage implements IStorage {
   }> {
     const offset = (page - 1) * limit;
     const conditions = [];
+
+    // Exclude soft-deleted jobs from the admin job list
+    conditions.push(isNull(jobs.deleted_at));
 
     if (search) {
       const searchLower = search.toLowerCase();
@@ -1884,8 +2293,8 @@ export class DatabaseStorage implements IStorage {
       }
     }
 
-    if (country && country !== "all") {
-      conditions.push(ilike(jobs.country, country.trim()));
+    if (country?.trim() && country !== "all") {
+      conditions.push(countryCondition(jobs.country, country));
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -2149,23 +2558,12 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
+  // A read only. Expiring jobs is the daily scheduler's job, not a GET's.
   async getJobsByRecruiterId(recruiterId: number): Promise<Job[]> {
-    const today = new Date().toISOString().split("T")[0];
-    await db
-      .update(jobs)
-      .set({ status: "closed", updated_at: new Date() })
-      .where(
-        and(
-          eq(jobs.recruiter_id, recruiterId),
-          or(eq(jobs.status, "active"), isNull(jobs.status)),
-          sql`${jobs.event_date} IS NOT NULL AND ${jobs.event_date}::date <= ${today}::date`
-        )
-      );
-
     return await db
       .select()
       .from(jobs)
-      .where(eq(jobs.recruiter_id, recruiterId))
+      .where(and(eq(jobs.recruiter_id, recruiterId), isNull(jobs.deleted_at)))
       .orderBy(desc(jobs.created_at));
   }
 
@@ -2177,7 +2575,13 @@ export class DatabaseStorage implements IStorage {
     const jobRows = await db
       .select()
       .from(jobs)
-      .where(and(eq(jobs.posted_by_user_id, userId), eq(jobs.poster_type, "freelancer")))
+      .where(
+        and(
+          eq(jobs.posted_by_user_id, userId),
+          eq(jobs.poster_type, "freelancer"),
+          isNull(jobs.deleted_at)
+        )
+      )
       .orderBy(desc(jobs.created_at));
 
     if (jobRows.length === 0) return [];
@@ -2213,7 +2617,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async closeExpiredJobs(): Promise<number> {
-    const today = new Date().toISOString().split("T")[0];
+    const today = ukToday();
     const result = await db
       .update(jobs)
       .set({ status: "closed", updated_at: new Date() })
@@ -2228,17 +2632,38 @@ export class DatabaseStorage implements IStorage {
       console.log(
         `Auto-closed ${result.length} expired job(s): ${result.map((j) => j.id).join(", ")}`
       );
+      // Notify each closed job's applicants that it has closed (and that another
+      // candidate may have been chosen). Idempotent via closure_email_sent, so a
+      // job the daily cron also closes won't be emailed twice. Fire-and-forget so
+      // this never slows down job listing/search, which also triggers this path.
+      void import("./api/services/job-closure-email.service.js")
+        .then(({ sendJobClosureEmails }) => {
+          for (const j of result) {
+            sendJobClosureEmails(j.id).catch((err) =>
+              console.error(`Auto-close closure email error for job ${j.id}:`, err)
+            );
+          }
+        })
+        .catch((err) => console.error("Failed to load closure email service:", err));
     }
     return result.length;
   }
 
   async getJobById(jobId: number): Promise<Job | undefined> {
-    const result = await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
+    const result = await db
+      .select()
+      .from(jobs)
+      .where(and(eq(jobs.id, jobId), isNull(jobs.deleted_at)))
+      .limit(1);
     return result[0];
   }
 
   async getJobBySlug(slug: string): Promise<Job | undefined> {
-    const result = await db.select().from(jobs).where(eq(jobs.slug, slug)).limit(1);
+    const result = await db
+      .select()
+      .from(jobs)
+      .where(and(eq(jobs.slug, slug), isNull(jobs.deleted_at)))
+      .limit(1);
     return result[0];
   }
 
@@ -2266,7 +2691,9 @@ export class DatabaseStorage implements IStorage {
     const result = await db
       .select()
       .from(jobs)
-      .where(and(ilike(jobs.title, `%${role}%`), eq(jobs.status, "active")))
+      .where(
+        and(ilike(jobs.title, `%${role}%`), eq(jobs.status, "active"), isNull(jobs.deleted_at))
+      )
       .orderBy(desc(jobs.created_at))
       .limit(limit);
     return result;
@@ -2276,7 +2703,9 @@ export class DatabaseStorage implements IStorage {
     const result = await db
       .select()
       .from(jobs)
-      .where(and(ilike(jobs.location, `%${city}%`), eq(jobs.status, "active")))
+      .where(
+        and(ilike(jobs.location, `%${city}%`), eq(jobs.status, "active"), isNull(jobs.deleted_at))
+      )
       .orderBy(desc(jobs.created_at))
       .limit(limit);
     return result;
@@ -2343,6 +2772,20 @@ export class DatabaseStorage implements IStorage {
 
   async deleteJob(jobId: number): Promise<void> {
     await db.delete(jobs).where(eq(jobs.id, jobId));
+
+    // Clear cached job and application lists
+    cache.clear();
+  }
+
+  // Soft delete: mark the job deleted and hide it from all listings, but keep
+  // the row so applicants retain their application history (a hard delete
+  // cascades job_applications away). Used for the employer/admin delete action;
+  // the hard deleteJob above stays for aggregator duplicate cleanup.
+  async softDeleteJob(jobId: number): Promise<void> {
+    await db
+      .update(jobs)
+      .set({ deleted_at: new Date(), status: "closed", updated_at: new Date() })
+      .where(eq(jobs.id, jobId));
 
     // Clear cached job and application lists
     cache.clear();
@@ -2434,6 +2877,9 @@ export class DatabaseStorage implements IStorage {
       // Build conditions array
       const conditions = [];
 
+      // Never show soft-deleted jobs
+      conditions.push(isNull(jobs.deleted_at));
+
       // Show active jobs + jobs closed within the last 24 hours
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       conditions.push(
@@ -2448,7 +2894,7 @@ export class DatabaseStorage implements IStorage {
       );
 
       // Exclude jobs whose event_date has passed
-      const today = new Date().toISOString().split("T")[0];
+      const today = ukToday();
       conditions.push(or(isNull(jobs.event_date), sql`${jobs.event_date}::date > ${today}::date`));
 
       // Keyword search: title, description, or company (case-insensitive)
@@ -2469,9 +2915,10 @@ export class DatabaseStorage implements IStorage {
         conditions.push(sql`LOWER(${jobs.location}) LIKE ${locationTerm}`);
       }
 
-      // Country filter (exact match)
-      if (country && country.trim()) {
-        conditions.push(sql`LOWER(${jobs.country}) = ${country.toLowerCase()}`);
+      // Country filter. The UK also takes jobs with no country (see
+      // countryCondition), as the board starts filtered to the UK.
+      if (country?.trim() && country !== "all") {
+        conditions.push(countryCondition(jobs.country, country));
       }
 
       // Date range filter on event_date
@@ -2585,12 +3032,17 @@ export class DatabaseStorage implements IStorage {
         invitation_message: job_applications.invitation_message,
         freelancer_response: job_applications.freelancer_response,
         recruiter_id: jobs.recruiter_id,
+        location: jobs.location,
+        event_date: jobs.event_date,
+        rate: jobs.rate,
+        company_name: jobs.company,
         job_is_freelancer_posted: jobs.is_freelancer_posted,
         job_posted_by_user_id: jobs.posted_by_user_id,
         rating_id: sql<number>`(SELECT id FROM ratings WHERE ratings.job_application_id = ${job_applications.id} LIMIT 1)`,
         rating: sql<number>`(SELECT rating FROM ratings WHERE ratings.job_application_id = ${job_applications.id} LIMIT 1)`,
         review: sql<string>`(SELECT review FROM ratings WHERE ratings.job_application_id = ${job_applications.id} LIMIT 1)`,
         has_requested_rating: sql<boolean>`EXISTS(SELECT 1 FROM rating_requests WHERE rating_requests.job_application_id = ${job_applications.id} AND rating_requests.freelancer_id = ${freelancerId})`,
+        earnings_entry_id: job_applications.earnings_entry_id,
       })
       .from(job_applications)
       .innerJoin(jobs, eq(jobs.id, job_applications.job_id))
@@ -2602,6 +3054,13 @@ export class DatabaseStorage implements IStorage {
       )
       .orderBy(desc(job_applications.applied_at));
     return result as unknown as JobApplication[];
+  }
+
+  async linkJobApplicationEarning(appId: number, earningsEntryId: number | null): Promise<void> {
+    await db
+      .update(job_applications)
+      .set({ earnings_entry_id: earningsEntryId })
+      .where(eq(job_applications.id, appId));
   }
 
   async getJobApplications(jobId: number): Promise<JobApplication[]> {
@@ -2716,7 +3175,6 @@ export class DatabaseStorage implements IStorage {
           country: freelancer_profiles.country,
           experience_years: freelancer_profiles.experience_years,
           skills: freelancer_profiles.skills,
-          portfolio_url: freelancer_profiles.portfolio_url,
           linkedin_url: freelancer_profiles.linkedin_url,
           website_url: freelancer_profiles.website_url,
           availability_status: freelancer_profiles.availability_status,
@@ -2748,7 +3206,7 @@ export class DatabaseStorage implements IStorage {
 
   async updateApplicationStatus(
     applicationId: number,
-    status: "applied" | "reviewed" | "shortlisted" | "declined" | "hired" | "invited" | "declined",
+    status: "applied" | "reviewed" | "shortlisted" | "rejected" | "hired" | "invited" | "declined",
     rejectionMessage?: string
   ): Promise<JobApplication> {
     const updateData: any = {
@@ -2756,7 +3214,7 @@ export class DatabaseStorage implements IStorage {
       updated_at: sql`now()`,
     };
 
-    if (status === "declined" && rejectionMessage) {
+    if (status === "rejected" && rejectionMessage) {
       updateData.rejection_message = rejectionMessage;
     }
 
@@ -2878,7 +3336,7 @@ export class DatabaseStorage implements IStorage {
 
   async getConversationsByUserId(
     userId: number
-  ): Promise<Array<Conversation & { otherUser: User }>> {
+  ): Promise<Array<Conversation & { otherUser: MessagingUser }>> {
     const result = await db
       .select({
         id: conversations.id,
@@ -3010,6 +3468,12 @@ export class DatabaseStorage implements IStorage {
         job_alert_frequency_preference: "instant" as const,
         created_via: null,
         posting_suspended_at: null,
+        stripe_customer_id: null,
+        stripe_subscription_id: null,
+        subscription_tier: null,
+        subscription_expires_at: null,
+        stripe_identity_session_id: null,
+        id_verified: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -3105,7 +3569,7 @@ export class DatabaseStorage implements IStorage {
 
   async getConversationMessages(
     conversationId: number
-  ): Promise<Array<Message & { sender: User; attachments?: MessageAttachment[] }>> {
+  ): Promise<Array<Message & { sender: MessagingUser; attachments?: MessageAttachment[] }>> {
     const result = await db
       .select({
         id: messages.id,
@@ -3164,6 +3628,12 @@ export class DatabaseStorage implements IStorage {
             job_alert_frequency_preference: "instant" as const,
             created_via: null,
             posting_suspended_at: null,
+            stripe_customer_id: null,
+            stripe_subscription_id: null,
+            subscription_tier: null,
+            subscription_expires_at: null,
+            stripe_identity_session_id: null,
+            id_verified: false,
             created_at: new Date(),
             updated_at: new Date(),
           },
@@ -3178,7 +3648,7 @@ export class DatabaseStorage implements IStorage {
   async getConversationMessagesForUser(
     conversationId: number,
     userId: number
-  ): Promise<Array<Message & { sender: User; attachments?: MessageAttachment[] }>> {
+  ): Promise<Array<Message & { sender: MessagingUser; attachments?: MessageAttachment[] }>> {
     // First, get the conversation to check if user deleted it and when
     const conversation = await db
       .select()
@@ -3272,6 +3742,12 @@ export class DatabaseStorage implements IStorage {
             job_alert_frequency_preference: "instant" as const,
             created_via: null,
             posting_suspended_at: null,
+            stripe_customer_id: null,
+            stripe_subscription_id: null,
+            subscription_tier: null,
+            subscription_expires_at: null,
+            stripe_identity_session_id: null,
+            id_verified: false,
             created_at: new Date(),
             updated_at: new Date(),
           },
@@ -3352,7 +3828,7 @@ export class DatabaseStorage implements IStorage {
       moderation_status: attachment.moderation_status as
         | "pending"
         | "approved"
-        | "declined"
+        | "rejected"
         | "error"
         | null,
     };
@@ -3385,22 +3861,6 @@ export class DatabaseStorage implements IStorage {
 
   async getMessageAttachmentById(attachmentId: number): Promise<MessageAttachment | undefined> {
     return this.getAttachmentById(attachmentId);
-  }
-
-  async createFileReport(report: {
-    attachment_id: number;
-    reporter_id: number;
-    report_reason: string;
-    report_details: string | null;
-  }): Promise<any> {
-    // For now, just log the report - in production would save to a reports table
-    console.log("File report received:", report);
-    return {
-      id: Date.now(),
-      ...report,
-      created_at: new Date(),
-      status: "pending",
-    };
   }
 
   async getUnreadMessageCount(userId: number): Promise<number> {
@@ -3808,6 +4268,18 @@ export class DatabaseStorage implements IStorage {
         // 8. Delete CV parsed data (not covered by FK cascade on soft delete)
         await tx.delete(cv_parsed_data).where(eq(cv_parsed_data.user_id, userId));
 
+        // 8b. Safety records (privacy notice §3.7/§8): reports this person MADE
+        // lose the reporter's identity but remain; reports ABOUT them remain as
+        // they are; blocks either way are deleted with the account. Done here
+        // because the account is soft-deleted, so FK cascades never fire.
+        await tx
+          .update(user_reports)
+          .set({ reporter_id: null, updated_at: new Date() })
+          .where(eq(user_reports.reporter_id, userId));
+        await tx
+          .delete(user_blocks)
+          .where(or(eq(user_blocks.blocker_id, userId), eq(user_blocks.blocked_id, userId)));
+
         // 9. Soft delete the user record (mark as deleted instead of removing)
         await tx
           .update(users)
@@ -3895,6 +4367,18 @@ export class DatabaseStorage implements IStorage {
       };
     }
 
+    // A block (either way) stops messages — except while the two have an
+    // active booking, so call times and site details still get through.
+    const { isBlockedEitherWay, activeBookingsBetween } = await import(
+      "./api/services/safety.service"
+    );
+    if (await isBlockedEitherWay(senderId, recipientId)) {
+      const active = await activeBookingsBetween(senderId, recipientId);
+      if (!messagingAllowed({ blocked: true, activeBooking: active > 0 })) {
+        return { canSend: false, error: "You can't message this person." };
+      }
+    }
+
     return { canSend: true };
   }
 
@@ -3980,7 +4464,7 @@ export class DatabaseStorage implements IStorage {
 
   async getFreelancerRatings(
     freelancerId: number
-  ): Promise<Array<Rating & { recruiter: User; job_title?: string }>> {
+  ): Promise<Array<Rating & { recruiter: PublicUserSummary; job_title?: string }>> {
     const result = await db
       .select({
         id: ratings.id,
@@ -3996,19 +4480,9 @@ export class DatabaseStorage implements IStorage {
         updated_at: ratings.updated_at,
         recruiter: {
           id: users.id,
-          email: users.email,
           role: users.role,
           first_name: users.first_name,
           last_name: users.last_name,
-          email_verified: users.email_verified,
-          email_verification_token: users.email_verification_token,
-          email_verification_expires: users.email_verification_expires,
-          password_reset_token: users.password_reset_token,
-          password_reset_expires: users.password_reset_expires,
-          created_at: users.created_at,
-          updated_at: users.updated_at,
-          password: users.password,
-          status: users.status,
         },
         job_title: jobs.title,
       })
@@ -4024,7 +4498,7 @@ export class DatabaseStorage implements IStorage {
       )
       .orderBy(desc(ratings.created_at));
 
-    return result as Array<Rating & { recruiter: User; job_title?: string }>;
+    return result as Array<Rating & { recruiter: PublicUserSummary; job_title?: string }>;
   }
 
   async updateRating(ratingId: number, updates: Partial<Rating>): Promise<Rating | undefined> {
@@ -4038,7 +4512,7 @@ export class DatabaseStorage implements IStorage {
 
   async getAllRatings(filters?: {
     status?: string;
-  }): Promise<Array<Rating & { recruiter: User; job_title?: string }>> {
+  }): Promise<Array<Rating & { recruiter: SafeUser; job_title?: string }>> {
     const conditions = [];
     if (filters?.status) {
       if (filters.status === "flagged") {
@@ -4068,13 +4542,8 @@ export class DatabaseStorage implements IStorage {
           first_name: users.first_name,
           last_name: users.last_name,
           email_verified: users.email_verified,
-          email_verification_token: users.email_verification_token,
-          email_verification_expires: users.email_verification_expires,
-          password_reset_token: users.password_reset_token,
-          password_reset_expires: users.password_reset_expires,
           created_at: users.created_at,
           updated_at: users.updated_at,
-          password: users.password,
           status: users.status,
         },
         job_title: jobs.title,
@@ -4098,7 +4567,14 @@ export class DatabaseStorage implements IStorage {
         count: sql<number>`count(*)::int`,
       })
       .from(ratings)
-      .where(eq(ratings.freelancer_id, freelancerId));
+      // Direct (invited) ratings are testimonials: shown, but not averaged
+      .where(
+        and(
+          eq(ratings.freelancer_id, freelancerId),
+          isNotNull(ratings.job_application_id),
+          ne(ratings.status, "removed")
+        )
+      );
 
     return {
       average: Number(result[0]?.average || 0),
@@ -4212,7 +4688,7 @@ export class DatabaseStorage implements IStorage {
 
   async getRecruiterRatingRequests(
     recruiterId: number
-  ): Promise<Array<RatingRequest & { freelancer: User; job_title?: string }>> {
+  ): Promise<Array<RatingRequest & { freelancer: PublicUserSummary; job_title?: string }>> {
     const result = await db
       .select({
         id: rating_requests.id,
@@ -4226,18 +4702,9 @@ export class DatabaseStorage implements IStorage {
         updated_at: rating_requests.updated_at,
         freelancer: {
           id: users.id,
-          email: users.email,
           role: users.role,
           first_name: users.first_name,
           last_name: users.last_name,
-          email_verified: users.email_verified,
-          email_verification_token: users.email_verification_token,
-          email_verification_expires: users.email_verification_expires,
-          password_reset_token: users.password_reset_token,
-          password_reset_expires: users.password_reset_expires,
-          created_at: users.created_at,
-          updated_at: users.updated_at,
-          password: users.password,
         },
         job_title: jobs.title,
       })
@@ -4248,12 +4715,12 @@ export class DatabaseStorage implements IStorage {
       .where(eq(rating_requests.recruiter_id, recruiterId))
       .orderBy(desc(rating_requests.requested_at));
 
-    return result as Array<RatingRequest & { freelancer: User; job_title?: string }>;
+    return result as Array<RatingRequest & { freelancer: PublicUserSummary; job_title?: string }>;
   }
 
   async getFreelancerRatingRequests(
     freelancerId: number
-  ): Promise<Array<RatingRequest & { recruiter: User; job_title?: string }>> {
+  ): Promise<Array<RatingRequest & { recruiter: PublicUserSummary; job_title?: string }>> {
     const result = await db
       .select({
         id: rating_requests.id,
@@ -4267,18 +4734,9 @@ export class DatabaseStorage implements IStorage {
         updated_at: rating_requests.updated_at,
         recruiter: {
           id: users.id,
-          email: users.email,
           role: users.role,
           first_name: users.first_name,
           last_name: users.last_name,
-          email_verified: users.email_verified,
-          email_verification_token: users.email_verification_token,
-          email_verification_expires: users.email_verification_expires,
-          password_reset_token: users.password_reset_token,
-          password_reset_expires: users.password_reset_expires,
-          created_at: users.created_at,
-          updated_at: users.updated_at,
-          password: users.password,
         },
         job_title: jobs.title,
       })
@@ -4289,7 +4747,7 @@ export class DatabaseStorage implements IStorage {
       .where(eq(rating_requests.freelancer_id, freelancerId))
       .orderBy(desc(rating_requests.requested_at));
 
-    return result as Array<RatingRequest & { recruiter: User; job_title?: string }>;
+    return result as Array<RatingRequest & { recruiter: PublicUserSummary; job_title?: string }>;
   }
 
   async updateRatingRequestStatus(
@@ -4317,7 +4775,10 @@ export class DatabaseStorage implements IStorage {
     return result[0];
   }
 
-  async getAllFeedback(status?: string, type?: string): Promise<Array<Feedback & { user?: User }>> {
+  async getAllFeedback(
+    status?: string,
+    type?: string
+  ): Promise<Array<Feedback & { user?: SafeUser }>> {
     const conditions = [];
 
     if (status && status !== "all") {
@@ -4352,13 +4813,8 @@ export class DatabaseStorage implements IStorage {
           first_name: users.first_name,
           last_name: users.last_name,
           email_verified: users.email_verified,
-          email_verification_token: users.email_verification_token,
-          email_verification_expires: users.email_verification_expires,
-          password_reset_token: users.password_reset_token,
-          password_reset_expires: users.password_reset_expires,
           created_at: users.created_at,
           updated_at: users.updated_at,
-          password: users.password,
           auth_provider: users.auth_provider,
           google_id: users.google_id,
           facebook_id: users.facebook_id,
@@ -4377,7 +4833,7 @@ export class DatabaseStorage implements IStorage {
 
     const result = await query.orderBy(desc(feedback.created_at));
 
-    return result as Array<Feedback & { user?: User }>;
+    return result as Array<Feedback & { user?: SafeUser }>;
   }
 
   async getFeedbackById(id: number): Promise<Feedback | undefined> {
@@ -4423,7 +4879,7 @@ export class DatabaseStorage implements IStorage {
 
   async getFeedbackByStatus(
     status: "pending" | "in_review" | "resolved" | "closed"
-  ): Promise<Array<Feedback & { user?: User }>> {
+  ): Promise<Array<Feedback & { user?: SafeUser }>> {
     const result = await db
       .select({
         id: feedback.id,
@@ -4448,13 +4904,8 @@ export class DatabaseStorage implements IStorage {
           first_name: users.first_name,
           last_name: users.last_name,
           email_verified: users.email_verified,
-          email_verification_token: users.email_verification_token,
-          email_verification_expires: users.email_verification_expires,
-          password_reset_token: users.password_reset_token,
-          password_reset_expires: users.password_reset_expires,
           created_at: users.created_at,
           updated_at: users.updated_at,
-          password: users.password,
           auth_provider: users.auth_provider,
           google_id: users.google_id,
           facebook_id: users.facebook_id,
@@ -4469,7 +4920,7 @@ export class DatabaseStorage implements IStorage {
       .where(eq(feedback.status, status))
       .orderBy(desc(feedback.created_at));
 
-    return result as Array<Feedback & { user?: User }>;
+    return result as Array<Feedback & { user?: SafeUser }>;
   }
 
   async getFeedbackStats(): Promise<{
@@ -5081,6 +5532,145 @@ export class DatabaseStorage implements IStorage {
       );
   }
 
+  // Credentials belonging to the freelancer that still need an expiry date (the
+  // backfill backlog). job_documents never need one, so they're excluded.
+  async getIncompleteCredentials(freelancerId: number): Promise<FreelancerDocument[]> {
+    const docs = await db
+      .select()
+      .from(freelancer_documents)
+      .where(
+        and(
+          eq(freelancer_documents.freelancer_id, freelancerId),
+          isNull(freelancer_documents.expiry_date),
+          isNull(freelancer_documents.archived_at)
+        )
+      )
+      .orderBy(desc(freelancer_documents.uploaded_at));
+    // Credentials still needing an expiry date — but not ones explicitly marked
+    // as never expiring (expiry_source "not_applicable"), which are complete.
+    return docs.filter(
+      (d) =>
+        DOCUMENT_TYPE_META[d.document_type].class === "credential" &&
+        d.expiry_source !== "not_applicable"
+    );
+  }
+
+  // Backfill: date an existing (already-uploaded) credential. Scoped to the owner.
+  async updateCredentialDates(
+    documentId: number,
+    freelancerId: number,
+    dates: { issue_date: string | null; expiry_date: string; expiry_source: "entered" | "derived" }
+  ): Promise<FreelancerDocument | undefined> {
+    const result = await db
+      .update(freelancer_documents)
+      .set({
+        issue_date: dates.issue_date,
+        expiry_date: dates.expiry_date,
+        expiry_source: dates.expiry_source,
+      })
+      .where(
+        and(
+          eq(freelancer_documents.id, documentId),
+          eq(freelancer_documents.freelancer_id, freelancerId)
+        )
+      )
+      .returning();
+    return result[0];
+  }
+
+  // Admin: every current (non-archived) document with its owner, for the admin
+  // documents view. Freelancer name/email included so the table needs no extra lookups.
+  async getAdminDocuments(): Promise<
+    Array<{
+      id: number;
+      freelancer_id: number;
+      freelancer_name: string;
+      freelancer_email: string;
+      document_type: string;
+      custom_type_name: string | null;
+      original_filename: string;
+      issue_date: string | null;
+      expiry_date: string | null;
+      expiry_source: string | null;
+      verification_status: string | null;
+      uploaded_at: Date;
+    }>
+  > {
+    const rows = await db
+      .select({
+        id: freelancer_documents.id,
+        freelancer_id: freelancer_documents.freelancer_id,
+        first_name: users.first_name,
+        last_name: users.last_name,
+        email: users.email,
+        document_type: freelancer_documents.document_type,
+        custom_type_name: freelancer_documents.custom_type_name,
+        original_filename: freelancer_documents.original_filename,
+        issue_date: freelancer_documents.issue_date,
+        expiry_date: freelancer_documents.expiry_date,
+        expiry_source: freelancer_documents.expiry_source,
+        verification_status: freelancer_documents.verification_status,
+        uploaded_at: freelancer_documents.uploaded_at,
+      })
+      .from(freelancer_documents)
+      .innerJoin(users, eq(users.id, freelancer_documents.freelancer_id))
+      .where(isNull(freelancer_documents.archived_at))
+      .orderBy(desc(freelancer_documents.uploaded_at));
+
+    return rows.map((r) => ({
+      id: r.id,
+      freelancer_id: r.freelancer_id,
+      freelancer_name: [r.first_name, r.last_name].filter(Boolean).join(" ") || r.email,
+      freelancer_email: r.email,
+      document_type: r.document_type,
+      custom_type_name: r.custom_type_name,
+      original_filename: r.original_filename,
+      issue_date: r.issue_date,
+      expiry_date: r.expiry_date,
+      expiry_source: r.expiry_source,
+      verification_status: r.verification_status,
+      uploaded_at: r.uploaded_at,
+    }));
+  }
+
+  // Admin: set a document's dates regardless of owner (admins filling in gaps).
+  async adminSetDocumentDates(
+    documentId: number,
+    dates: {
+      issue_date: string | null;
+      expiry_date: string | null;
+      expiry_source: "entered" | "not_applicable";
+    }
+  ): Promise<FreelancerDocument | undefined> {
+    const [row] = await db
+      .update(freelancer_documents)
+      .set({
+        issue_date: dates.issue_date,
+        expiry_date: dates.expiry_date,
+        expiry_source: dates.expiry_source,
+      })
+      .where(eq(freelancer_documents.id, documentId))
+      .returning();
+    return row;
+  }
+
+  // Renewal: keep the old credential as history rather than deleting it.
+  async supersedeFreelancerDocument(
+    oldDocumentId: number,
+    newDocumentId: number,
+    freelancerId: number
+  ): Promise<void> {
+    await db
+      .update(freelancer_documents)
+      .set({ superseded_by_id: newDocumentId, archived_at: new Date() })
+      .where(
+        and(
+          eq(freelancer_documents.id, oldDocumentId),
+          eq(freelancer_documents.freelancer_id, freelancerId)
+        )
+      );
+  }
+
   clearCache(): void {
     console.log("🧹 Clearing server-side SimpleCache...");
     cache.clear();
@@ -5261,7 +5851,7 @@ export class DatabaseStorage implements IStorage {
     const profiles = await db
       .select({
         profile: freelancer_profiles,
-        average_rating: sql<number>`COALESCE((SELECT AVG("rating")::numeric(3,1) FROM "ratings" WHERE "ratings"."freelancer_id" = ${freelancer_profiles.user_id} AND "ratings"."status" = 'active'), 0)`,
+        average_rating: sql<number>`COALESCE((SELECT AVG("rating")::numeric(3,1) FROM "ratings" WHERE "ratings"."freelancer_id" = ${freelancer_profiles.user_id} AND "ratings"."status" = 'active' AND "ratings"."job_application_id" IS NOT NULL), 0)`,
         user_email: sql<string>`(SELECT "email" FROM "users" WHERE "users"."id" = ${freelancer_profiles.user_id})`,
       })
       .from(freelancer_profiles)
@@ -5325,7 +5915,7 @@ export class DatabaseStorage implements IStorage {
         and(
           eq(freelancer_references.freelancer_id, freelancerId),
           eq(freelancer_references.is_flagged, false),
-          sql`${freelancer_references.badge_result} != 'flagged'`
+          notInArray(freelancer_references.badge_result, [...NON_PUBLIC_BADGE_RESULTS])
         )
       )
       .orderBy(desc(freelancer_references.created_at));
@@ -5411,7 +6001,7 @@ export class DatabaseStorage implements IStorage {
         and(
           eq(reference_requests.status, "pending"),
           eq(reference_requests.reminder_sent, false),
-          sql`${reference_requests.created_at} <= ${cutoff}`
+          lte(reference_requests.created_at, cutoff)
         )
       );
   }
@@ -5436,6 +6026,7 @@ export class DatabaseStorage implements IStorage {
       .where(
         and(
           eq(jobs.status, "active"),
+          isNull(jobs.deleted_at),
           eq(jobs.notification_batch_window as any, window),
           isNull(jobs.notification_sent_at as any),
           eq(jobs.is_urgent as any, false)
@@ -5854,6 +6445,36 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
+  async updateSubscriptionTier(userId: number, tier: "free" | "pro"): Promise<User | undefined> {
+    const result = await db
+      .update(users)
+      .set({ subscription_tier: tier })
+      .where(eq(users.id, userId))
+      .returning();
+    cache.clearPattern(`user:${userId}`);
+    return result[0];
+  }
+
+  async updateStripeCustomer(
+    userId: number,
+    customerId: string,
+    subscriptionId: string | null
+  ): Promise<void> {
+    await db
+      .update(users)
+      .set({ stripe_customer_id: customerId, stripe_subscription_id: subscriptionId })
+      .where(eq(users.id, userId));
+    cache.clearPattern(`user:${userId}`);
+  }
+
+  async updateIdVerified(userId: number, verified: boolean, sessionId?: string): Promise<void> {
+    await db
+      .update(users)
+      .set({ id_verified: verified, stripe_identity_session_id: sessionId ?? null })
+      .where(eq(users.id, userId));
+    cache.clearPattern(`user:${userId}`);
+  }
+
   // ── Guest account upgrade ─────────────────────────────────────────────────────
 
   async upgradeGuestAccount(
@@ -5896,7 +6517,7 @@ export class DatabaseStorage implements IStorage {
           isNull(job_drafts.consumed_at),
           isNull(job_drafts.nudge_sent_at),
           gt(job_drafts.expires_at, new Date()), // not yet expired
-          sql`${job_drafts.created_at} <= ${cutoff}`
+          sql`${job_drafts.created_at} <= ${cutoff.toISOString()}`
         )
       );
   }
@@ -5919,7 +6540,15 @@ export class DatabaseStorage implements IStorage {
       .from(jobs)
       .leftJoin(users, eq(jobs.posted_by_user_id, users.id))
       .where(
-        and(eq(jobs.poster_type as any, "guest"), eq(jobs.moderation_status as any, "pending"))
+        and(
+          eq(jobs.poster_type as any, "guest"),
+          eq(jobs.moderation_status as any, "pending"),
+          // Direct offers are guest + pending too, but they are private
+          // messages to one freelancer — never publication candidates. Keep
+          // them out of the queue so they can't be approved onto the board.
+          ne(jobs.status as any, "private"),
+          isNull(jobs.deleted_at)
+        )
       )
       .orderBy(asc(jobs.created_at));
     return rows.map((r) => ({ ...r.job, contact_email: r.contact_email ?? null }));
@@ -5931,6 +6560,13 @@ export class DatabaseStorage implements IStorage {
     moderatorUserId: number,
     note?: string
   ): Promise<Job> {
+    // Defence in depth: moderation couples moderation_status to status, so a
+    // private job (e.g. a direct offer) must never be moderated — approving
+    // would publish it, rejecting would close a live private arrangement.
+    const existing = await this.getJobById(jobId);
+    if (existing?.status === "private") {
+      throw new Error("A private job cannot be moderated for publication");
+    }
     const newStatus = decision === "approved" ? "active" : "closed";
     const [updated] = await db
       .update(jobs)
@@ -5944,6 +6580,51 @@ export class DatabaseStorage implements IStorage {
       .where(eq(jobs.id, jobId))
       .returning();
     return updated;
+  }
+
+  // Read-only oversight: recent direct offers (a private, guest-posted job with
+  // its enquired booking), newest first. No moderation — direct offers are
+  // private arrangements, surfaced for visibility and abuse-spotting only.
+  async listDirectOffersForAdmin(limit = 100) {
+    const freelancerUser = alias(users, "direct_offer_freelancer");
+    const rows = await db
+      .select({
+        bookingId: bookings.id,
+        bookingStatus: bookings.status,
+        createdAt: bookings.createdAt,
+        agreedRate: bookings.agreedRate,
+        currency: bookings.currency,
+        reportedAt: bookings.reported_at,
+        reportReason: bookings.report_reason,
+        jobId: jobs.id,
+        jobTitle: jobs.title,
+        eventDate: jobs.event_date,
+        clientFirst: users.first_name,
+        clientLast: users.last_name,
+        clientEmail: users.email,
+        freelancerFirst: freelancerUser.first_name,
+        freelancerLast: freelancerUser.last_name,
+      })
+      .from(bookings)
+      .innerJoin(jobs, eq(bookings.jobId, jobs.id))
+      .innerJoin(users, eq(bookings.employerId, users.id))
+      .innerJoin(freelancerUser, eq(bookings.freelancerId, freelancerUser.id))
+      .where(and(eq(jobs.poster_type as any, "guest"), eq(jobs.status as any, "private")))
+      // Reported offers first so they can't sink below the limit as new offers
+      // arrive. NULLS LAST is explicit: Postgres sorts DESC nulls-first by
+      // default, which would otherwise float the unreported offers to the top.
+      .orderBy(sql`${bookings.reported_at} desc nulls last`, desc(bookings.createdAt))
+      .limit(limit);
+    return rows;
+  }
+
+  // Admin user ids (by role), for in-app notifications such as a reported offer.
+  async listAdminUserIds(): Promise<number[]> {
+    const rows = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.role as any, "admin"));
+    return rows.map((r) => r.id);
   }
 
   // ── Guest job drafts ────────────────────────────────────────────────────────
@@ -5990,6 +6671,10 @@ export class DatabaseStorage implements IStorage {
       .where(eq(job_drafts.id, draftId));
   }
 
+  async expireJobDraft(draftId: number): Promise<void> {
+    await db.update(job_drafts).set({ consumed_at: new Date() }).where(eq(job_drafts.id, draftId));
+  }
+
   async createGuestApplicationToken(data: {
     token_hash: string;
     application_id: number;
@@ -6017,7 +6702,1442 @@ export class DatabaseStorage implements IStorage {
       .where(eq(guest_application_tokens.token_hash, tokenHash));
   }
 
-  // ── FMS Phase 2 — Availability Enquiry Methods ─────────────────────────────
+  // ── Billing profiles ─────────────────────────────────────────────────────────
+
+  async getBillingProfile(userId: number): Promise<FreelancerBillingProfile | undefined> {
+    const [row] = await db
+      .select()
+      .from(freelancer_billing_profiles)
+      .where(eq(freelancer_billing_profiles.user_id, userId))
+      .limit(1);
+    return row;
+  }
+
+  async upsertBillingProfile(
+    userId: number,
+    data: Partial<InsertFreelancerBillingProfile>
+  ): Promise<FreelancerBillingProfile> {
+    const existing = await this.getBillingProfile(userId);
+    if (existing) {
+      const [updated] = await db
+        .update(freelancer_billing_profiles)
+        .set({ ...data, updated_at: new Date() })
+        .where(eq(freelancer_billing_profiles.user_id, userId))
+        .returning();
+      return updated;
+    }
+    const [created] = await db
+      .insert(freelancer_billing_profiles)
+      .values({ user_id: userId, ...data })
+      .returning();
+    return created;
+  }
+
+  // ── VAT payments ─────────────────────────────────────────────────────────────
+
+  async listVatPayments(freelancerId: number): Promise<VatPayment[]> {
+    return db
+      .select()
+      .from(vat_payments)
+      .where(eq(vat_payments.freelancer_id, freelancerId))
+      .orderBy(desc(vat_payments.period_end));
+  }
+
+  async upsertVatPayment(
+    freelancerId: number,
+    data: {
+      period_start: string;
+      period_end: string;
+      amount_pence: number;
+      paid_date: string;
+      notes: string | null;
+    }
+  ): Promise<VatPayment> {
+    const [row] = await db
+      .insert(vat_payments)
+      .values({ freelancer_id: freelancerId, ...data })
+      .onConflictDoUpdate({
+        target: [vat_payments.freelancer_id, vat_payments.period_end],
+        set: {
+          period_start: data.period_start,
+          amount_pence: data.amount_pence,
+          paid_date: data.paid_date,
+          notes: data.notes,
+          updated_at: new Date(),
+        },
+      })
+      .returning();
+    return row;
+  }
+
+  async deleteVatPayment(freelancerId: number, id: number): Promise<boolean> {
+    const rows = await db
+      .delete(vat_payments)
+      .where(and(eq(vat_payments.id, id), eq(vat_payments.freelancer_id, freelancerId)))
+      .returning({ id: vat_payments.id });
+    return rows.length > 0;
+  }
+
+  // ── Invoices ─────────────────────────────────────────────────────────────────
+
+  async getInvoice(id: number): Promise<Invoice | undefined> {
+    const [row] = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+    return row;
+  }
+
+  async getInvoicesByFreelancer(freelancerId: number, status?: string): Promise<Invoice[]> {
+    const conditions = [eq(invoices.freelancer_id, freelancerId)];
+    if (status) conditions.push(eq(invoices.status as any, status));
+    return db
+      .select()
+      .from(invoices)
+      .where(and(...conditions))
+      .orderBy(desc(invoices.created_at));
+  }
+
+  async getInvoiceByBooking(bookingId: number): Promise<Invoice | undefined> {
+    const [row] = await db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.booking_id, bookingId))
+      .limit(1);
+    return row;
+  }
+
+  async getBookingByJobAndFreelancer(
+    jobId: number,
+    freelancerId: number
+  ): Promise<Booking | undefined> {
+    const [row] = await db
+      .select()
+      .from(bookings)
+      .where(and(eq(bookings.jobId, jobId), eq(bookings.freelancerId, freelancerId)))
+      .limit(1);
+    return row;
+  }
+
+  async createInvoice(data: InsertInvoice): Promise<Invoice> {
+    const [row] = await db.insert(invoices).values(data).returning();
+    if (!row) throw new Error("Failed to create invoice");
+    return row;
+  }
+
+  async updateInvoice(id: number, data: Partial<InsertInvoice>): Promise<Invoice | undefined> {
+    const [row] = await db
+      .update(invoices)
+      .set({ ...data, updated_at: new Date() })
+      .where(eq(invoices.id, id))
+      .returning();
+    return row;
+  }
+
+  async allocateInvoiceNumber(billingProfileId: number): Promise<string> {
+    // SELECT ... FOR UPDATE to prevent concurrent duplicates
+    const result = await db.transaction(async (tx) => {
+      const [profile] = await tx
+        .select()
+        .from(freelancer_billing_profiles)
+        .where(eq(freelancer_billing_profiles.id, billingProfileId))
+        .for("update")
+        .limit(1);
+      if (!profile) throw new Error("Billing profile not found");
+      const num = profile.next_invoice_number;
+      await tx
+        .update(freelancer_billing_profiles)
+        .set({ next_invoice_number: num + 1, updated_at: new Date() })
+        .where(eq(freelancer_billing_profiles.id, billingProfileId));
+      return `${profile.invoice_prefix}-${String(num).padStart(4, "0")}`;
+    });
+    return result;
+  }
+
+  async markInvoiceSent(id: number, messageId: number, external: boolean): Promise<Invoice> {
+    const [row] = await db
+      .update(invoices)
+      .set({
+        status: "sent",
+        sent_at: new Date(),
+        sent_message_id: external ? null : messageId,
+        marked_sent_externally: external,
+        updated_at: new Date(),
+      })
+      .where(eq(invoices.id, id))
+      .returning();
+    if (!row) throw new Error("Invoice not found");
+    return row;
+  }
+
+  async markInvoicePaid(id: number, amountPence?: number, paidAt?: Date): Promise<Invoice> {
+    const [row] = await db
+      .update(invoices)
+      .set({
+        status: "paid",
+        paid_at: paidAt ?? new Date(),
+        paid_amount_pence: amountPence ?? null,
+        updated_at: new Date(),
+      })
+      .where(eq(invoices.id, id))
+      .returning();
+    if (!row) throw new Error("Invoice not found");
+    return row;
+  }
+
+  async flipOverdueInvoices(): Promise<number> {
+    const now = ukToday(); // YYYY-MM-DD
+    const result = await db
+      .update(invoices)
+      .set({ status: "overdue", updated_at: new Date() })
+      .where(and(eq(invoices.status as any, "sent"), sql`${invoices.due_date} < ${now}`))
+      .returning({ id: invoices.id });
+    return result.length;
+  }
+
+  // ── Invoice reminders ─────────────────────────────────────────────────────────
+
+  async getRemindersForInvoice(invoiceId: number): Promise<InvoiceReminder[]> {
+    return db.select().from(invoice_reminders).where(eq(invoice_reminders.invoice_id, invoiceId));
+  }
+
+  async recordReminder(data: InsertInvoiceReminder): Promise<InvoiceReminder> {
+    const [row] = await db
+      .insert(invoice_reminders)
+      .values(data)
+      .onConflictDoUpdate({
+        target: [invoice_reminders.invoice_id, invoice_reminders.stage],
+        set: { action: data.action, message_id: data.message_id ?? null, actioned_at: new Date() },
+      })
+      .returning();
+    return row;
+  }
+  // ── Earnings clients ─────────────────────────────────────────────────────────
+
+  async listEarningsClients(freelancerId: number): Promise<EarningsClient[]> {
+    return db
+      .select()
+      .from(earnings_clients)
+      .where(
+        and(eq(earnings_clients.freelancer_id, freelancerId), eq(earnings_clients.archived, false))
+      )
+      .orderBy(asc(earnings_clients.name));
+  }
+
+  async listClientsWithStats(
+    freelancerId: number
+  ): Promise<(EarningsClient & { invoice_count: number; last_invoiced: string | null })[]> {
+    const clients = await db
+      .select()
+      .from(earnings_clients)
+      .where(eq(earnings_clients.freelancer_id, freelancerId))
+      .orderBy(asc(earnings_clients.name));
+
+    if (clients.length === 0) return [];
+
+    const clientIds = clients.map((c) => c.id);
+    const stats = await db
+      .select({
+        client_id: earnings_entries.client_id,
+        invoice_count: count(earnings_entries.invoice_id),
+        last_invoiced: sql<
+          string | null
+        >`max(coalesce(${earnings_entries.invoiced_date}, ${earnings_entries.paid_date}))`,
+      })
+      .from(earnings_entries)
+      .where(
+        and(inArray(earnings_entries.client_id, clientIds), isNotNull(earnings_entries.invoice_id))
+      )
+      .groupBy(earnings_entries.client_id);
+
+    const statsMap = new Map(stats.map((s) => [s.client_id, s]));
+    return clients.map((c) => ({
+      ...c,
+      invoice_count: statsMap.get(c.id)?.invoice_count ?? 0,
+      last_invoiced: statsMap.get(c.id)?.last_invoiced ?? null,
+    }));
+  }
+
+  async getEarningsClient(id: number): Promise<EarningsClient | undefined> {
+    const [row] = await db
+      .select()
+      .from(earnings_clients)
+      .where(eq(earnings_clients.id, id))
+      .limit(1);
+    return row;
+  }
+
+  async createEarningsClient(data: InsertEarningsClient): Promise<EarningsClient> {
+    const [row] = await db.insert(earnings_clients).values(data).returning();
+    return row;
+  }
+
+  async updateEarningsClient(
+    id: number,
+    data: Partial<InsertEarningsClient>
+  ): Promise<EarningsClient | undefined> {
+    const [row] = await db
+      .update(earnings_clients)
+      .set({ ...data, updated_at: new Date() })
+      .where(eq(earnings_clients.id, id))
+      .returning();
+    return row;
+  }
+
+  async findNearMatchClient(
+    freelancerId: number,
+    name: string
+  ): Promise<{ exact: EarningsClient | null; near: EarningsClient | null }> {
+    const norm = normaliseClientName(name);
+    const clients = await db
+      .select()
+      .from(earnings_clients)
+      .where(
+        and(eq(earnings_clients.freelancer_id, freelancerId), eq(earnings_clients.archived, false))
+      );
+
+    // Exact normalised match
+    const exact = clients.find((c) => c.normalised_name === norm) ?? null;
+    if (exact) return { exact, near: null };
+
+    // Near match: shared token overlap (Jaccard-like on word tokens)
+    const tokens = new Set(norm.split(" ").filter(Boolean));
+    let bestScore = 0;
+    let near: EarningsClient | null = null;
+    for (const c of clients) {
+      const cTokens = new Set(c.normalised_name.split(" ").filter(Boolean));
+      const tokenArr = Array.from(tokens);
+      const cTokenArr = Array.from(cTokens);
+      const intersection = tokenArr.filter((t) => cTokens.has(t)).length;
+      const union = new Set([...tokenArr, ...cTokenArr]).size;
+      const score = union > 0 ? intersection / union : 0;
+      if (score > 0.5 && score > bestScore) {
+        bestScore = score;
+        near = c;
+      }
+    }
+    return { exact: null, near };
+  }
+
+  async archiveEarningsClient(id: number): Promise<EarningsClient | undefined> {
+    const [row] = await db
+      .update(earnings_clients)
+      .set({ archived: true, updated_at: new Date() })
+      .where(eq(earnings_clients.id, id))
+      .returning();
+    return row;
+  }
+
+  async findOrCreateClientByEmployer(
+    freelancerId: number,
+    employerUserId: number,
+    name: string
+  ): Promise<EarningsClient> {
+    const norm = normaliseClientName(name);
+    // Check by employer_user_id first, then fall back to normalised name
+    const [byEmployer] = await db
+      .select()
+      .from(earnings_clients)
+      .where(
+        and(
+          eq(earnings_clients.freelancer_id, freelancerId),
+          eq(earnings_clients.employer_user_id, employerUserId)
+        )
+      )
+      .limit(1);
+    if (byEmployer) return byEmployer;
+    const [byName] = await db
+      .select()
+      .from(earnings_clients)
+      .where(
+        and(
+          eq(earnings_clients.freelancer_id, freelancerId),
+          eq(earnings_clients.normalised_name, norm)
+        )
+      )
+      .limit(1);
+    if (byName) return byName;
+    return this.createEarningsClient({
+      freelancer_id: freelancerId,
+      name,
+      normalised_name: norm,
+      employer_user_id: employerUserId,
+    });
+  }
+
+  async findOrCreateClientByName(freelancerId: number, name: string): Promise<EarningsClient> {
+    const norm = normaliseClientName(name);
+    const [existing] = await db
+      .select()
+      .from(earnings_clients)
+      .where(
+        and(
+          eq(earnings_clients.freelancer_id, freelancerId),
+          eq(earnings_clients.normalised_name, norm)
+        )
+      )
+      .limit(1);
+    if (existing) return existing;
+    return this.createEarningsClient({ freelancer_id: freelancerId, name, normalised_name: norm });
+  }
+
+  async backfillClientsFromInvoices(
+    freelancerId: number
+  ): Promise<{ created: number; updated: number; skipped: number }> {
+    const allInvoices = await this.getInvoicesByFreelancer(freelancerId);
+    // Group invoices by normalised name, keeping the most recent per name
+    const byNorm = new Map<
+      string,
+      { name: string; details: (typeof allInvoices)[0]["to_details"] }
+    >();
+    for (const inv of allInvoices) {
+      const raw = (inv.to_details as any)?.company || (inv.to_details as any)?.name || "";
+      if (!raw?.trim()) continue;
+      const norm = normaliseClientName(raw.trim());
+      if (!norm) continue;
+      if (!byNorm.has(norm)) byNorm.set(norm, { name: raw.trim(), details: inv.to_details });
+    }
+
+    let created = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    for (const [, { name, details }] of Array.from(byNorm)) {
+      const { exact, near } = await this.findNearMatchClient(freelancerId, name);
+      if (exact) {
+        // Already exists — merge in any fields that are currently null
+        const patch: Record<string, unknown> = {};
+        const d = details as any;
+        if (!exact.contact_name && d?.name) patch.contact_name = d.name;
+        if (!exact.contact_email && d?.email) patch.contact_email = d.email;
+        if (!exact.address_line1 && d?.address_line1) patch.address_line1 = d.address_line1;
+        if (!exact.city && d?.city) patch.city = d.city;
+        if (!exact.postcode && d?.postcode) patch.postcode = d.postcode;
+        if (!exact.country && d?.country) patch.country = d.country;
+        if (Object.keys(patch).length > 0) {
+          await this.updateEarningsClient(exact.id, patch as any);
+          updated++;
+        } else {
+          skipped++;
+        }
+        continue;
+      }
+      if (near) {
+        // Near match — skip to avoid overwriting an existing client name with
+        // a variant; the user can merge manually from the Clients screen
+        skipped++;
+        continue;
+      }
+      // No match — create
+      const d = details as any;
+      await this.createEarningsClient({
+        freelancer_id: freelancerId,
+        name,
+        normalised_name: normaliseClientName(name),
+        contact_name: d?.name || null,
+        contact_email: d?.email || null,
+        address_line1: d?.address_line1 || null,
+        address_line2: d?.address_line2 || null,
+        city: d?.city || null,
+        postcode: d?.postcode || null,
+        country: d?.country || null,
+      });
+      created++;
+    }
+
+    return { created, updated, skipped };
+  }
+
+  // ── Earnings roles ────────────────────────────────────────────────────────────
+
+  async listEarningsRoles(freelancerId: number): Promise<EarningsRole[]> {
+    // System roles (freelancer_id IS NULL) + this freelancer's custom roles
+    return db
+      .select()
+      .from(earnings_roles)
+      .where(
+        and(
+          or(isNull(earnings_roles.freelancer_id), eq(earnings_roles.freelancer_id, freelancerId)),
+          eq(earnings_roles.archived, false)
+        )
+      )
+      .orderBy(asc(earnings_roles.sort_order), asc(earnings_roles.label));
+  }
+
+  async createEarningsRole(data: InsertEarningsRole): Promise<EarningsRole> {
+    const [row] = await db.insert(earnings_roles).values(data).returning();
+    return row;
+  }
+
+  async updateEarningsRole(
+    id: number,
+    data: Partial<InsertEarningsRole>
+  ): Promise<EarningsRole | undefined> {
+    const [row] = await db
+      .update(earnings_roles)
+      .set(data)
+      .where(eq(earnings_roles.id, id))
+      .returning();
+    return row;
+  }
+
+  // ── Earnings entries ──────────────────────────────────────────────────────────
+
+  async listEarningsEntries(
+    freelancerId: number,
+    opts: { status?: string; clientId?: number; roleId?: number; archived?: boolean } = {}
+  ): Promise<(EarningsEntry & { client_name: string | null })[]> {
+    const conditions = [
+      eq(earnings_entries.freelancer_id, freelancerId),
+      eq(earnings_entries.archived, opts.archived ?? false),
+    ];
+    if (opts.status) conditions.push(eq(earnings_entries.status, opts.status as any));
+    if (opts.clientId != null) conditions.push(eq(earnings_entries.client_id, opts.clientId));
+    if (opts.roleId != null) conditions.push(eq(earnings_entries.role_id, opts.roleId));
+    const rows = await db
+      .select({
+        entry: earnings_entries,
+        client_name: earnings_clients.name,
+      })
+      .from(earnings_entries)
+      .leftJoin(earnings_clients, eq(earnings_entries.client_id, earnings_clients.id))
+      .where(and(...conditions))
+      .orderBy(desc(earnings_entries.work_date));
+    return rows.map((r) => ({ ...r.entry, client_name: r.client_name ?? null }));
+  }
+
+  async listJobsForSelector(freelancerId: number): Promise<
+    {
+      id: number;
+      description: string;
+      work_date: string;
+      work_end_date: string | null;
+      client_name: string | null;
+      booking_id: number | null;
+      work_status: string | null;
+      job_ref: string | null;
+      venue: string | null;
+      venue_address: string | null;
+      invoice_number: string | null;
+    }[]
+  > {
+    const today = ukToday();
+    const rows = await db
+      .select({
+        id: earnings_entries.id,
+        description: earnings_entries.description,
+        work_date: earnings_entries.work_date,
+        work_end_date: earnings_entries.work_end_date,
+        client_name: earnings_clients.name,
+        booking_id: earnings_entries.booking_id,
+        work_status: earnings_entries.work_status,
+        job_ref: earnings_entries.job_ref,
+        venue: earnings_entries.venue,
+        venue_address: earnings_entries.venue_address,
+        invoice_number: invoices.invoice_number,
+      })
+      .from(earnings_entries)
+      .leftJoin(earnings_clients, eq(earnings_entries.client_id, earnings_clients.id))
+      .leftJoin(invoices, eq(earnings_entries.invoice_id, invoices.id))
+      .where(
+        and(eq(earnings_entries.freelancer_id, freelancerId), eq(earnings_entries.archived, false))
+      )
+      .orderBy(desc(earnings_entries.work_date));
+
+    // Future confirmed work first, then everything else most-recent first
+    const future = rows.filter((r) => r.work_date >= today && r.work_status === "confirmed");
+    const rest = rows.filter((r) => !(r.work_date >= today && r.work_status === "confirmed"));
+    return [...future, ...rest];
+  }
+
+  async listEarningsGigs(
+    freelancerId: number,
+    from: string,
+    to: string
+  ): Promise<(EarningsEntry & { client_name: string | null })[]> {
+    return db
+      .select({ ...getTableColumns(earnings_entries), client_name: earnings_clients.name })
+      .from(earnings_entries)
+      .leftJoin(earnings_clients, eq(earnings_entries.client_id, earnings_clients.id))
+      .where(
+        and(
+          eq(earnings_entries.freelancer_id, freelancerId),
+          isNotNull(earnings_entries.work_status),
+          eq(earnings_entries.archived, false),
+          gte(earnings_entries.work_date, from),
+          lte(earnings_entries.work_date, to)
+        )
+      )
+      .orderBy(asc(earnings_entries.work_date));
+  }
+
+  async getEarningsEntryWithClient(
+    id: number
+  ): Promise<(EarningsEntry & { client_name: string | null }) | undefined> {
+    const [row] = await db
+      .select({ ...getTableColumns(earnings_entries), client_name: earnings_clients.name })
+      .from(earnings_entries)
+      .leftJoin(earnings_clients, eq(earnings_entries.client_id, earnings_clients.id))
+      .where(eq(earnings_entries.id, id))
+      .limit(1);
+    return row;
+  }
+
+  async getEarningsEntry(id: number): Promise<EarningsEntry | undefined> {
+    const [row] = await db
+      .select()
+      .from(earnings_entries)
+      .where(eq(earnings_entries.id, id))
+      .limit(1);
+    return row;
+  }
+
+  async getEarningsEntryByBooking(bookingId: number): Promise<EarningsEntry | undefined> {
+    const [row] = await db
+      .select()
+      .from(earnings_entries)
+      .where(eq(earnings_entries.booking_id, bookingId))
+      .limit(1);
+    return row;
+  }
+
+  async getEarningsEntryByInvoice(invoiceId: number): Promise<EarningsEntry | undefined> {
+    const [row] = await db
+      .select()
+      .from(earnings_entries)
+      .where(eq(earnings_entries.invoice_id, invoiceId))
+      .limit(1);
+    return row;
+  }
+
+  async createEarningsEntry(data: InsertEarningsEntry): Promise<EarningsEntry> {
+    // Auto-assign job_ref = JOB-NNN (per freelancer) if not supplied.
+    // Wrapped in try/catch so a missing column (pre-migration) never blocks the insert.
+    if (!data.job_ref && data.freelancer_id) {
+      try {
+        const [maxRow] = await db
+          .select({ maxRef: sql<string>`MAX(job_ref)` })
+          .from(earnings_entries)
+          .where(
+            and(
+              eq(earnings_entries.freelancer_id, data.freelancer_id),
+              isNotNull(earnings_entries.job_ref)
+            )
+          );
+        const lastNum = maxRow?.maxRef
+          ? parseInt(maxRow.maxRef.replace(/^JOB-0*/, "") || "0", 10)
+          : 0;
+        data = { ...data, job_ref: `JOB-${String(lastNum + 1).padStart(3, "0")}` };
+      } catch {
+        // Column not yet migrated — insert without job_ref
+      }
+    }
+    const [row] = await db.insert(earnings_entries).values(normaliseRecordWrite(data)).returning();
+    return row;
+  }
+
+  async updateEarningsEntry(
+    id: number,
+    data: Partial<InsertEarningsEntry>
+  ): Promise<EarningsEntry | undefined> {
+    const [row] = await db
+      .update(earnings_entries)
+      .set({ ...normaliseRecordWrite(data), updated_at: new Date() })
+      .where(eq(earnings_entries.id, id))
+      .returning();
+    return row;
+  }
+
+  async earningsSummary(
+    freelancerId: number,
+    opts: {
+      basis: "cash" | "accruals";
+      from: string;
+      to: string;
+      groupBy?: "client" | "role" | "month";
+      currency?: string;
+    }
+  ): Promise<{
+    total_pence: number;
+    deductions_pence: number;
+    entry_count: number;
+    groups: Array<{ key: string; label: string; total_pence: number; entry_count: number }>;
+    excluded: {
+      needs_review: number;
+      needs_review_pence: number;
+      unpaid: number;
+      unpaid_pence: number;
+      other_currency: number;
+    };
+  }> {
+    const currency = opts.currency ?? "GBP";
+    const dateCol =
+      opts.basis === "cash" ? earnings_entries.paid_date : earnings_entries.invoiced_date;
+
+    // Fetch matching entries in range (SQL-level date filter)
+    const rows = await db
+      .select()
+      .from(earnings_entries)
+      .where(
+        and(
+          eq(earnings_entries.freelancer_id, freelancerId),
+          eq(earnings_entries.archived, false),
+          sql`${dateCol} >= ${opts.from}`,
+          sql`${dateCol} <= ${opts.to}`
+        )
+      );
+
+    let total_pence = 0;
+    let deductions_pence = 0;
+    let entry_count = 0;
+    const groupMap = new Map<string, { label: string; total_pence: number; entry_count: number }>();
+    const excluded = {
+      needs_review: 0,
+      needs_review_pence: 0,
+      unpaid: 0,
+      unpaid_pence: 0,
+      other_currency: 0,
+    };
+
+    for (const row of rows) {
+      if (row.needs_review) {
+        excluded.needs_review++;
+        excluded.needs_review_pence += row.gross_amount_pence ?? 0;
+        continue;
+      }
+      if (row.currency !== currency) {
+        excluded.other_currency++;
+        continue;
+      }
+
+      // On cash basis use paid_amount_pence, falling back to gross when marked paid but amount absent
+      const amount =
+        opts.basis === "cash"
+          ? (row.paid_amount_pence ?? (row.status === "paid" ? row.gross_amount_pence : null))
+          : row.gross_amount_pence;
+      if (amount == null) {
+        // Not yet paid — this is correct cash-basis behaviour, not an error
+        excluded.unpaid++;
+        excluded.unpaid_pence += row.gross_amount_pence ?? 0;
+        continue;
+      }
+
+      total_pence += amount;
+      deductions_pence += row.deductions_pence ?? 0;
+      entry_count++;
+
+      // Grouping
+      let gKey: string;
+      let gLabel: string;
+      if (opts.groupBy === "client") {
+        gKey = `client:${row.client_id ?? "none"}`;
+        gLabel = "(no client)";
+      } else if (opts.groupBy === "role") {
+        gKey = `role:${row.role_id ?? "none"}`;
+        gLabel = "(no role)";
+      } else if (opts.groupBy === "month") {
+        const d = (opts.basis === "cash" ? row.paid_date : (row.invoiced_date ?? row.work_date))!;
+        gKey = `month:${d.slice(0, 7)}`;
+        gLabel = d.slice(0, 7);
+      } else {
+        gKey = "all";
+        gLabel = "All";
+      }
+
+      const g = groupMap.get(gKey) ?? { label: gLabel, total_pence: 0, entry_count: 0 };
+      g.total_pence += amount;
+      g.entry_count++;
+      groupMap.set(gKey, g);
+    }
+
+    // Resolve client/role labels from DB when needed
+    if (opts.groupBy === "client" || opts.groupBy === "role") {
+      const ids = Array.from(groupMap.keys())
+        .map((k) => parseInt(k.split(":")[1]))
+        .filter((n) => !isNaN(n));
+      if (ids.length) {
+        if (opts.groupBy === "client") {
+          const labelRows = await db
+            .select({ id: earnings_clients.id, label: earnings_clients.name })
+            .from(earnings_clients)
+            .where(inArray(earnings_clients.id, ids));
+          for (const lr of labelRows) {
+            const key = `client:${lr.id}`;
+            const g = groupMap.get(key);
+            if (g) g.label = lr.label;
+          }
+        } else {
+          const labelRows = await db
+            .select({ id: earnings_roles.id, label: earnings_roles.label })
+            .from(earnings_roles)
+            .where(inArray(earnings_roles.id, ids));
+          for (const lr of labelRows) {
+            const key = `role:${lr.id}`;
+            const g = groupMap.get(key);
+            if (g) g.label = lr.label;
+          }
+        }
+      }
+    }
+
+    return {
+      total_pence,
+      deductions_pence,
+      entry_count,
+      groups: Array.from(groupMap.entries()).map(([key, g]) => ({ key, ...g })),
+      excluded,
+    };
+  }
+
+  // ── Kit items ─────────────────────────────────────────────────────────────────
+
+  async hasBooksRecords(freelancerId: number): Promise<boolean> {
+    const [e] = await db
+      .select({ id: earnings_entries.id })
+      .from(earnings_entries)
+      .where(eq(earnings_entries.freelancer_id, freelancerId))
+      .limit(1);
+    if (e) return true;
+    const [x] = await db
+      .select({ id: expenses.id })
+      .from(expenses)
+      .where(eq(expenses.freelancer_id, freelancerId))
+      .limit(1);
+    return !!x;
+  }
+
+  async listKitItems(freelancerId: number, includeDisposed = false): Promise<KitItem[]> {
+    const conditions = [eq(kit_items.freelancer_id, freelancerId), eq(kit_items.archived, false)];
+    if (!includeDisposed) {
+      conditions.push(eq(kit_items.status, "in_service"));
+    }
+    return db
+      .select()
+      .from(kit_items)
+      .where(and(...conditions))
+      .orderBy(asc(kit_items.category), asc(kit_items.name));
+  }
+
+  async getKitItem(id: number): Promise<KitItem | undefined> {
+    const [row] = await db.select().from(kit_items).where(eq(kit_items.id, id)).limit(1);
+    return row;
+  }
+
+  async createKitItem(data: InsertKitItem): Promise<KitItem> {
+    const [row] = await db.insert(kit_items).values(data).returning();
+    return row;
+  }
+
+  async updateKitItem(id: number, data: Partial<InsertKitItem>): Promise<KitItem | undefined> {
+    const [row] = await db
+      .update(kit_items)
+      .set({ ...data, updated_at: new Date() })
+      .where(eq(kit_items.id, id))
+      .returning();
+    return row;
+  }
+
+  async listKitItemFiles(kitItemId: number): Promise<KitItemFile[]> {
+    return db
+      .select()
+      .from(kit_item_files)
+      .where(eq(kit_item_files.kit_item_id, kitItemId))
+      .orderBy(asc(kit_item_files.created_at));
+  }
+
+  async createKitItemFile(data: Omit<KitItemFile, "id" | "created_at">): Promise<KitItemFile> {
+    const [row] = await db.insert(kit_item_files).values(data).returning();
+    return row;
+  }
+
+  async deleteKitItemFile(id: number): Promise<void> {
+    await db.delete(kit_item_files).where(eq(kit_item_files.id, id));
+  }
+
+  // ── Expense categories ──────────────────────────────────────────────────────
+
+  async listExpenseCategories(freelancerId: number): Promise<ExpenseCategory[]> {
+    return db
+      .select()
+      .from(expense_categories)
+      .where(
+        and(
+          or(
+            isNull(expense_categories.freelancer_id),
+            eq(expense_categories.freelancer_id, freelancerId)
+          ),
+          eq(expense_categories.archived, false)
+        )
+      )
+      .orderBy(asc(expense_categories.sort_order), asc(expense_categories.name));
+  }
+
+  async createExpenseCategory(data: InsertExpenseCategory): Promise<ExpenseCategory> {
+    const [row] = await db.insert(expense_categories).values(data).returning();
+    return row;
+  }
+
+  async updateExpenseCategory(
+    id: number,
+    freelancerId: number,
+    data: Partial<InsertExpenseCategory>
+  ): Promise<ExpenseCategory | undefined> {
+    const [row] = await db
+      .update(expense_categories)
+      .set({ ...data, updated_at: new Date() })
+      .where(and(eq(expense_categories.id, id), eq(expense_categories.freelancer_id, freelancerId)))
+      .returning();
+    return row;
+  }
+
+  // ── Expenses ────────────────────────────────────────────────────────────────
+
+  async listExpenses(
+    freelancerId: number,
+    opts: {
+      from?: string;
+      to?: string;
+      category_id?: number;
+      booking_id?: number;
+      earnings_entry_id?: number;
+      billable_to_client?: boolean;
+      page?: number;
+    }
+  ): Promise<{ expenses: Expense[]; total: number }> {
+    const PAGE_SIZE = 50;
+    const offset = ((opts.page ?? 1) - 1) * PAGE_SIZE;
+
+    const conditions = [eq(expenses.freelancer_id, freelancerId), eq(expenses.archived, false)];
+    if (opts.from) conditions.push(gte(expenses.expense_date, opts.from));
+    if (opts.to) conditions.push(lte(expenses.expense_date, opts.to));
+    if (opts.category_id) conditions.push(eq(expenses.category_id, opts.category_id));
+    if (opts.booking_id) conditions.push(eq(expenses.booking_id, opts.booking_id));
+    if (opts.earnings_entry_id)
+      conditions.push(eq(expenses.earnings_entry_id, opts.earnings_entry_id));
+    if (opts.billable_to_client !== undefined)
+      conditions.push(eq(expenses.billable_to_client, opts.billable_to_client));
+
+    const where = and(...conditions);
+
+    const [rows, [countRow]] = await Promise.all([
+      db
+        .select()
+        .from(expenses)
+        .where(where)
+        .orderBy(desc(expenses.expense_date), desc(expenses.created_at))
+        .limit(PAGE_SIZE)
+        .offset(offset),
+      db.select({ total: count() }).from(expenses).where(where),
+    ]);
+
+    return { expenses: rows, total: Number(countRow?.total ?? 0) };
+  }
+
+  async listBillableExpensesForBooking(
+    freelancerId: number,
+    bookingId: number
+  ): Promise<Expense[]> {
+    return db
+      .select()
+      .from(expenses)
+      .where(
+        and(
+          eq(expenses.freelancer_id, freelancerId),
+          eq(expenses.booking_id, bookingId),
+          eq(expenses.archived, false),
+          eq(expenses.billable_to_client, true),
+          eq(expenses.rebilled, false)
+        )
+      )
+      .orderBy(expenses.expense_date, expenses.id);
+  }
+
+  async getExpense(id: number): Promise<Expense | undefined> {
+    const [row] = await db.select().from(expenses).where(eq(expenses.id, id));
+    return row;
+  }
+
+  async createExpense(data: InsertExpense): Promise<Expense> {
+    const [row] = await db.insert(expenses).values(normaliseRecordWrite(data)).returning();
+    return row;
+  }
+
+  async updateExpense(
+    id: number,
+    freelancerId: number,
+    data: Partial<InsertExpense>
+  ): Promise<Expense | undefined> {
+    const [row] = await db
+      .update(expenses)
+      .set({ ...normaliseRecordWrite(data), updated_at: new Date() })
+      .where(and(eq(expenses.id, id), eq(expenses.freelancer_id, freelancerId)))
+      .returning();
+    return row;
+  }
+
+  async archiveExpense(id: number, freelancerId: number): Promise<void> {
+    await db
+      .update(expenses)
+      .set({ archived: true, archived_at: new Date(), updated_at: new Date() })
+      .where(and(eq(expenses.id, id), eq(expenses.freelancer_id, freelancerId)));
+  }
+
+  async listExpensesForExport(
+    freelancerId: number,
+    from: string,
+    to: string
+  ): Promise<(Expense & { category_name: string | null })[]> {
+    const rows = await db
+      .select({
+        ...getTableColumns(expenses),
+        category_name: expense_categories.name,
+      })
+      .from(expenses)
+      .leftJoin(expense_categories, eq(expenses.category_id, expense_categories.id))
+      .where(
+        and(
+          eq(expenses.freelancer_id, freelancerId),
+          eq(expenses.archived, false),
+          gte(expenses.expense_date, from),
+          lte(expenses.expense_date, to)
+        )
+      )
+      .orderBy(asc(expenses.expense_date));
+    return rows as (Expense & { category_name: string | null })[];
+  }
+
+  // ── Receipts ────────────────────────────────────────────────────────────────
+
+  async createReceipt(data: InsertReceipt): Promise<Receipt> {
+    const [row] = await db.insert(receipts).values(data).returning();
+    return row;
+  }
+
+  async getReceipt(id: number): Promise<Receipt | undefined> {
+    const [row] = await db
+      .select()
+      .from(receipts)
+      .where(and(eq(receipts.id, id), eq(receipts.archived, false)));
+    return row;
+  }
+
+  async listReceiptsForExpense(expenseId: number, freelancerId: number): Promise<Receipt[]> {
+    return db
+      .select()
+      .from(receipts)
+      .where(
+        and(
+          eq(receipts.expense_id, expenseId),
+          eq(receipts.freelancer_id, freelancerId),
+          eq(receipts.archived, false)
+        )
+      )
+      .orderBy(asc(receipts.captured_at));
+  }
+
+  async listUnattachedReceipts(freelancerId: number): Promise<Receipt[]> {
+    return db
+      .select()
+      .from(receipts)
+      .where(
+        and(
+          eq(receipts.freelancer_id, freelancerId),
+          isNull(receipts.expense_id),
+          eq(receipts.archived, false)
+        )
+      )
+      .orderBy(desc(receipts.captured_at));
+  }
+
+  async countUnattachedReceipts(freelancerId: number): Promise<number> {
+    const [row] = await db
+      .select({ total: count() })
+      .from(receipts)
+      .where(
+        and(
+          eq(receipts.freelancer_id, freelancerId),
+          isNull(receipts.expense_id),
+          eq(receipts.archived, false)
+        )
+      );
+    return Number(row?.total ?? 0);
+  }
+
+  async attachReceipt(
+    id: number,
+    freelancerId: number,
+    expenseId: number | null
+  ): Promise<Receipt | undefined> {
+    const [row] = await db
+      .update(receipts)
+      .set({ expense_id: expenseId, updated_at: new Date() })
+      .where(and(eq(receipts.id, id), eq(receipts.freelancer_id, freelancerId)))
+      .returning();
+    return row;
+  }
+
+  async archiveReceipt(id: number, freelancerId: number): Promise<void> {
+    await db
+      .update(receipts)
+      .set({ archived: true, updated_at: new Date() })
+      .where(and(eq(receipts.id, id), eq(receipts.freelancer_id, freelancerId)));
+  }
+
+  // ── Mileage ──────────────────────────────────────────────────────────────────
+
+  async getActiveRates(vehicleType: string, tripDate: string): Promise<MileageRate | undefined> {
+    const [row] = await db
+      .select()
+      .from(mileage_rates)
+      .where(
+        and(
+          eq(mileage_rates.vehicle_type, vehicleType as "car" | "motorcycle" | "bicycle"),
+          sql`${mileage_rates.effective_from} <= ${tripDate}::date`
+        )
+      )
+      .orderBy(desc(mileage_rates.effective_from))
+      .limit(1);
+    return row;
+  }
+
+  async listSavedPlaces(freelancerId: number): Promise<SavedPlace[]> {
+    return db
+      .select()
+      .from(saved_places)
+      .where(eq(saved_places.freelancer_id, freelancerId))
+      .orderBy(asc(saved_places.label));
+  }
+
+  async createSavedPlace(data: InsertSavedPlace): Promise<SavedPlace> {
+    const [row] = await db.insert(saved_places).values(data).returning();
+    return row;
+  }
+
+  async deleteSavedPlace(id: number, freelancerId: number): Promise<void> {
+    await db
+      .delete(saved_places)
+      .where(and(eq(saved_places.id, id), eq(saved_places.freelancer_id, freelancerId)));
+  }
+
+  async listMileageTrips(
+    freelancerId: number,
+    from: string,
+    to: string,
+    opts?: { earnings_entry_id?: number }
+  ): Promise<MileageTrip[]> {
+    const conditions = [
+      eq(mileage_trips.freelancer_id, freelancerId),
+      eq(mileage_trips.archived, false),
+      sql`${mileage_trips.trip_date} >= ${from}::date`,
+      sql`${mileage_trips.trip_date} <= ${to}::date`,
+    ];
+    if (opts?.earnings_entry_id)
+      conditions.push(eq(mileage_trips.earnings_entry_id, opts.earnings_entry_id));
+    return db
+      .select()
+      .from(mileage_trips)
+      .where(and(...conditions))
+      .orderBy(desc(mileage_trips.trip_date));
+  }
+
+  async createMileageTrip(data: InsertMileageTrip): Promise<MileageTrip> {
+    const [row] = await db.insert(mileage_trips).values(data).returning();
+    return row;
+  }
+
+  async updateMileageTrip(
+    id: number,
+    freelancerId: number,
+    data: Partial<InsertMileageTrip>
+  ): Promise<MileageTrip | undefined> {
+    const [row] = await db
+      .update(mileage_trips)
+      .set({ ...data, updated_at: new Date() })
+      .where(and(eq(mileage_trips.id, id), eq(mileage_trips.freelancer_id, freelancerId)))
+      .returning();
+    return row;
+  }
+
+  async archiveMileageTrip(id: number, freelancerId: number): Promise<void> {
+    await db
+      .update(mileage_trips)
+      .set({ archived: true, updated_at: new Date() })
+      .where(and(eq(mileage_trips.id, id), eq(mileage_trips.freelancer_id, freelancerId)));
+  }
+
+  async sumMileagePence(freelancerId: number, from: string, to: string): Promise<number> {
+    const [row] = await db
+      .select({ total: sum(mileage_trips.amount_pence) })
+      .from(mileage_trips)
+      .where(
+        and(
+          eq(mileage_trips.freelancer_id, freelancerId),
+          eq(mileage_trips.archived, false),
+          sql`${mileage_trips.trip_date} >= ${from}::date`,
+          sql`${mileage_trips.trip_date} <= ${to}::date`
+        )
+      );
+    return Number(row?.total ?? 0);
+  }
+
+  /**
+   * Sum miles already logged for a freelancer + vehicle type within a tax year,
+   * *before* a given trip (by date, then id) — used to place a new/edited trip
+   * correctly relative to the annual threshold.
+   * Pass excludeId to omit a trip being edited so it doesn't count itself.
+   */
+  async ytdMilesBefore(
+    freelancerId: number,
+    vehicleType: string,
+    taxYearFrom: string,
+    taxYearTo: string,
+    tripDate: string,
+    tripId: number | null
+  ): Promise<number> {
+    const conditions = [
+      eq(mileage_trips.freelancer_id, freelancerId),
+      eq(mileage_trips.vehicle_type, vehicleType as "car" | "motorcycle" | "bicycle"),
+      eq(mileage_trips.archived, false),
+      sql`${mileage_trips.trip_date} >= ${taxYearFrom}::date`,
+      sql`${mileage_trips.trip_date} <= ${taxYearTo}::date`,
+      // Trips strictly before this trip's date, or same date with lower id
+      sql`(${mileage_trips.trip_date} < ${tripDate}::date OR (${mileage_trips.trip_date} = ${tripDate}::date AND ${mileage_trips.id} < ${tripId ?? 0}))`,
+    ];
+    const [row] = await db
+      .select({ total: sum(mileage_trips.miles) })
+      .from(mileage_trips)
+      .where(and(...conditions));
+    return Number(row?.total ?? 0);
+  }
+
+  // ── Job time entries ─────────────────────────────────────────────────────────
+
+  async listTimeEntries(freelancerId: number, earningsEntryId: number): Promise<JobTimeEntry[]> {
+    return db
+      .select()
+      .from(job_time_entries)
+      .where(
+        and(
+          eq(job_time_entries.freelancer_id, freelancerId),
+          eq(job_time_entries.earnings_entry_id, earningsEntryId)
+        )
+      )
+      .orderBy(asc(job_time_entries.work_date));
+  }
+
+  async upsertTimeEntry(
+    freelancerId: number,
+    earningsEntryId: number,
+    workDate: string,
+    data: { start_time: string; finish_time: string; break_minutes: number; notes?: string | null }
+  ): Promise<JobTimeEntry> {
+    const existing = await db
+      .select()
+      .from(job_time_entries)
+      .where(
+        and(
+          eq(job_time_entries.freelancer_id, freelancerId),
+          eq(job_time_entries.earnings_entry_id, earningsEntryId),
+          sql`${job_time_entries.work_date} = ${workDate}::date`
+        )
+      )
+      .limit(1);
+
+    if (existing.length > 0) {
+      const [row] = await db
+        .update(job_time_entries)
+        .set({ ...data, updated_at: new Date() })
+        .where(eq(job_time_entries.id, existing[0].id))
+        .returning();
+      return row;
+    }
+
+    const [row] = await db
+      .insert(job_time_entries)
+      .values({
+        freelancer_id: freelancerId,
+        earnings_entry_id: earningsEntryId,
+        work_date: workDate,
+        ...data,
+      })
+      .returning();
+    return row;
+  }
+
+  async deleteTimeEntry(id: number, freelancerId: number): Promise<void> {
+    await db
+      .delete(job_time_entries)
+      .where(and(eq(job_time_entries.id, id), eq(job_time_entries.freelancer_id, freelancerId)));
+  }
+
+  async updateEarningsEntryOvertimeSettings(
+    id: number,
+    freelancerId: number,
+    data: { standard_hours_per_day?: number | null; overtime_rate_pence?: number | null }
+  ): Promise<void> {
+    await db
+      .update(earnings_entries)
+      .set({ ...data, updated_at: new Date() })
+      .where(and(eq(earnings_entries.id, id), eq(earnings_entries.freelancer_id, freelancerId)));
+  }
+
+  // ── Books audit log ──────────────────────────────────────────────────────────
+
+  async appendAuditLog(data: InsertBooksAuditLog): Promise<BooksAuditLog> {
+    const [row] = await db.insert(books_audit_log).values(data).returning();
+    return row;
+  }
+
+  async listAuditLog(
+    freelancerId: number,
+    entityType: string,
+    entityId: number
+  ): Promise<BooksAuditLog[]> {
+    return db
+      .select()
+      .from(books_audit_log)
+      .where(
+        and(
+          eq(books_audit_log.freelancer_id, freelancerId),
+          eq(
+            books_audit_log.entity_type,
+            entityType as "earnings_entry" | "expense" | "mileage_trip"
+          ),
+          eq(books_audit_log.entity_id, entityId)
+        )
+      )
+      .orderBy(desc(books_audit_log.changed_at));
+  }
+
+  // ── Tax rates ────────────────────────────────────────────────────────────────
+
+  async listTaxRates(): Promise<TaxRate[]> {
+    return db.select().from(tax_rates).orderBy(asc(tax_rates.effective_from));
+  }
+
+  async getTaxRate(taxYear: string): Promise<TaxRate | undefined> {
+    const [row] = await db.select().from(tax_rates).where(eq(tax_rates.tax_year, taxYear)).limit(1);
+    return row;
+  }
+
+  async upsertTaxRate(data: InsertTaxRate): Promise<TaxRate> {
+    const [row] = await db
+      .insert(tax_rates)
+      .values({ ...data, updated_at: new Date() })
+      .onConflictDoUpdate({
+        target: tax_rates.tax_year,
+        set: {
+          effective_from: data.effective_from,
+          bands: data.bands,
+          govuk_etag: data.govuk_etag,
+          govuk_checked_at: data.govuk_checked_at,
+          stale_flag: data.stale_flag ?? false,
+          updated_at: new Date(),
+        },
+      })
+      .returning();
+    return row;
+  }
+
+  // ── Overdue sync ─────────────────────────────────────────────────────────────
+
+  async countOverdueEntries(
+    freelancerId: number,
+    from: string,
+    to: string
+  ): Promise<{ count: number; total_pence: number }> {
+    const rows = await db
+      .select({
+        gross: earnings_entries.gross_amount_pence,
+      })
+      .from(earnings_entries)
+      .where(
+        and(
+          eq(earnings_entries.freelancer_id, freelancerId),
+          eq(earnings_entries.status, "overdue" as const),
+          eq(earnings_entries.archived, false),
+          sql`${earnings_entries.invoiced_date} >= ${from}`,
+          sql`${earnings_entries.invoiced_date} <= ${to}`
+        )
+      );
+    return {
+      count: rows.length,
+      total_pence: rows.reduce((s, r) => s + (r.gross ?? 0), 0),
+    };
+  }
+
+  async syncOverdueEntries(freelancerId: number): Promise<number> {
+    const today = ukToday(); // YYYY-MM-DD
+
+    // Find invoiced entries where the invoice due_date has passed,
+    // OR where invoiced_date + billing profile payment_terms_days < today.
+    // We use a raw SQL expression so we can do the date arithmetic in one pass.
+    const overdueIds = await db
+      .select({ id: earnings_entries.id })
+      .from(earnings_entries)
+      .leftJoin(invoices, eq(earnings_entries.invoice_id, invoices.id))
+      .leftJoin(
+        freelancer_billing_profiles,
+        eq(freelancer_billing_profiles.user_id, earnings_entries.freelancer_id)
+      )
+      .where(
+        and(
+          eq(earnings_entries.freelancer_id, freelancerId),
+          eq(earnings_entries.status, "invoiced" as const),
+          or(
+            // Invoice has an explicit due_date that has passed
+            and(isNotNull(invoices.due_date), lt(invoices.due_date, today)),
+            // No explicit due_date: fall back to invoiced_date + payment_terms_days
+            and(
+              isNull(invoices.due_date),
+              isNotNull(earnings_entries.invoiced_date),
+              sql`${earnings_entries.invoiced_date}::date + COALESCE(${freelancer_billing_profiles.payment_terms_days}, 30) < ${today}::date`
+            )
+          )
+        )
+      );
+
+    if (overdueIds.length === 0) return 0;
+
+    const ids = overdueIds.map((r) => r.id);
+
+    await db
+      .update(earnings_entries)
+      .set({ status: "overdue" as const, updated_at: new Date() })
+      .where(inArray(earnings_entries.id, ids));
+
+    // Mirror overdue status onto the linked invoices (sent invoices only)
+    await db
+      .update(invoices)
+      .set({ status: "overdue" as const, updated_at: new Date() })
+      .where(
+        and(
+          inArray(
+            invoices.id,
+            db
+              .select({ id: earnings_entries.invoice_id })
+              .from(earnings_entries)
+              .where(and(inArray(earnings_entries.id, ids), isNotNull(earnings_entries.invoice_id)))
+          ),
+          eq(invoices.status, "sent" as const)
+        )
+      );
+
+    return ids.length;
+  }
+
+  async createFileReport(report: {
+    attachment_id: number;
+    reporter_id: number;
+    report_reason: string;
+    report_details: string | null;
+  }): Promise<any> {
+    // For now, just log the report - in production would save to a reports table
+    console.log("File report received:", report);
+    return {
+      id: Date.now(),
+      ...report,
+      created_at: new Date(),
+      status: "pending",
+    };
+  }
 
   async createEnquiryWithResponses(data: {
     employerId: number;
@@ -6195,10 +8315,11 @@ export class DatabaseStorage implements IStorage {
     if (response.convertedToBookingId) {
       throw new Error("Already converted to a booking");
     }
+    if (!enquiry.jobId) throw new Error("Enquiry has no associated job");
     const [booking] = await db
       .insert(bookings)
       .values({
-        ...(enquiry.jobId ? { jobId: enquiry.jobId } : {}),
+        jobId: enquiry.jobId,
         employerId,
         freelancerId: response.freelancerId,
         status: "confirmed",
@@ -7034,7 +9155,7 @@ export class DatabaseStorage implements IStorage {
       .delete(team_delegate_access)
       .where(
         and(
-          eq(team_delegate_access.companyId, companyId),
+          eq(team_delegate_access.companyId, teamId),
           or(
             eq(team_delegate_access.delegatorUserId, targetUserId),
             eq(team_delegate_access.delegateUserId, targetUserId)
@@ -7069,7 +9190,7 @@ export class DatabaseStorage implements IStorage {
       .delete(team_delegate_access)
       .where(
         and(
-          eq(team_delegate_access.companyId, teamId),
+          eq(team_delegate_access.companyId, companyId),
           eq(team_delegate_access.delegatorUserId, delegatorUserId),
           eq(team_delegate_access.delegateUserId, delegateUserId)
         )
@@ -7103,10 +9224,16 @@ export class DatabaseStorage implements IStorage {
   ): Promise<FreelancerDateAvailability> {
     const [row] = await db
       .insert(freelancer_date_availability)
-      .values({ freelancerId, date, status, note: note ?? null, updatedAt: new Date() })
+      .values({
+        freelancer_id: freelancerId,
+        date,
+        status,
+        note: note ?? null,
+        updated_at: new Date(),
+      })
       .onConflictDoUpdate({
-        target: [freelancer_date_availability.freelancerId, freelancer_date_availability.date],
-        set: { status, note: note ?? null, updatedAt: new Date() },
+        target: [freelancer_date_availability.freelancer_id, freelancer_date_availability.date],
+        set: { status, note: note ?? null, updated_at: new Date() },
       })
       .returning();
     return row;
@@ -7122,7 +9249,7 @@ export class DatabaseStorage implements IStorage {
       .from(freelancer_date_availability)
       .where(
         and(
-          eq(freelancer_date_availability.freelancerId, freelancerId),
+          eq(freelancer_date_availability.freelancer_id, freelancerId),
           gte(freelancer_date_availability.date, fromDate),
           lte(freelancer_date_availability.date, toDate)
         )
@@ -7147,19 +9274,19 @@ export class DatabaseStorage implements IStorage {
     const rows = await db
       .select({
         id: freelancer_date_availability.id,
-        freelancerId: freelancer_date_availability.freelancerId,
+        freelancer_id: freelancer_date_availability.freelancer_id,
         date: freelancer_date_availability.date,
         status: freelancer_date_availability.status,
         note: freelancer_date_availability.note,
-        updatedAt: freelancer_date_availability.updatedAt,
+        updated_at: freelancer_date_availability.updated_at,
         freelancer_name: sql<string>`concat(${users.first_name}, ' ', ${users.last_name})`,
         profile_photo_url: users.profile_photo_url,
       })
       .from(freelancer_date_availability)
-      .innerJoin(users, eq(users.id, freelancer_date_availability.freelancerId))
+      .innerJoin(users, eq(users.id, freelancer_date_availability.freelancer_id))
       .where(
         and(
-          inArray(freelancer_date_availability.freelancerId, ids),
+          inArray(freelancer_date_availability.freelancer_id, ids),
           gte(freelancer_date_availability.date, fromDate),
           lte(freelancer_date_availability.date, toDate)
         )
@@ -7263,4 +9390,17 @@ export class DatabaseStorage implements IStorage {
     });
   }
 }
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Normalise a client name for dedup: lowercase, strip punctuation, strip common suffixes. */
+export function normaliseClientName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^\w\s]/g, " ") // strip punctuation
+    .replace(/\b(ltd|limited|llp|uk|plc|inc|co)\b/g, " ") // strip suffixes
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export const storage = new DatabaseStorage();

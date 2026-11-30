@@ -1,3 +1,4 @@
+import { SITE_URL } from "../config/site";
 /**
  * Master email template with EventLink branding
  * Features: Orange gradient header, consistent footer, responsive design
@@ -95,8 +96,8 @@ function masterTemplate(content: string): string {
     <div class="footer">
       <p>© ${new Date().getFullYear()} EventLink. Showcase Talent - Share Opportunities - Build Connections</p>
       <p>
-        <a href="https://eventlink.one">Visit EventLink</a> |
-        <a href="https://eventlink.one/notification-settings">Notification Settings</a>
+        <a href="${SITE_URL}">Visit EventLink</a> |
+        <a href="${SITE_URL}/notification-settings">Notification Settings</a>
       </p>
     </div>
   </div>
@@ -132,6 +133,35 @@ export function messageNotificationEmail(data: {
 
   return {
     subject: data.emailSubject?.trim() || `📩 New message from ${data.senderName} on EventLink`,
+    html: masterTemplate(content),
+  };
+}
+
+/**
+ * Invoice notification email — sent to the employer when a freelancer sends an invoice.
+ */
+export function invoiceNotificationEmail(data: {
+  recipientName: string;
+  senderName: string;
+  invoiceNumber: string;
+  jobTitle?: string;
+  conversationUrl: string;
+}): { subject: string; html: string } {
+  const jobLine = data.jobTitle ? `<p>It relates to: <strong>${data.jobTitle}</strong></p>` : "";
+  const content = `
+    <h2>🧾 Invoice received from ${data.senderName}</h2>
+    <p>Hi ${data.recipientName},</p>
+    <p>You have received invoice <strong>${data.invoiceNumber}</strong> from <strong>${data.senderName}</strong>.</p>
+    ${jobLine}
+    <p>
+      <a href="${data.conversationUrl}" class="button">View Invoice</a>
+    </p>
+    <p style="color: #666; font-size: 14px;">
+      Click the button above to open the message thread and download the attached PDF.
+    </p>
+  `;
+  return {
+    subject: `Invoice ${data.invoiceNumber} from ${data.senderName}`,
     html: masterTemplate(content),
   };
 }
@@ -489,7 +519,7 @@ export function freelancerWelcomeEmail(data: { firstName: string; unsubscribeUrl
   </ul>
 
   <p style="margin: 24px 0;">
-    <a href="https://eventlink.one/dashboard" style="background-color:#4F46E5; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
+    <a href="${SITE_URL}/dashboard" style="background-color:#4F46E5; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
       Complete My Profile Now →
     </a>
   </p>
@@ -557,7 +587,7 @@ export function employerWelcomeEmail(data: { firstName: string; unsubscribeUrl: 
   </a>
 
   <p style="margin: 24px 0;">
-    <a href="https://eventlink.one/post-job" style="background-color:#4F46E5; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
+    <a href="${SITE_URL}/post-job" style="background-color:#4F46E5; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
       Post My First Job Now →
     </a>
   </p>
@@ -578,7 +608,7 @@ export function employerWelcomeEmail(data: { firstName: string; unsubscribeUrl: 
 
   <p>Loris<br>
   Founder, EventLink<br>
-  <a href="https://eventlink.one" style="color:#4F46E5;">eventlink.one</a></p>
+  <a href="${SITE_URL}" style="color:#4F46E5;">eventlink.one</a></p>
 
   <p style="font-size:13px; color:#6B7280;">
     P.S. If you have a crew call coming up and want us to match you with the right freelancers directly, just reply with the details — happy to help personally while the platform is in its early stages.
@@ -630,7 +660,7 @@ function profileNudgeEmail(opts: {
   ${opts.bodyHtml}
 
   <p style="margin: 24px 0;">
-    <a href="https://eventlink.one/dashboard" style="background-color:#4F46E5; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
+    <a href="${SITE_URL}/dashboard" style="background-color:#4F46E5; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
       Create your profile →
     </a>
   </p>
@@ -839,6 +869,74 @@ export function guestJobConfirmEmail(data: {
   `;
   return {
     subject: `Confirm your job post on EventLink: "${data.jobTitle}"`,
+    html: masterTemplate(content),
+  };
+}
+
+/**
+ * Direct offer — magic link to send a job straight to one freelancer.
+ */
+export function directOfferConfirmEmail(data: {
+  contactName: string;
+  freelancerName: string;
+  jobTitle: string;
+  confirmUrl: string;
+}): { subject: string; html: string } {
+  const content = `
+    <h2>✅ Confirm your job offer</h2>
+    <p>Hi ${data.contactName},</p>
+    <p>
+      You're sending <strong>&ldquo;${data.jobTitle}&rdquo;</strong> directly to
+      <strong>${data.freelancerName}</strong> on EventLink. Click below to confirm —
+      ${data.freelancerName.split(" ")[0]} sees it as soon as you do. This link expires in&nbsp;24&nbsp;hours.
+    </p>
+    <p>
+      <a href="${data.confirmUrl}" class="button">Confirm &amp; Send Offer</a>
+    </p>
+    <p style="color: #666; font-size: 13px;">
+      Or copy this link into your browser:<br/>
+      <span style="color: #D8690E; word-break: break-all;">${data.confirmUrl}</span>
+    </p>
+    <p style="color: #666; font-size: 13px;">
+      This offer goes only to ${data.freelancerName} — it is never listed publicly.
+      If you didn&rsquo;t request this, you can safely ignore this email.
+    </p>
+  `;
+  return {
+    subject: `Confirm your job offer to ${data.freelancerName} on EventLink`,
+    html: masterTemplate(content),
+  };
+}
+
+/**
+ * Direct offer — offer sent to the freelancer + set password CTA.
+ */
+export function directOfferSentEmail(data: {
+  contactName: string;
+  freelancerName: string;
+  jobTitle: string;
+  setPasswordUrl: string;
+  hasToken: boolean;
+}): { subject: string; html: string } {
+  const ctaLabel = data.hasToken ? "Set Your Password &amp; Manage Offer" : "Create a Free Account";
+  const ctaNote = data.hasToken
+    ? "Set a password to track this offer, message directly and send more — your offer is already linked to your account."
+    : "Create a free account using the same email address and your offer will be linked automatically.";
+  const content = `
+    <h2>🎉 Your offer is on its way!</h2>
+    <p>Hi ${data.contactName},</p>
+    <p>
+      <strong>&ldquo;${data.jobTitle}&rdquo;</strong> has been sent to
+      <strong>${data.freelancerName}</strong>. They'll see it in their dashboard and can accept or decline.
+    </p>
+    <hr style="border: none; border-top: 1px solid #eeeeee; margin: 24px 0;" />
+    <p>${ctaNote}</p>
+    <p>
+      <a href="${data.setPasswordUrl}" class="button">${ctaLabel}</a>
+    </p>
+  `;
+  return {
+    subject: `Your offer to ${data.freelancerName} is on its way`,
     html: masterTemplate(content),
   };
 }

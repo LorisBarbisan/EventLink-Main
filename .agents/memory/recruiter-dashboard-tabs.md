@@ -9,7 +9,8 @@ Teams tier adds tab 11: team (between ir35 and billing)
 
 **Why:** Tailwind grid-cols requires static class names for purging. Both `md:grid-cols-10` and `md:grid-cols-11` appear as string literals in the ternary so Tailwind picks them up.
 
-**How to apply:** 
+**How to apply:**
+
 - `const isTeamsTier = subData?.tier === "teams"`
 - `className={\`grid w-full grid-cols-4 ${isTeamsTier ? "md:grid-cols-11" : "md:grid-cols-10"}\`}`
 - Wrap trigger and content in `{isTeamsTier && (...)}`

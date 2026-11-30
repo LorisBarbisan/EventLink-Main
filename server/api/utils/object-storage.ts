@@ -198,5 +198,4 @@ function normalizeKey(objectPath: string): string {
   return objectPath.replace(/^\/+/, "");
 }
 
-
 export const objectStorageService = new ObjectStorageService();

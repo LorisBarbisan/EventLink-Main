@@ -8,14 +8,15 @@ export function useUndoableAction() {
   const executeWithUndo = useCallback(
     (actionFn: () => Promise<void>, undoFn: () => Promise<void>, label: string) => {
       let undone = false;
-      let timeoutId: ReturnType<typeof setTimeout>;
+      // eslint-disable-next-line prefer-const
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
       const { dismiss } = toast({
         title: label,
         description: "Click Undo to reverse this action.",
         duration: 5500,
         action: createElement(
-          ToastAction,
+          ToastAction as any,
           {
             altText: "Undo",
             onClick: () => {
@@ -32,7 +33,7 @@ export function useUndoableAction() {
             },
           },
           "Undo"
-        ),
+        ) as any,
       });
 
       timeoutId = setTimeout(async () => {

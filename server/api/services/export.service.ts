@@ -91,8 +91,8 @@ export async function generateBookingsExcel(data: any[]): Promise<Buffer> {
     const briefStatus = !row.brief
       ? "Not sent"
       : row.brief.status === "acknowledged"
-      ? "Acknowledged"
-      : "Sent";
+        ? "Acknowledged"
+        : "Sent";
     ws.addRow({
       id: row.booking.id,
       eventTitle: row.jobTitle ?? row.booking.employerNotes ?? "",
@@ -243,11 +243,25 @@ export async function generateAvailabilityExcel(data: any[]): Promise<Buffer> {
 
 export async function generateBookingsCsv(data: any[]): Promise<string> {
   const headers = [
-    "Booking ID", "Event Title", "Event Date", "Call Time", "Venue",
-    "Freelancer Name", "Freelancer Email", "Role", "Agreed Rate", "Booking Status",
-    "Brief Status", "Brief Acknowledged At", "Acknowledgement Note",
-    "Employer Notes", "Attachments", "Booking Created",
-    "IR35 Status", "IR35 Assessed", "IR35 Notes",
+    "Booking ID",
+    "Event Title",
+    "Event Date",
+    "Call Time",
+    "Venue",
+    "Freelancer Name",
+    "Freelancer Email",
+    "Role",
+    "Agreed Rate",
+    "Booking Status",
+    "Brief Status",
+    "Brief Acknowledged At",
+    "Acknowledgement Note",
+    "Employer Notes",
+    "Attachments",
+    "Booking Created",
+    "IR35 Status",
+    "IR35 Assessed",
+    "IR35 Notes",
   ];
   const rows = await Promise.all(
     data.map(async (row) => {
@@ -255,8 +269,8 @@ export async function generateBookingsCsv(data: any[]): Promise<string> {
       const briefStatus = !row.brief
         ? "Not sent"
         : row.brief.status === "acknowledged"
-        ? "Acknowledged"
-        : "Sent";
+          ? "Acknowledged"
+          : "Sent";
       return [
         String(row.booking.id),
         row.jobTitle ?? row.booking.employerNotes ?? "",
@@ -285,8 +299,15 @@ export async function generateBookingsCsv(data: any[]): Promise<string> {
 
 export async function generateCrewListCsv(data: any[]): Promise<string> {
   const headers = [
-    "Freelancer Name", "Email", "Title / Role", "Location",
-    "Skills", "Total Bookings", "Last Booked", "Avg Rating", "Profile URL",
+    "Freelancer Name",
+    "Email",
+    "Title / Role",
+    "Location",
+    "Skills",
+    "Total Bookings",
+    "Last Booked",
+    "Avg Rating",
+    "Profile URL",
   ];
   const rows = data.map((row) => {
     const p = row.profile as any;
@@ -308,8 +329,19 @@ export async function generateCrewListCsv(data: any[]): Promise<string> {
 
 export async function generateAvailabilityCsv(data: any[]): Promise<string> {
   const headers = [
-    "Enquiry ID", "Event Title", "Event Date", "Role Required",
-    "Venue", "Rate", "Enquiry Status", "Total Sent", "Yes", "Maybe", "No", "Pending", "Sent At",
+    "Enquiry ID",
+    "Event Title",
+    "Event Date",
+    "Role Required",
+    "Venue",
+    "Rate",
+    "Enquiry Status",
+    "Total Sent",
+    "Yes",
+    "Maybe",
+    "No",
+    "Pending",
+    "Sent At",
   ];
   const rows = data.map((row) => [
     String(row.id),

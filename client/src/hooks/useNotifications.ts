@@ -114,7 +114,7 @@ export function useNotifications({ userId }: UseNotificationsProps) {
         job_updated: `Job "${jobTitle}" has been updated`,
       };
 
-      const promises = freelancerIds.map(freelancerId =>
+      const promises = freelancerIds.map((freelancerId) =>
         createNotification({
           user_id: freelancerId,
           type: "job_update",
@@ -159,7 +159,7 @@ export function useNotifications({ userId }: UseNotificationsProps) {
       actionUrl?: string,
       expiresAt?: Date
     ) => {
-      const promises = userIds.map(userId =>
+      const promises = userIds.map((userId) =>
         createNotification({
           user_id: userId,
           type: "system",
@@ -190,7 +190,7 @@ export function useNotifications({ userId }: UseNotificationsProps) {
       ws.send(JSON.stringify({ type: "identify", userId }));
     };
 
-    ws.onmessage = event => {
+    ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
 
@@ -214,7 +214,7 @@ export function useNotifications({ userId }: UseNotificationsProps) {
       }
     };
 
-    ws.onerror = error => {
+    ws.onerror = (error) => {
       console.error("WebSocket error:", error);
     };
 

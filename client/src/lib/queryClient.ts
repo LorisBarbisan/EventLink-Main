@@ -42,7 +42,7 @@ export const queryClient = new QueryClient({
   },
 });
 
-export async function apiRequest<T = unknown>(
+export async function apiRequest<T = any>(
   url: string,
   options?: RequestInit & { skipAuthRedirect?: boolean }
 ): Promise<T> {

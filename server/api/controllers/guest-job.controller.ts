@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "crypto";
 import { assignBatchWindow } from "../utils/batch-window.util";
 import { sendUrgentJobNotification } from "../services/job-notification-scheduler.service";
+import { parseCalendarDate } from "@shared/job-dates";
 import type { Request, Response } from "express";
 import { storage } from "../../storage";
 import {
@@ -81,8 +82,8 @@ export async function submitGuestJob(req: Request, res: Response) {
       currency: currency || "GBP",
       rate: (rate as string).trim(),
       description: (description as string).trim(),
-      event_date: event_date || null,
-      end_date: end_date || null,
+      event_date: parseCalendarDate(event_date as string | null),
+      end_date: parseCalendarDate(end_date as string | null),
       start_time: start_time || null,
       end_time: end_time || null,
       type: jobType || "freelance",
@@ -147,6 +148,7 @@ export async function confirmGuestJob(req: Request, res: Response) {
 
     // ── find or create a guest user account ────────────────────────────────
     let user = await storage.getUserByEmail(draft.contact_email);
+    const isNewAccount = !user;
     if (!user) {
       // Create a slim guest recruiter account — no password, not verified
       const nameParts = draft.contact_name.trim().split(/\s+/);
@@ -176,8 +178,8 @@ export async function confirmGuestJob(req: Request, res: Response) {
       currency: (payload.currency as string) || "GBP",
       rate: payload.rate as string,
       description: payload.description as string,
-      event_date: (payload.event_date as string) || null,
-      end_date: (payload.end_date as string) || null,
+      event_date: parseCalendarDate(payload.event_date as string),
+      end_date: parseCalendarDate(payload.end_date as string),
       start_time: (payload.start_time as string) || null,
       end_time: (payload.end_time as string) || null,
       type: ((payload.type as string) || "freelance") as any,
@@ -214,14 +216,20 @@ export async function confirmGuestJob(req: Request, res: Response) {
     }
 
     // ── generate set-password token for the guest account ───────────────────
+    // Only for an account we just created (or one with no password). An
+    // established recruiter reusing this flow should not get an unsolicited
+    // "set your password" email, and minting a token would silently invalidate
+    // any genuine password reset they have in flight.
     let setPasswordToken: string | undefined;
-    try {
-      const rawToken = randomBytes(32).toString("hex");
-      const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
-      await storage.setPasswordResetToken(draft.contact_email, rawToken, expires);
-      setPasswordToken = rawToken;
-    } catch (err) {
-      console.error("Failed to generate set-password token for guest:", err);
+    if (isNewAccount || !user.password) {
+      try {
+        const rawToken = randomBytes(32).toString("hex");
+        const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+        await storage.setPasswordResetToken(draft.contact_email, rawToken, expires);
+        setPasswordToken = rawToken;
+      } catch (err) {
+        console.error("Failed to generate set-password token for guest:", err);
+      }
     }
 
     // ── send "you're live" email ─────────────────────────────────────────────
