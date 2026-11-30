@@ -288,8 +288,6 @@ function ClientFeedbackSection({
     }
   };
 
-  const isEmployer = currentUser?.role === "recruiter" || currentUser?.role === "admin";
-
   const items = [
     ...ratings
       .filter((r: any) => r.review && r.review.trim())
@@ -376,7 +374,7 @@ function ClientFeedbackSection({
                           <p className="text-xs text-muted-foreground">
                             {format(new Date(d.created_at), "MMM yyyy")}
                           </p>
-                          {(isReview || isEmployer) && (
+                          {currentUser && (
                             <button
                               onClick={() =>
                                 isReview ? handleReviewReportClick(d.id) : setReportingRefId(d.id)
@@ -549,7 +547,6 @@ function ReferencesSection({
   });
 
   const withComments = references.filter((r: any) => r.comment);
-  const isEmployer = currentUser?.role === "recruiter" || currentUser?.role === "admin";
 
   if (isLoading || references.length === 0) return null;
 
@@ -606,7 +603,7 @@ function ReferencesSection({
                         <p className="text-xs text-muted-foreground">
                           {format(new Date(ref.created_at), "MMM yyyy")}
                         </p>
-                        {isEmployer && (
+                        {currentUser && (
                           <button
                             onClick={() => setReportingRefId(ref.id)}
                             className="flex items-center gap-0.5 text-xs text-gray-400 transition-colors hover:text-red-500"
