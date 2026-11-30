@@ -1,4 +1,3 @@
-// @ts-expect-error -- @sentry/react installed in Railway via npm ci
 import * as Sentry from "@sentry/react";
 
 /**

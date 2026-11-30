@@ -6,7 +6,7 @@ if (!stripeKey) {
 }
 
 export const stripe = new Stripe(stripeKey ?? "sk_test_disabled", {
-  apiVersion: "2026-09-30.endive",
+  apiVersion: "2026-08-26.dahlia",
 });
 
 const PRICE_IDS = {

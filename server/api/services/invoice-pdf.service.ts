@@ -2,7 +2,6 @@ import { formatSortCode } from "@shared/invoice-vat";
 import { lineTotalPence } from "@shared/invoice-math";
 import { ukToday } from "@shared/job-dates";
 import { fmtDate } from "@shared/dates";
-// @ts-expect-error -- pdfkit not in package.json yet
 import PDFDocument from "pdfkit";
 import https from "https";
 import http from "http";
@@ -537,7 +536,6 @@ export async function renderBlankTemplateDoc(
     AlignmentType,
     ShadingType,
     UnderlineType,
-    // @ts-expect-error -- docx not in package.json yet
   } = await import("docx");
 
   const rawLogoBuffer = billingProfile.logo_url
