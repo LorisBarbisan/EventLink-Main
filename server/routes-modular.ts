@@ -1,9 +1,3 @@
-  app.use("/api/availability", availabilityRouter);
-import connectPgSimple from "connect-pg-simple";
-}
-  app.use("/api/availability", availabilityRouter);
-import connectPgSimple from "connect-pg-simple";
-}
 import availabilityRouter from "./api/routes/availability.route.js";
 import connectPgSimple from "connect-pg-simple";
 import cors from "cors";

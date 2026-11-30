@@ -370,6 +370,8 @@ export default function SimplifiedFreelancerDashboard() {
     return <div>Please log in to access the dashboard.</div>;
   }
 
+  return (
+    <div className="container mx-auto max-w-full min-w-0 px-1 py-4 sm:px-6 sm:py-6">
       {/* Prompts the freelancer to date any certificates still missing an expiry */}
       <CredentialBacklogBanner />
 
