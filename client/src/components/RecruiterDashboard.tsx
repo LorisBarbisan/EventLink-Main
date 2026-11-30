@@ -1105,7 +1105,6 @@ export default function SimplifiedRecruiterDashboard() {
                               }}
                               title="Remove from My Crew"
                               aria-label="Remove from My Crew"
-                              data-help="dashboard.crew.unsave"
                             >
                               <Bookmark className="h-4 w-4 fill-current" />
                             </Button>
