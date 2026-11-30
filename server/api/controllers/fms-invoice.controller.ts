@@ -1,3 +1,4 @@
+import { ukToday, ukDate } from "@shared/job-dates";
 import { Request, Response } from "express";
 import { db } from "../config/db";
 import {
@@ -195,8 +196,8 @@ export async function quoteToInvoice(req: Request, res: Response) {
 
     const lines = await db.select().from(quote_line_items).where(eq(quote_line_items.quoteId, id));
     const invoiceNumber = await nextSequence("INV", fms_invoices, "invoiceNumber", employerId);
-    const today = new Date().toISOString().split("T")[0];
-    const due = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+    const today = ukToday();
+    const due = ukDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
 
     const [invoice] = await db
       .insert(fms_invoices)

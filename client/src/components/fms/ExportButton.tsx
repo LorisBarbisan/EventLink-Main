@@ -1,3 +1,4 @@
+import { ukToday } from "@shared/job-dates";
 import { useState } from "react";
 import { Download, ChevronDown, Loader2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -37,7 +38,7 @@ export function ExportButton() {
     format: ExportFormat;
   } | null>(null);
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = ukToday();
   const yearStart = `${new Date().getFullYear()}-01-01`;
   const [dateFrom, setDateFrom] = useState(yearStart);
   const [dateTo, setDateTo] = useState(today);

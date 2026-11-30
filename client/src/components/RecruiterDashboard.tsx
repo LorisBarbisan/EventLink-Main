@@ -964,7 +964,7 @@ export default function SimplifiedRecruiterDashboard() {
             <InvoicePanel />
           </TabsContent>
           {/* My Crew Tab */}
-          <TabsContent value="crew" className="space-y-6">
+          <TabsContent value="crew" className="space-y-6" data-help="dashboard.tab.crew">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h2 className="text-2xl font-bold">My Crew</h2>
@@ -1006,6 +1006,7 @@ export default function SimplifiedRecruiterDashboard() {
                     value={crewSearch}
                     onChange={(e) => setCrewSearch(e.target.value)}
                     className="pl-9"
+                    data-help="dashboard.crewSearch"
                   />
                 </div>
                 <div className="relative max-w-[160px] flex-1">
@@ -1103,6 +1104,8 @@ export default function SimplifiedRecruiterDashboard() {
                                 unsaveCrewMutation.mutate(freelancer.user_id);
                               }}
                               title="Remove from My Crew"
+                              aria-label="Remove from My Crew"
+                              data-help="dashboard.crew.unsave"
                             >
                               <Bookmark className="h-4 w-4 fill-current" />
                             </Button>
@@ -1168,6 +1171,7 @@ export default function SimplifiedRecruiterDashboard() {
               <Button
                 onClick={() => setShowJobForm(!showJobForm)}
                 data-testid="button-post-job"
+                data-help="action.job.create"
                 className="shrink-0"
               >
                 <Plus className="mr-2 h-4 w-4" />
@@ -1603,7 +1607,11 @@ export default function SimplifiedRecruiterDashboard() {
           </TabsContent>
 
           {/* Applications Tab */}
-          <TabsContent value="applications" className="space-y-6">
+          <TabsContent
+            value="applications"
+            className="space-y-6"
+            data-help="dashboard.tab.applications"
+          >
             <div>
               <h2 className="text-2xl font-bold">Applications</h2>
               <p className="text-muted-foreground">Review and manage job applications</p>
@@ -1688,7 +1696,7 @@ export default function SimplifiedRecruiterDashboard() {
           </TabsContent>
 
           {/* Bookings Tab */}
-          <TabsContent value="bookings" className="space-y-6">
+          <TabsContent value="bookings" className="space-y-6" data-help="dashboard.tab.bookings">
             <MyBookings />
           </TabsContent>
 

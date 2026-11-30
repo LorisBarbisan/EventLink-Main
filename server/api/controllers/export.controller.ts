@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { ukToday } from "@shared/job-dates";
 import { storage } from "../../storage.js";
 import {
   generateBookingsExcel,
@@ -16,7 +17,7 @@ function getDateRange(req: Request): { dateFrom?: string; dateTo?: string } {
 }
 
 function buildFilename(base: string, ext: string, dateFrom?: string, dateTo?: string): string {
-  const today = new Date().toISOString().split("T")[0];
+  const today = ukToday();
   const range = dateFrom && dateTo ? `_${dateFrom}_to_${dateTo}` : `_${today}`;
   return `${base}${range}.${ext}`;
 }

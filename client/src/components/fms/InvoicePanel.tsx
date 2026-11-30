@@ -1,3 +1,4 @@
+import { ukToday, ukDate } from "@shared/job-dates";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -76,8 +77,8 @@ const DEFAULT_TERMS = `Payment due within 30 days.
 Bank transfer preferred. BACS details available on request.
 Late payment interest may apply under the Late Payment of Commercial Debts Act 1998.`;
 
-const today = () => new Date().toISOString().split("T")[0];
-const in30days = () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+const today = () => ukToday();
+const in30days = () => ukDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
 
 // ── Line Editor ────────────────────────────────────────────────────────────
 

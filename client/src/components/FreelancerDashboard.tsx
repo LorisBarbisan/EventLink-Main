@@ -918,7 +918,11 @@ export default function SimplifiedFreelancerDashboard() {
         </TabsContent>
 
         {/* Jobs/Applications Tab */}
-        <TabsContent value="jobs" className="space-y-6">
+        <TabsContent
+          value="jobs"
+          className="space-y-6"
+          data-help="dashboard.tab.freelancerApplications"
+        >
           <div>
             <h2 className="text-2xl font-bold">My Job Applications</h2>
             <p className="text-muted-foreground">Track your application status and responses</p>
@@ -1034,7 +1038,7 @@ export default function SimplifiedFreelancerDashboard() {
         </TabsContent>
 
         {/* References Tab */}
-        <TabsContent value="references" className="space-y-6">
+        <TabsContent value="references" className="space-y-6" data-help="profile.references">
           <ReferenceRequestsSection userId={user.id} />
         </TabsContent>
 
@@ -1076,7 +1080,7 @@ export default function SimplifiedFreelancerDashboard() {
         )}
 
         {/* Post a Job Tab */}
-        <TabsContent value="posted-jobs">
+        <TabsContent value="posted-jobs" data-help="dashboard.tab.freelancerPostedJobs">
           <MyPostedJobs />
         </TabsContent>
         <TabsContent value="availability" className="space-y-4">
@@ -1366,6 +1370,7 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
               onClick={() => createRequestMutation.mutate()}
               disabled={!newEmail.trim() || createRequestMutation.isPending}
               className="w-full bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-600"
+              data-help="action.reference.request"
             >
               {createRequestMutation.isPending ? "Sending..." : "Send Reference Request"}
             </Button>
