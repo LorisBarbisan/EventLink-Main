@@ -395,12 +395,6 @@ function HiredJobsSection() {
   );
 }
 
-const RATING_LABELS: Record<string, { label: string; stars: number }> = {
-  excellent: { label: "Excellent", stars: 5 },
-  good: { label: "Good", stars: 4 },
-  mixed: { label: "Mixed", stars: 3 },
-};
-
 export default function SimplifiedFreelancerDashboard() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -1592,7 +1586,6 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
           <div className="space-y-3">
             {receivedRefs.map((ref: any) => {
               const badge = BADGE_CONFIG[ref.badge_result];
-              const rating = RATING_LABELS[ref.q2_rating];
               return (
                 <Card key={ref.id}>
                   <CardContent className="p-4">
@@ -1628,16 +1621,6 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
-                        {rating && (
-                          <div className="flex items-center gap-1">
-                            {Array.from({ length: rating.stars }).map((_, i) => (
-                              <Star key={i} className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                            ))}
-                            {Array.from({ length: 5 - rating.stars }).map((_, i) => (
-                              <Star key={i} className="h-3.5 w-3.5 text-gray-200" />
-                            ))}
-                          </div>
-                        )}
                         {ref.created_at && (
                           <p className="mt-1 text-[11px] text-muted-foreground">
                             {new Date(ref.created_at).toLocaleDateString("en-GB", {
