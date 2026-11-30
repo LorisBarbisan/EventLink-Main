@@ -866,12 +866,12 @@ export default function SimplifiedRecruiterDashboard() {
                     )}
                   </span>
                 </SelectItem>
-                <SelectItem value="bookings">
+                <SelectItem value="bookings" data-help="dashboard.tab.bookings">
                   <span className="flex items-center gap-2">
                     <ClipboardList className="h-4 w-4" /> Bookings
                   </span>
                 </SelectItem>
-                <SelectItem value="applications">
+                <SelectItem value="applications" data-help="dashboard.tab.applications">
                   <span className="flex items-center gap-2">
                     <Users className="h-4 w-4" /> Applications
                     {(roleSpecificCounts.applications || 0) > 0 && (
@@ -898,7 +898,7 @@ export default function SimplifiedRecruiterDashboard() {
                     )}
                   </span>
                 </SelectItem>{" "}
-                <SelectItem value="crew">
+                <SelectItem value="crew" data-help="dashboard.tab.crew">
                   <span className="flex items-center gap-2">
                     <Users className="h-4 w-4" /> My Crew
                   </span>
@@ -995,6 +995,7 @@ export default function SimplifiedRecruiterDashboard() {
                     value={crewSearch}
                     onChange={(e) => setCrewSearch(e.target.value)}
                     className="pl-9"
+                    data-help="dashboard.crewSearch"
                   />
                 </div>
                 <div className="relative max-w-[160px] flex-1">
@@ -1158,6 +1159,7 @@ export default function SimplifiedRecruiterDashboard() {
               <Button
                 onClick={() => setShowJobForm(!showJobForm)}
                 data-testid="button-post-job"
+                data-help="action.job.create"
                 className="shrink-0"
               >
                 <Plus className="mr-2 h-4 w-4" />
