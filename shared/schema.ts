@@ -144,8 +144,8 @@ export const freelancer_profiles = pgTable(
     cv_file_type: text("cv_file_type"),
     cv_file_size: integer("cv_file_size"),
     profile_is_public: boolean("profile_is_public").notNull().default(true),
-    // Opt-in: show the availability calendar on the profile and card
-    show_calendar_publicly: boolean("show_calendar_publicly").notNull().default(false),
+    // On by default: show the availability calendar on the profile and card
+    show_calendar_publicly: boolean("show_calendar_publicly").notNull().default(true),
     // On by default: accept direct job offers via the "Send me a job" link.
     // Off closes that inbox — the offer page 404s and the endpoint rejects.
     accepts_direct_offers: boolean("accepts_direct_offers").notNull().default(true),
