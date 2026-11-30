@@ -402,7 +402,7 @@ export default function Auth() {
 
     setLoading(true);
     try {
-      const { error, _message } = await signUp(
+      const { error, message: _message } = await signUp(
         signUpData.email,
         signUpData.password,
         signUpData.role,

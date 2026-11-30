@@ -106,7 +106,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function EnquiryResponsesPanel({ enquiryId, _onClose }: Props) {
+export function EnquiryResponsesPanel({ enquiryId, onClose: _onClose }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 

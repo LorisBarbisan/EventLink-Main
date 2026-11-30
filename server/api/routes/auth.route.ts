@@ -196,7 +196,7 @@ export function registerAuthRoutes(app: Express) {
       }
 
       return res.json({ success: true });
-    } catch {
+    } catch (err) {
       console.error("Unsubscribe error:", err);
       return res.status(500).json({ error: "Internal server error" });
     }

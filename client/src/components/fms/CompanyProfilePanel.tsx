@@ -168,7 +168,7 @@ function TagSelector({
   options,
   selected,
   onChange,
-  _placeholder,
+  placeholder: _placeholder,
 }: {
   options: string[];
   selected: string[];

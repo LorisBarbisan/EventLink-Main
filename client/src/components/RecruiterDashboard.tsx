@@ -63,7 +63,6 @@ import { format } from "date-fns";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { ApplicationCard } from "./ApplicationCard";
-import { _type } from "./CrewMemberModal";
 import { InviteFreelancerModal } from "./InviteFreelancerModal";
 import { InvitedFreelancersDialog } from "./InvitedFreelancersDialog";
 import { JobCard } from "./JobCard";
@@ -245,8 +244,8 @@ export default function SimplifiedRecruiterDashboard() {
   const {
     profile,
     isLoading: _profileLoading,
-    _saveProfile,
-    _isSaving,
+    saveProfile: _saveProfile,
+    isSaving: _isSaving,
   } = useProfile({
     userId: user?.id || 0,
     userType: "recruiter",

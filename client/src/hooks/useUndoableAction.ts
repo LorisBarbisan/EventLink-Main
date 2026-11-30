@@ -8,7 +8,8 @@ export function useUndoableAction() {
   const executeWithUndo = useCallback(
     (actionFn: () => Promise<void>, undoFn: () => Promise<void>, label: string) => {
       let undone = false;
-      const timeoutId: ReturnType<typeof setTimeout>;
+      // eslint-disable-next-line prefer-const
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
       const { dismiss } = toast({
         title: label,

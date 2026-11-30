@@ -3,7 +3,7 @@ import {
   insertFreelancerJobSchema,
   availability_enquiries,
   bookings as bookings_table,
-  jobs as users,
+  users,
 } from "@shared/schema";
 import {
   completeJobRecords,

@@ -937,55 +937,55 @@ const app1 = await apply(
   "hired",
   "Eight years on corporate shows across the North West. Very familiar with Manchester Central. Available for the full run."
 );
-const _app2 = await apply(
+const app2 = await apply(
   1,
   1,
   "hired",
   "grandMA3 programmer with corporate gala experience. Happy with the Grosvenor — beautiful room. Pre-prog looks straightforward."
 );
-const _app3 = await apply(
+const app3 = await apply(
   2,
   2,
   "hired",
   "Resolume and Barco S3 are my everyday tools. Available for all three days."
 );
-const _app4 = await apply(
+const app4 = await apply(
   6,
   3,
   "hired",
   "Crestron CTS certified, Extron trained. Build and strike is fine — happy to load in night before."
 );
-const _app5 = await apply(
+const app5 = await apply(
   5,
   4,
   "hired",
   "Stage managed many Sky events. Comfortable with complex keynote shows and speaker management."
 );
-const _app6 = await apply(
+const app6 = await apply(
   3,
   5,
   "hired",
   "OB-experienced camera op. Sony F800 — I know it well. Available both days."
 );
-const _app7 = await apply(
+const app7 = await apply(
   10,
   6,
   "hired",
   "XVS trained, live entertainment mixing experience. Happy to come in for the dress too."
 );
-const _app8 = await apply(
+const app8 = await apply(
   4,
   7,
   "hired",
   "IRATA Level 2. Festival build is my bread and butter. Four days is fine."
 );
-const _app9 = await apply(
+const app9 = await apply(
   7,
   8,
   "hired",
   "DiGiCo SD5 experienced, Shure and Sennheiser RF is my world. Available for full tour."
 );
-const _app10 = await apply(
+const app10 = await apply(
   8,
   9,
   "hired",
@@ -1313,7 +1313,7 @@ const _bk12 = await book(
   ["grandMA3", "Gala dinner", "Awards"]
 );
 
-const _bk13 = await book(
+const bk13 = await book(
   r1.id,
   freeUsers[5].id,
   createdJobs[12].id,
@@ -1348,7 +1348,7 @@ const _bk14 = await book(
 );
 
 // Briefed booking (sent brief + acknowledged)
-const _bk15 = await book(
+const bk15 = await book(
   r3.id,
   freeUsers[4].id,
   createdJobs[16].id,
@@ -1366,7 +1366,7 @@ const _bk15 = await book(
 );
 
 // Cancelled booking example
-const _bk16 = await book(
+const bk16 = await book(
   r3.id,
   freeUsers[7].id,
   null,
@@ -1834,35 +1834,34 @@ const [q1] = await db
   .returning();
 
 // Invoice 1 — paid
-const [inv1] = // @ts-expect-error -- seed FMS invoices use old field names
-  await db
-    .insert(schema.fms_invoices)
-    .values({
-      employerId: r1.id,
-      quoteId: q1.id,
-      bookingId: bk1.id,
-      clientName: "David Wheeler",
-      clientEmail: "d.wheeler@kpmg.co.uk",
-      clientCompany: "KPMG LLP",
-      clientAddress: "15 Canada Square, Canary Wharf, London E14 5GL",
-      invoiceNumber: "INV-2026-001",
-      status: "paid",
-      currency: "GBP",
-      issueDate: pastDate(118),
-      dueDate: pastDate(88),
-      subtotal: 420000,
-      vatRate: 20,
-      vatAmount: 84000,
-      total: 504000,
-      amountPaid: 504000,
-      notes: "Thank you for your business.",
-      terms: "Payment by BACS to Apex AV Solutions. Sort code: 20-12-34 Account: 12345678.",
-      sentAt: daysAgo(118),
-      paidAt: daysAgo(95),
-      eventName: "KPMG Annual Leadership Conference",
-      eventDate: pastDate(125),
-    })
-    .returning();
+const [inv1] = await db
+  .insert(schema.fms_invoices)
+  .values({
+    employerId: r1.id,
+    quoteId: q1.id,
+    bookingId: bk1.id,
+    clientName: "David Wheeler",
+    clientEmail: "d.wheeler@kpmg.co.uk",
+    clientCompany: "KPMG LLP",
+    clientAddress: "15 Canada Square, Canary Wharf, London E14 5GL",
+    invoiceNumber: "INV-2026-001",
+    status: "paid",
+    currency: "GBP",
+    issueDate: pastDate(118),
+    dueDate: pastDate(88),
+    subtotal: 420000,
+    vatRate: 20,
+    vatAmount: 84000,
+    total: 504000,
+    amountPaid: 504000,
+    notes: "Thank you for your business.",
+    terms: "Payment by BACS to Apex AV Solutions. Sort code: 20-12-34 Account: 12345678.",
+    sentAt: daysAgo(118),
+    paidAt: daysAgo(95),
+    eventName: "KPMG Annual Leadership Conference",
+    eventDate: pastDate(125),
+  })
+  .returning();
 
 await db.insert(schema.fms_invoice_line_items).values([
   {
@@ -2005,32 +2004,31 @@ await db.insert(schema.quote_line_items).values([
 ]);
 
 // Invoice 2 — sent, unpaid (overdue by several days for testing)
-const [inv2] = // @ts-expect-error -- seed FMS invoices use old field names
-  await db
-    .insert(schema.fms_invoices)
-    .values({
-      employerId: r1.id,
-      clientName: "Marcus Reid",
-      clientEmail: "marcus.reid@nhsengland.nhs.uk",
-      clientCompany: "NHS England",
-      clientAddress: "Wellington House, 133-155 Waterloo Road, London SE1 8UG",
-      invoiceNumber: "INV-2026-002",
-      status: "sent",
-      currency: "GBP",
-      issueDate: pastDate(45),
-      dueDate: pastDate(15), // overdue
-      subtotal: 336000,
-      vatRate: 20,
-      vatAmount: 67200,
-      total: 403200,
-      amountPaid: 0,
-      notes: "Relates to NHS Conference — ICC Birmingham.",
-      terms: "Payment due within 30 days. BACS preferred.",
-      sentAt: daysAgo(45),
-      eventName: "NHS Leadership Conference",
-      eventDate: pastDate(75),
-    })
-    .returning();
+const [inv2] = await db
+  .insert(schema.fms_invoices)
+  .values({
+    employerId: r1.id,
+    clientName: "Marcus Reid",
+    clientEmail: "marcus.reid@nhsengland.nhs.uk",
+    clientCompany: "NHS England",
+    clientAddress: "Wellington House, 133-155 Waterloo Road, London SE1 8UG",
+    invoiceNumber: "INV-2026-002",
+    status: "sent",
+    currency: "GBP",
+    issueDate: pastDate(45),
+    dueDate: pastDate(15), // overdue
+    subtotal: 336000,
+    vatRate: 20,
+    vatAmount: 67200,
+    total: 403200,
+    amountPaid: 0,
+    notes: "Relates to NHS Conference — ICC Birmingham.",
+    terms: "Payment due within 30 days. BACS preferred.",
+    sentAt: daysAgo(45),
+    eventName: "NHS Leadership Conference",
+    eventDate: pastDate(75),
+  })
+  .returning();
 
 await db.insert(schema.fms_invoice_line_items).values([
   {
@@ -2068,31 +2066,30 @@ await db.insert(schema.fms_invoice_line_items).values([
 ]);
 
 // Invoice 3 — draft (being prepared)
-const [inv3] = // @ts-expect-error -- seed FMS invoices use old field names
-  await db
-    .insert(schema.fms_invoices)
-    .values({
-      employerId: r2.id,
-      clientName: "Emma Forsyth",
-      clientEmail: "e.forsyth@nfluk.com",
-      clientCompany: "NFL UK Ltd",
-      clientAddress: "11 Buckingham Gate, London SW1E 6LB",
-      invoiceNumber: "INV-2026-003",
-      status: "draft",
-      currency: "GBP",
-      issueDate: daysFromNow(0),
-      dueDate: daysFromNow(30),
-      subtotal: 196000,
-      vatRate: 20,
-      vatAmount: 39200,
-      total: 235200,
-      amountPaid: 0,
-      notes: "Draft — pending final confirmation of crew hours.",
-      terms: "NET 30 days.",
-      eventName: "NFL London OB Coverage",
-      eventDate: pastDate(7),
-    })
-    .returning();
+const [inv3] = await db
+  .insert(schema.fms_invoices)
+  .values({
+    employerId: r2.id,
+    clientName: "Emma Forsyth",
+    clientEmail: "e.forsyth@nfluk.com",
+    clientCompany: "NFL UK Ltd",
+    clientAddress: "11 Buckingham Gate, London SW1E 6LB",
+    invoiceNumber: "INV-2026-003",
+    status: "draft",
+    currency: "GBP",
+    issueDate: daysFromNow(0),
+    dueDate: daysFromNow(30),
+    subtotal: 196000,
+    vatRate: 20,
+    vatAmount: 39200,
+    total: 235200,
+    amountPaid: 0,
+    notes: "Draft — pending final confirmation of crew hours.",
+    terms: "NET 30 days.",
+    eventName: "NFL London OB Coverage",
+    eventDate: pastDate(7),
+  })
+  .returning();
 
 await db.insert(schema.fms_invoice_line_items).values([
   {

@@ -83,7 +83,7 @@ export function SendEnquiryModal({
     register,
     handleSubmit,
     reset,
-    formState: { _errors },
+    formState: { errors: _errors },
   } = useForm<EnquiryFormValues>({
     defaultValues: { callTime: "", roleRequired: "", agreedRate: "", additionalNotes: "" },
   });
