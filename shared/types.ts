@@ -166,6 +166,7 @@ export interface FreelancerFormData {
     accent?: string;
     font?: "inter" | "playfair" | "poppins" | "space-grotesk";
     section_order?: string[];
+    hidden_sections?: string[];
   };
 }
 
