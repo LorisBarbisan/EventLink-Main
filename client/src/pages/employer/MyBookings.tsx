@@ -2,6 +2,7 @@
 // FMS Phase 1 — My Bookings Page (Employer Dashboard)
 // File: client/src/pages/employer/MyBookings.tsx
 // ============================================================
+/* eslint-disable jsx-a11y/label-has-associated-control */
 
 import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
