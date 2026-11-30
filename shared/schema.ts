@@ -166,6 +166,7 @@ export const freelancer_profiles = pgTable(
       accent?: string;
       font?: "inter" | "playfair" | "poppins" | "space-grotesk";
       section_order?: string[];
+      hidden_sections?: string[];
     }>(), // Pro: profile appearance customisation
     created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

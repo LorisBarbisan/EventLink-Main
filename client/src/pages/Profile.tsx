@@ -45,7 +45,11 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { loadProfileFont } from "@/lib/load-profile-font";
 import { DEFAULT_FONT, isFontKey, profileFont } from "@shared/profile-fonts";
-import { reconcileSectionOrder, type ProfileSection } from "@shared/profile-sections";
+import {
+  reconcileSectionOrder,
+  visibleProfileSections,
+  type ProfileSection,
+} from "@shared/profile-sections";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import {
@@ -903,10 +907,17 @@ export default function Profile() {
   };
 
   // Profile theme
-  const profileTheme: { accent?: string; font?: string; section_order?: string[] } =
-    (freelancerProfile as any)?.profile_theme ?? {};
+  const profileTheme: {
+    accent?: string;
+    font?: string;
+    section_order?: string[];
+    hidden_sections?: string[];
+  } = (freelancerProfile as any)?.profile_theme ?? {};
   const themeAccent = profileTheme.accent ?? null;
-  const themeSections: TabId[] = reconcileSectionOrder(profileTheme.section_order);
+  const themeSections: TabId[] = visibleProfileSections(
+    reconcileSectionOrder(profileTheme.section_order),
+    profileTheme.hidden_sections
+  );
 
   // Inject Google Font if needed
   useEffect(() => {

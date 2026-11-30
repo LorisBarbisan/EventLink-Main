@@ -46,3 +46,22 @@ export function reconcileSectionOrder(stored: unknown): ProfileSection[] {
   }
   return [...kept, ...DEFAULT_SECTIONS.filter((s) => !kept.includes(s))];
 }
+
+/** The set of sections the freelancer chose to hide, from a stored value. */
+export function parseHiddenSections(stored: unknown): Set<ProfileSection> {
+  const hidden = new Set<ProfileSection>();
+  if (Array.isArray(stored)) {
+    for (const s of stored) if (isSection(s)) hidden.add(s);
+  }
+  return hidden;
+}
+
+/**
+ * Sections actually shown on the public profile: the chosen order with the
+ * freelancer's hidden sections removed. The order picker still lists hidden
+ * ones (so they can be shown again); the public profile uses this.
+ */
+export function visibleProfileSections(order: ProfileSection[], hidden: unknown): ProfileSection[] {
+  const hiddenSet = parseHiddenSections(hidden);
+  return order.filter((s) => !hiddenSet.has(s));
+}
