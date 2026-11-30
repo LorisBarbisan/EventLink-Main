@@ -7,8 +7,8 @@ import { useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { format } from "date-fns";
-import { CalendarDays, Copy, Check } from "lucide-react";
 import { JobDocumentsModal } from "@/components/JobDocumentsModal";
+import { JobDetailsDialog } from "@/components/JobDetailsDialog";
 import { useToast } from "@/hooks/use-toast";
 
 type BookingStatus = "enquired" | "confirmed" | "briefed" | "completed" | "cancelled";
@@ -53,36 +53,6 @@ const STATUS_LABELS: Record<BookingStatus, { label: string; color: string; bg: s
   cancelled: { label: "Cancelled", color: "text-gray-500", bg: "bg-gray-100" },
 };
 
-function IcalSubscribeButton() {
-  const [copied, setCopied] = useState(false);
-  const { data } = useQuery<{ url: string }>({
-    queryKey: ["/api/bookings/ical/token"],
-    staleTime: Infinity,
-  });
-  const copy = () => {
-    if (!data?.url) return;
-    navigator.clipboard.writeText(data.url).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  };
-  if (!data?.url) return null;
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-dashed border-blue-300 bg-blue-50 px-3 py-2 text-sm">
-      <CalendarDays className="h-4 w-4 flex-shrink-0 text-blue-500" />
-      <span className="hidden min-w-0 flex-1 truncate text-blue-700 sm:block">{data.url}</span>
-      <button
-        onClick={copy}
-        className="flex flex-shrink-0 items-center gap-1 rounded px-2 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
-        title="Copy iCal subscription link"
-      >
-        {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-        {copied ? "Copied!" : "Copy iCal link"}
-      </button>
-    </div>
-  );
-}
-
 export default function MyJobs() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -93,6 +63,7 @@ export default function MyJobs() {
   // Docs modal state
   const [docsJobId, setDocsJobId] = useState<number | null>(null);
   const [docsJobTitle, setDocsJobTitle] = useState<string>("");
+  const [detailsJobId, setDetailsJobId] = useState<number | null>(null);
 
   // Upload state (freelancer uploading their own docs)
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -276,14 +247,6 @@ export default function MyJobs() {
         <p className="mt-1 text-gray-500">Jobs you&apos;ve been booked for through EventLink</p>
       </div>
 
-      {/* iCal subscription */}
-      <div className="mb-5">
-        <p className="mb-1.5 text-xs text-gray-400">
-          Subscribe to sync confirmed bookings to Google Calendar, Outlook, or Apple Calendar:
-        </p>
-        <IcalSubscribeButton />
-      </div>
-
       {/* Filter tabs */}
       <div className="mb-6 flex gap-1 overflow-x-auto rounded-lg bg-gray-100 p-1">
         {(["active", "all", "enquired", "confirmed", "briefed", "past"] as const).map((f) => (
@@ -433,9 +396,15 @@ export default function MyJobs() {
                   </p>
                 )}
 
-                {/* Docs button — shown for all non-cancelled bookings */}
-                {booking.status !== "cancelled" && (
-                  <div className="mb-2 mt-1 flex flex-wrap gap-2">
+                {/* View details (all bookings) + Docs (non-cancelled) */}
+                <div className="mb-2 mt-1 flex flex-wrap gap-2">
+                  <button
+                    onClick={() => setDetailsJobId(job.id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50"
+                  >
+                    👁 View details
+                  </button>
+                  {booking.status !== "cancelled" && (
                     <button
                       onClick={() => {
                         setDocsJobId(job.id);
@@ -445,10 +414,10 @@ export default function MyJobs() {
                     >
                       📎 Docs
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
 
-                {booking.status === "enquired" && result.isDirectOffer ? (
+                {booking.status === "enquired" ? (
                   <div className="mt-2 flex gap-2">
                     <button
                       data-help="jobs.offer.accept"
@@ -584,6 +553,14 @@ export default function MyJobs() {
           isUploading={uploading}
         />
       )}
+
+      <JobDetailsDialog
+        jobId={detailsJobId}
+        open={detailsJobId !== null}
+        onOpenChange={(o) => {
+          if (!o) setDetailsJobId(null);
+        }}
+      />
     </div>
   );
 }

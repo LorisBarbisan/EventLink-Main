@@ -2,12 +2,11 @@ import { Router } from "express";
 import { endOfFollowingMonth, ukToday } from "@shared/job-dates";
 import { authenticateJWT } from "../middleware/auth.middleware";
 import { requireRole } from "../middleware/role.middleware";
-import { requireUkFreelancer } from "../middleware/uk-freelancer.middleware";
 import { backfillEarningsForFreelancer } from "../services/earnings.service";
 import { storage, normaliseClientName } from "../../storage";
 import { db } from "../config/db";
 import { bookings, earnings_entries } from "@shared/schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { currentTaxYear } from "@shared/tax-periods";
 import type { Request, Response } from "express";
 import {
@@ -19,7 +18,9 @@ import {
 } from "../controllers/time-entries.controller";
 
 const router = Router();
-const auth = [authenticateJWT, requireRole("freelancer"), requireUkFreelancer];
+// Books bookkeeping is available to every freelancer (UK and non-UK). Only the
+// UK tax surfaces (tax estimate, VAT return, MTD) stay UK-gated — see books.route.ts.
+const auth = [authenticateJWT, requireRole("freelancer")];
 
 // GET /api/earnings/jobs — lightweight job list for the expense/mileage selectors
 router.get("/jobs", auth, async (req: Request, res: Response) => {
@@ -48,13 +49,24 @@ router.get("/jobs", auth, async (req: Request, res: Response) => {
 
 // GET /api/earnings/gigs?from=YYYY-MM-DD&to=YYYY-MM-DD
 // Returns scheduled gig entries (work_status IS NOT NULL) in range, for the calendar and My Jobs.
+// GET /api/earnings/time/jobs — jobs with time logged (or confirmed overtime),
+// newest first, with hours worked and the overtime each bills. The Time list.
+router.get("/time/jobs", auth, async (req: Request, res: Response) => {
+  try {
+    return res.json(await storage.listJobsWithTime(req.user!.id));
+  } catch (err) {
+    console.error("time jobs error:", err);
+    return res.status(500).json({ error: "Failed to load time" });
+  }
+});
+
 router.get("/gigs", auth, async (req: Request, res: Response) => {
   try {
     const freelancerId = req.user!.id;
     const { from, to } = req.query as { from?: string; to?: string };
     if (!from || !to) return res.status(400).json({ error: "from and to are required" });
     const gigs = await storage.listEarningsGigs(freelancerId, from, to);
-    return res.json(gigs);
+    return res.json(await storage.withOvertime(freelancerId, gigs));
   } catch (err) {
     console.error("earnings gigs error:", err);
     return res.status(500).json({ error: "Failed to load gigs" });
@@ -69,7 +81,10 @@ router.get("/summary", auth, async (req: Request, res: Response) => {
     const basis = (req.query.basis as "cash" | "accruals") ?? "cash";
     const ty = currentTaxYear();
 
-    // Lazy-backfill: seed entries for any past bookings that don't have one yet
+    // Lazy-backfill: reconcile entries for active bookings that are out of sync —
+    // either missing an entry entirely, or carrying an entry that a previous
+    // cancellation archived but which belongs to a now-active (re-confirmed)
+    // booking. Both are healed by backfillEarningsForFreelancer → seedEntryFromBooking.
     const [missingCheck] = await db
       .select({ count: sql<number>`cast(count(*) as int)` })
       .from(bookings)
@@ -78,7 +93,10 @@ router.get("/summary", auth, async (req: Request, res: Response) => {
         and(
           eq(bookings.freelancerId, freelancerId),
           inArray(bookings.status, ["confirmed", "briefed", "completed"]),
-          isNull(earnings_entries.id)
+          or(
+            isNull(earnings_entries.id),
+            and(eq(earnings_entries.archived, true), isNull(earnings_entries.invoice_id))
+          )
         )
       );
     if (missingCheck.count > 0) await backfillEarningsForFreelancer(freelancerId);
@@ -122,12 +140,18 @@ router.get("/summary", auth, async (req: Request, res: Response) => {
       storage.listEarningsEntries(freelancerId, { archived: false }),
     ]);
 
+    // Each job's overtime (confirmed, else logged), so lists show the job's full value
+    const [owedWithOt, entriesWithOt] = await Promise.all([
+      storage.withOvertime(freelancerId, owedEntries),
+      storage.withOvertime(freelancerId, allEntries),
+    ]);
+
     return res.json({
       tax_year: ty,
       basis,
       summary,
-      owed: owedEntries,
-      entries: allEntries,
+      owed: owedWithOt,
+      entries: entriesWithOt,
     });
   } catch (err) {
     console.error("earnings summary error:", err);
@@ -450,7 +474,8 @@ router.get("/:id", auth, async (req: Request, res: Response) => {
     const entry = await storage.getEarningsEntryWithClient(id);
     if (!entry || entry.freelancer_id !== req.user!.id)
       return res.status(404).json({ error: "Not found" });
-    return res.json(entry);
+    const [withOt] = await storage.withOvertime(entry.freelancer_id, [entry]);
+    return res.json(withOt);
   } catch (err) {
     console.error("get earnings entry error:", err);
     return res.status(500).json({ error: "Failed to load entry" });

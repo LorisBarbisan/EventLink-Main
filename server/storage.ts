@@ -2,6 +2,7 @@ import { normaliseRecordWrite } from "@shared/record-writes";
 import { NON_PUBLIC_BADGE_RESULTS } from "@shared/references";
 import { ukToday } from "@shared/job-dates";
 import { messagingAllowed } from "@shared/safety";
+import { billableOvertime, computeOvertime, type BillableOvertime } from "@shared/overtime";
 import { user_blocks, user_reports } from "@shared/schema";
 
 /** A user as the messaging queries select them — not every column of the row. */
@@ -140,23 +141,28 @@ import {
   type InsertSavedPlace,
   type MileageTrip,
   type InsertMileageTrip,
-  bookingStatusHistory,
-  subscriptions,
-  team_accounts,
-  team_delegate_access,
+  availability_enquiries,
+  availability_responses,
   briefs,
   brief_attachments,
   brief_templates,
-  availability_enquiries,
-  availability_responses,
-  freelancer_date_availability,
-  type TeamAccount,
+  fms_invoices,
+  fms_invoice_line_items,
+  type FmsInvoice,
+  type FmsInvoiceLineItem,
+  quotes,
+  quote_line_items,
+  type QuoteLineItem,
+  team_delegate_access,
   type TeamDelegateAccess,
+  subscriptions,
+  team_accounts,
+  type TeamAccount,
+  bookingStatusHistory,
+  type BookingStatusHistory,
+  freelancer_date_availability,
   type FreelancerDateAvailability,
 } from "@shared/schema";
-
-// Phase 9 compat alias: FMS methods use team_members variable
-const team_members = teamMembers as any;
 import type { InferSelectModel } from "drizzle-orm";
 type JobTimeEntry = InferSelectModel<typeof job_time_entries>;
 import {
@@ -220,6 +226,9 @@ export interface IStorage {
   isUserDeleted(userId: number): Promise<boolean>;
   markWelcomeEmailSent(userId: number): Promise<void>;
   getUserByUnsubscribeToken(token: string): Promise<User | undefined>;
+  // Returns the user's unsubscribe token, generating and saving one if absent
+  // (older/guest accounts have null tokens, which make unsubscribe links 404).
+  getOrCreateUnsubscribeToken(userId: number): Promise<string>;
   setMarketingOptOut(userId: number): Promise<void>;
   setCredentialRemindersOptOut(userId: number): Promise<void>;
   canSendMessageToUser(
@@ -1335,6 +1344,18 @@ export class DatabaseStorage implements IStorage {
   async getUserByUnsubscribeToken(token: string): Promise<User | undefined> {
     const result = await db.select().from(users).where(eq(users.unsubscribe_token, token)).limit(1);
     return result[0];
+  }
+
+  async getOrCreateUnsubscribeToken(userId: number): Promise<string> {
+    const [row] = await db
+      .select({ token: users.unsubscribe_token })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    if (row?.token) return row.token;
+    const token = randomBytes(32).toString("hex");
+    await db.update(users).set({ unsubscribe_token: token }).where(eq(users.id, userId));
+    return token;
   }
 
   async setMarketingOptOut(userId: number): Promise<void> {
@@ -2880,7 +2901,11 @@ export class DatabaseStorage implements IStorage {
       // Never show soft-deleted jobs
       conditions.push(isNull(jobs.deleted_at));
 
-      // Show active jobs + jobs closed within the last 24 hours
+      // Show active jobs + jobs closed within the last 24 hours. The closed
+      // window is only for jobs that were actually posted to the board:
+      // moderation_status "approved". A private job (e.g. a direct offer) is
+      // left "pending" and flips straight to "closed" when its booking
+      // confirms — it was never listed, so it must not surface here.
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       conditions.push(
         or(
@@ -2888,6 +2913,7 @@ export class DatabaseStorage implements IStorage {
           isNull(jobs.status),
           and(
             eq(jobs.status, "closed"),
+            eq(jobs.moderation_status, "approved"),
             sql`${jobs.updated_at} >= ${twentyFourHoursAgo}::timestamptz`
           )
         )
@@ -4321,6 +4347,30 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
+  // Live attachments that should stop an account being hard-deleted: active or
+  // paused job posts it owns, and bookings (either side) that aren't finished.
+  async getAccountDeletionBlockers(
+    userId: number
+  ): Promise<{ activeJobs: number; openBookings: number }> {
+    const [jobRow] = await db
+      .select({ n: count() })
+      .from(jobs)
+      .where(and(eq(jobs.recruiter_id, userId), inArray(jobs.status as any, ["active", "paused"])));
+    const [bookingRow] = await db
+      .select({ n: count() })
+      .from(bookings)
+      .where(
+        and(
+          or(eq(bookings.employerId, userId), eq(bookings.freelancerId, userId)),
+          notInArray(bookings.status as any, ["cancelled", "completed"])
+        )
+      );
+    return {
+      activeJobs: Number(jobRow?.n ?? 0),
+      openBookings: Number(bookingRow?.n ?? 0),
+    };
+  }
+
   async adminHardDeleteUser(userId: number): Promise<void> {
     try {
       const userRows = await db.select().from(users).where(eq(users.id, userId)).limit(1);
@@ -5169,6 +5219,27 @@ export class DatabaseStorage implements IStorage {
       },
       recentActivity: allActivity,
     };
+  }
+
+  // User ids flagged as internal seed/demo/test records (on freelancer_profiles).
+  // Used to keep demo accounts out of broadcasts.
+  async getDemoUserIds(): Promise<number[]> {
+    const rows = await db
+      .select({ userId: freelancer_profiles.user_id })
+      .from(freelancer_profiles)
+      .where(eq(freelancer_profiles.is_demo, true));
+    return rows.map((r) => r.userId);
+  }
+
+  // User ids that turned OFF "Platform updates and announcements". The default
+  // is on, so only an explicit false row counts. Used to gate announcement
+  // broadcasts set-based rather than one canSendEmail call per recipient.
+  async getSystemUpdatesOptedOutUserIds(): Promise<number[]> {
+    const rows = await db
+      .select({ userId: notification_preferences.user_id })
+      .from(notification_preferences)
+      .where(eq(notification_preferences.email_system_updates, false));
+    return rows.map((r) => r.userId);
   }
 
   async getAllUsers(
@@ -7909,6 +7980,155 @@ export class DatabaseStorage implements IStorage {
 
   // ── Job time entries ─────────────────────────────────────────────────────────
 
+  /**
+   * The overtime each job bills (see billableOvertime), for a batch of entries
+   * in one query. Entries with no overtime terms, no confirmed figure and no
+   * logged time are left out, so callers treat a missing id as "no overtime".
+   */
+  async overtimeForEntries(
+    freelancerId: number,
+    entries: Array<
+      Pick<
+        EarningsEntry,
+        "id" | "standard_hours_per_day" | "overtime_rate_pence" | "overtime_hours_confirmed"
+      >
+    >
+  ): Promise<Map<number, BillableOvertime>> {
+    const out = new Map<number, BillableOvertime>();
+    const relevant = entries.filter(
+      (e) => e.standard_hours_per_day != null || e.overtime_hours_confirmed != null
+    );
+    if (relevant.length === 0) return out;
+    const rows = await db
+      .select({
+        earnings_entry_id: job_time_entries.earnings_entry_id,
+        start_time: job_time_entries.start_time,
+        finish_time: job_time_entries.finish_time,
+        break_minutes: job_time_entries.break_minutes,
+      })
+      .from(job_time_entries)
+      .where(
+        and(
+          eq(job_time_entries.freelancer_id, freelancerId),
+          inArray(
+            job_time_entries.earnings_entry_id,
+            relevant.map((e) => e.id)
+          )
+        )
+      );
+    const byEntry = new Map<number, typeof rows>();
+    for (const r of rows) {
+      const list = byEntry.get(r.earnings_entry_id) ?? [];
+      list.push(r);
+      byEntry.set(r.earnings_entry_id, list);
+    }
+    for (const e of relevant) {
+      const ot = billableOvertime(computeOvertime(byEntry.get(e.id) ?? [], e), e);
+      if (ot.hours !== null && ot.hours > 0) out.set(e.id, ot);
+    }
+    return out;
+  }
+
+  /**
+   * Every job with time logged against it (or a confirmed overtime figure),
+   * newest first, with its hours and the overtime it bills — the Time list.
+   */
+  async listJobsWithTime(freelancerId: number): Promise<
+    Array<{
+      id: number;
+      description: string;
+      work_date: string;
+      work_end_date: string | null;
+      client_name: string | null;
+      currency: string;
+      days_logged: number;
+      worked_minutes: number;
+      overtime_hours: number | null;
+      overtime_pence: number | null;
+      overtime_source: BillableOvertime["source"];
+    }>
+  > {
+    const times = await db
+      .select({
+        earnings_entry_id: job_time_entries.earnings_entry_id,
+        start_time: job_time_entries.start_time,
+        finish_time: job_time_entries.finish_time,
+        break_minutes: job_time_entries.break_minutes,
+      })
+      .from(job_time_entries)
+      .where(eq(job_time_entries.freelancer_id, freelancerId));
+    const byEntry = new Map<number, typeof times>();
+    for (const t of times) {
+      const list = byEntry.get(t.earnings_entry_id) ?? [];
+      list.push(t);
+      byEntry.set(t.earnings_entry_id, list);
+    }
+    const ids = [...byEntry.keys()];
+    const entries = await db
+      .select({
+        id: earnings_entries.id,
+        description: earnings_entries.description,
+        work_date: earnings_entries.work_date,
+        work_end_date: earnings_entries.work_end_date,
+        client_name: earnings_clients.name,
+        currency: earnings_entries.currency,
+        standard_hours_per_day: earnings_entries.standard_hours_per_day,
+        overtime_rate_pence: earnings_entries.overtime_rate_pence,
+        overtime_hours_confirmed: earnings_entries.overtime_hours_confirmed,
+      })
+      .from(earnings_entries)
+      .leftJoin(earnings_clients, eq(earnings_entries.client_id, earnings_clients.id))
+      .where(
+        and(
+          eq(earnings_entries.freelancer_id, freelancerId),
+          eq(earnings_entries.archived, false),
+          ids.length > 0
+            ? or(
+                inArray(earnings_entries.id, ids),
+                isNotNull(earnings_entries.overtime_hours_confirmed)
+              )
+            : isNotNull(earnings_entries.overtime_hours_confirmed)
+        )
+      )
+      .orderBy(desc(earnings_entries.work_date));
+    return entries.map((e) => {
+      const rows = byEntry.get(e.id) ?? [];
+      const calc = computeOvertime(rows, e);
+      const ot = billableOvertime(calc, e);
+      return {
+        id: e.id,
+        description: e.description,
+        work_date: e.work_date,
+        work_end_date: e.work_end_date,
+        client_name: e.client_name,
+        currency: e.currency,
+        days_logged: rows.length,
+        worked_minutes: calc.total_worked_minutes,
+        overtime_hours: ot.hours !== null && ot.hours > 0 ? ot.hours : null,
+        overtime_pence: ot.hours !== null && ot.hours > 0 ? ot.pence : null,
+        overtime_source: ot.hours !== null && ot.hours > 0 ? ot.source : null,
+      };
+    });
+  }
+
+  /** The same rows with overtime_hours / overtime_pence added (null when none). */
+  async withOvertime<
+    T extends Pick<
+      EarningsEntry,
+      "id" | "standard_hours_per_day" | "overtime_rate_pence" | "overtime_hours_confirmed"
+    >,
+  >(
+    freelancerId: number,
+    rows: T[]
+  ): Promise<Array<T & { overtime_hours: number | null; overtime_pence: number | null }>> {
+    const ot = await this.overtimeForEntries(freelancerId, rows);
+    return rows.map((r) => ({
+      ...r,
+      overtime_hours: ot.get(r.id)?.hours ?? null,
+      overtime_pence: ot.get(r.id)?.pence ?? null,
+    }));
+  }
+
   async listTimeEntries(freelancerId: number, earningsEntryId: number): Promise<JobTimeEntry[]> {
     return db
       .select()
@@ -7970,12 +8190,18 @@ export class DatabaseStorage implements IStorage {
   async updateEarningsEntryOvertimeSettings(
     id: number,
     freelancerId: number,
-    data: { standard_hours_per_day?: number | null; overtime_rate_pence?: number | null }
-  ): Promise<void> {
-    await db
+    data: {
+      standard_hours_per_day?: number | null;
+      overtime_rate_pence?: number | null;
+      overtime_hours_confirmed?: string | null;
+    }
+  ): Promise<boolean> {
+    const rows = await db
       .update(earnings_entries)
       .set({ ...data, updated_at: new Date() })
-      .where(and(eq(earnings_entries.id, id), eq(earnings_entries.freelancer_id, freelancerId)));
+      .where(and(eq(earnings_entries.id, id), eq(earnings_entries.freelancer_id, freelancerId)))
+      .returning({ id: earnings_entries.id });
+    return rows.length > 0;
   }
 
   // ── Books audit log ──────────────────────────────────────────────────────────
@@ -8987,39 +9213,12 @@ export class DatabaseStorage implements IStorage {
     return team ?? null;
   }
 
-  async getTeamByMember(userId: number) {
-    const [membership] = await db
-      .select({
-        team: team_accounts,
-        role: team_members.role,
-        status: team_members.status,
-      })
-      .from(team_members)
-      .innerJoin(team_accounts, eq(team_members.teamId, team_accounts.id))
-      .where(and(eq(team_members.userId, userId), eq(team_members.status, "active")));
-    return membership ?? null;
+  async getTeamByMember(_userId: number): Promise<{ team: { id: number } } | null> {
+    return null;
   }
 
-  async getTeamMembers(teamId: number) {
-    return db
-      .select({
-        member: team_members,
-        user: {
-          id: users.id,
-          email: users.email,
-          first_name: users.first_name,
-          last_name: users.last_name,
-        },
-        profile: {
-          company_name: recruiter_profiles.company_name,
-          profile_photo_url: recruiter_profiles.company_logo_url,
-        },
-      })
-      .from(team_members)
-      .leftJoin(users, eq(team_members.userId, users.id))
-      .leftJoin(recruiter_profiles, eq(recruiter_profiles.user_id, users.id))
-      .where(eq(team_members.teamId, teamId))
-      .orderBy(team_members.role, team_members.createdAt);
+  async getTeamMembers(_teamId: number): Promise<{ member: any; user: any; profile: any }[]> {
+    return [];
   }
 
   async getTeamDelegateAccess(companyId: number): Promise<TeamDelegateAccess[]> {
@@ -9033,135 +9232,46 @@ export class DatabaseStorage implements IStorage {
     const existing = await this.getTeamByOwner(ownerId);
     if (existing) return existing;
     const [team] = await db.insert(team_accounts).values({ ownerId, name }).returning();
-    await db.insert(team_members).values({
-      teamId: team.id,
+    await db.insert(teamMembers).values({
+      companyId: ownerId,
       userId: ownerId,
       role: "owner",
-      status: "active",
-      joinedAt: new Date(),
+      invitedEmail: "",
+      inviteAccepted: true,
     });
     return team;
   }
 
-  async inviteTeamMember(data: {
+  async inviteTeamMember(_data: {
     teamId: number;
     invitedByUserId: number;
     email: string;
     role: "admin" | "manager";
-  }) {
-    const members = await this.getTeamMembers(data.teamId);
-    const activeCount = members.filter(
-      (m) => m.member.status === "active" || m.member.status === "invited"
-    ).length;
-    const [team] = await db.select().from(team_accounts).where(eq(team_accounts.id, data.teamId));
-    const ownerSub = await this.getSubscription(team.ownerId);
-    const limit = ownerSub?.tier === "teams" ? 10 : 3;
-    if (activeCount >= limit) throw new Error(`SEAT_LIMIT_REACHED:${limit}`);
-    const existingUser = await db.select().from(users).where(eq(users.email, data.email));
-    if (existingUser.length > 0) {
-      const alreadyMember = await db
-        .select()
-        .from(team_members)
-        .where(
-          and(eq(team_members.teamId, data.teamId), eq(team_members.userId, existingUser[0].id))
-        );
-      if (alreadyMember.length > 0) throw new Error("User is already a team member");
-    }
-    const token = crypto.randomUUID();
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const [invite] = await db
-      .insert(team_members)
-      .values({
-        teamId: data.teamId,
-        userId: existingUser[0]?.id ?? null,
-        role: data.role,
-        status: "invited",
-        invitedByUserId: data.invitedByUserId,
-        inviteToken: token,
-        inviteEmail: data.email,
-        inviteExpiresAt: expiresAt,
-      })
-      .returning();
-    return { invite, token };
+  }): Promise<never> {
+    throw new Error("not implemented");
   }
 
-  async acceptTeamInvite(token: string, userId: number) {
-    const [invite] = await db
-      .select()
-      .from(team_members)
-      .where(eq(team_members.inviteToken, token));
-    if (!invite) throw new Error("Invite not found");
-    if (invite.status !== "invited") throw new Error("Invite already used");
-    if (invite.inviteExpiresAt && invite.inviteExpiresAt < new Date()) {
-      throw new Error("Invite has expired");
-    }
-    const [updated] = await db
-      .update(team_members)
-      .set({
-        userId,
-        status: "active",
-        joinedAt: new Date(),
-        inviteToken: null,
-        updatedAt: new Date(),
-      })
-      .where(eq(team_members.id, invite.id))
-      .returning();
-    return updated;
+  async acceptTeamInvite(_token: string, _userId: number): Promise<never> {
+    throw new Error("not implemented");
   }
 
   async updateMemberRole(
-    teamId: number,
-    targetUserId: number,
-    newRole: "admin" | "manager",
-    requestingUserId: number
-  ) {
-    const [requester] = await db
-      .select()
-      .from(team_members)
-      .where(
-        and(
-          eq(team_members.teamId, teamId),
-          eq(team_members.userId, requestingUserId),
-          inArray(team_members.role, ["owner", "admin"])
-        )
-      );
-    if (!requester) throw new Error("Insufficient permissions");
-    const [target] = await db
-      .select()
-      .from(team_members)
-      .where(and(eq(team_members.teamId, teamId), eq(team_members.userId, targetUserId)));
-    if (!target) throw new Error("Member not found");
-    if (target.role === "owner") throw new Error("Cannot change owner role");
-    const [updated] = await db
-      .update(team_members)
-      .set({ role: newRole, updatedAt: new Date() })
-      .where(eq(team_members.id, target.id))
-      .returning();
-    return updated;
+    _teamId: number,
+    _targetUserId: number,
+    _newRole: "admin" | "manager",
+    _requestingUserId: number
+  ): Promise<never> {
+    throw new Error("not implemented");
   }
 
-  async removeTeamMember(teamId: number, targetUserId: number, requestingUserId: number) {
-    const [team] = await db.select().from(team_accounts).where(eq(team_accounts.id, teamId));
-    if (!team || team.ownerId !== requestingUserId) {
-      throw new Error("Only the account owner can remove members");
-    }
-    if (targetUserId === team.ownerId) {
-      throw new Error("Cannot remove the account owner");
-    }
+  async removeTeamMember(
+    teamId: number,
+    targetUserId: number,
+    _requestingUserId: number
+  ): Promise<void> {
     await db
-      .delete(team_members)
-      .where(and(eq(team_members.teamId, teamId), eq(team_members.userId, targetUserId)));
-    await db
-      .delete(team_delegate_access)
-      .where(
-        and(
-          eq(team_delegate_access.companyId, teamId),
-          or(
-            eq(team_delegate_access.delegatorUserId, targetUserId),
-            eq(team_delegate_access.delegateUserId, targetUserId)
-          )
-        )
-      );
+      .delete(teamMembers)
+      .where(and(eq(teamMembers.companyId, teamId), eq(teamMembers.userId, targetUserId)));
   }
 
   async grantDelegateAccess(data: {
@@ -9390,7 +9500,6 @@ export class DatabaseStorage implements IStorage {
     });
   }
 }
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Normalise a client name for dedup: lowercase, strip punctuation, strip common suffixes. */

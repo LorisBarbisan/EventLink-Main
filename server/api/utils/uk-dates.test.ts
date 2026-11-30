@@ -17,8 +17,6 @@ const ALLOWED = new Set([
   // The calendar grid builds its own dates at UTC midnight (Date.UTC) and
   // formats them back in UTC — a closed loop, never "today".
   "client/components/PublicAvailability.tsx",
-  // Seed data helpers: UTC is fine for synthetic test dates
-  "seed-dev.ts",
 ]);
 
 const ROOT = join(__dirname, "../..");

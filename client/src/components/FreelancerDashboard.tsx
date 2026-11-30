@@ -1,5 +1,4 @@
 import { Button } from "@/components/ui/button";
-import { MyAvailabilityPanel } from "./fms/MyAvailabilityPanel";
 import { ukToday } from "@shared/job-dates";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +23,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useBadgeCounts } from "@/hooks/useBadgeCounts";
 import { useFreelancerAverageRating } from "@/hooks/useRatings";
 import { apiRequest, queryClient as qc } from "@/lib/queryClient";
+import { useHelpComplete } from "@/help/useHelp";
 import { CredentialBacklogBanner } from "@/pages/CredentialBackfill";
 import type { FreelancerFormData, JobApplication } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -61,6 +61,7 @@ const BooksTab = lazy(() => import("./BooksTab").then((m) => ({ default: m.Books
 const BooksMobile = lazy(() => import("./BooksMobile").then((m) => ({ default: m.BooksMobile })));
 import { useLocation } from "wouter";
 import { ApplicationCard } from "./ApplicationCard";
+import { JobDetailsDialog } from "./JobDetailsDialog";
 import { BooksHiddenNotice } from "@/components/BooksRecordsNotice";
 import { useBooksAccess } from "@/hooks/useBooksAccess";
 
@@ -193,10 +194,42 @@ function DashLogPaymentDialog({
 function HiredJobsSection() {
   const { data: jobs = [], isLoading } = useFreelancerJobs();
   const [logPaymentFor, setLogPaymentFor] = useState<FreelancerJob | null>(null);
+  const [detailsJobId, setDetailsJobId] = useState<number | null>(null);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const acceptMutation = useMutation({
+    mutationFn: (bookingId: number) =>
+      apiRequest(`/api/bookings/${bookingId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "confirmed", note: "Accepted by freelancer" }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/freelancer"] });
+      toast({ title: "Enquiry accepted", description: "It's now a confirmed booking." });
+    },
+    onError: () => toast({ title: "Couldn't accept the enquiry", variant: "destructive" }),
+  });
+  const declineMutation = useMutation({
+    mutationFn: (bookingId: number) =>
+      apiRequest(`/api/bookings/${bookingId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "cancelled",
+          cancellationReason: "Declined by freelancer",
+        }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/freelancer"] });
+      toast({ title: "Enquiry declined" });
+    },
+    onError: () => toast({ title: "Couldn't decline the enquiry", variant: "destructive" }),
+  });
 
   if (isLoading)
     return <div className="py-8 text-center text-muted-foreground">Loading bookings…</div>;
 
+  const enquiries = jobs.filter((j) => j.phase === "enquiry");
   const upcoming = jobs.filter((j) => j.phase === "upcoming");
   const awaitingPayment = jobs.filter((j) => j.phase === "awaiting_payment");
   const paid = jobs.filter((j) => j.phase === "paid");
@@ -207,6 +240,12 @@ function HiredJobsSection() {
         <div className="min-w-0 flex-1">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <h4 className="font-semibold">{hb.job.title}</h4>
+            {hb.phase === "enquiry" && (
+              <Badge className="bg-purple-600 text-xs text-white">
+                <Clock className="mr-1 h-3 w-3" />
+                Enquiry · needs your response
+              </Badge>
+            )}
             {hb.phase === "upcoming" && (
               <Badge className="bg-green-600 text-xs text-white">
                 <CheckCircle className="mr-1 h-3 w-3" />
@@ -254,11 +293,43 @@ function HiredJobsSection() {
           <span className="text-xs text-muted-foreground">Logged in Books</span>
         )}
       </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={() => setDetailsJobId(hb.job.id)}>
+          View details
+        </Button>
+        {hb.phase === "enquiry" && (
+          <>
+            <Button
+              size="sm"
+              disabled={acceptMutation.isPending || declineMutation.isPending}
+              onClick={() => acceptMutation.mutate(hb.booking.id)}
+              className="bg-green-600 text-white hover:bg-green-700"
+            >
+              Accept
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={acceptMutation.isPending || declineMutation.isPending}
+              onClick={() => declineMutation.mutate(hb.booking.id)}
+            >
+              Decline
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   );
 
   return (
     <>
+      <JobDetailsDialog
+        jobId={detailsJobId}
+        open={detailsJobId !== null}
+        onOpenChange={(o) => {
+          if (!o) setDetailsJobId(null);
+        }}
+      />
       {logPaymentFor && (
         <DashLogPaymentDialog
           job={logPaymentFor}
@@ -284,6 +355,14 @@ function HiredJobsSection() {
             </div>
           ) : (
             <>
+              {enquiries.length > 0 && (
+                <div>
+                  <p className="mb-3 text-sm font-medium text-purple-600">
+                    Enquiries · needs your response ({enquiries.length})
+                  </p>
+                  <div className="space-y-3">{enquiries.map(renderJob)}</div>
+                </div>
+              )}
               {awaitingPayment.length > 0 && (
                 <div>
                   <p className="mb-3 text-sm font-medium text-amber-600">
@@ -315,12 +394,6 @@ function HiredJobsSection() {
     </>
   );
 }
-
-const RATING_LABELS: Record<string, { label: string; stars: number }> = {
-  excellent: { label: "Excellent", stars: 5 },
-  good: { label: "Good", stars: 4 },
-  mixed: { label: "Mixed", stars: 3 },
-};
 
 export default function SimplifiedFreelancerDashboard() {
   const { user } = useAuth();
@@ -358,6 +431,8 @@ export default function SimplifiedFreelancerDashboard() {
     if (window.innerWidth < 768) return "profile";
     return "books";
   });
+
+  const completeHelpMain = useHelpComplete();
 
   // Track active conversation ID from URL
   const [activeConversationId, setActiveConversationId] = useState<number | null>(() => {
@@ -439,10 +514,10 @@ export default function SimplifiedFreelancerDashboard() {
   if (!profileQueryLoading) profileHasEverLoaded.current = true;
   const booksAccess = useBooksAccess();
   const isMobile = useIsMobile();
-  // Books is hidden outside the UK; don't leave those freelancers on an empty tab.
+  // Books is hidden only for non-freelancers; don't leave them on an empty tab.
   useEffect(() => {
-    if (activeTab === "books" && booksAccess === "unavailable") setActiveTab("profile");
-  }, [activeTab, booksAccess]);
+    if (activeTab === "books" && booksAccess.state === "unavailable") setActiveTab("profile");
+  }, [activeTab, booksAccess.state]);
   const profileLoading = profileQueryLoading && !profileHasEverLoaded.current;
 
   const [profileIsPublic, setProfileIsPublic] = useState<boolean>(true);
@@ -604,6 +679,8 @@ export default function SimplifiedFreelancerDashboard() {
       markCategoryAsRead("applications");
     } else if (tab === "bookings") {
       markCategoryAsRead("ratings");
+      // Opening the Ratings tab counts as using it — stop prompting about it.
+      completeHelpMain("dashboard.tab.pendingRatings");
     }
     // Removed: markCategoryAsRead('messages') - keep message notifications unread until user reads them
   };
@@ -639,8 +716,6 @@ export default function SimplifiedFreelancerDashboard() {
     sendJobSlug ? `${window.location.origin}/send-job/${sendJobSlug}` : "";
 
   // Simplified notification check
-  const _hasNewJobUpdates = false;
-
   return (
     <div className="container mx-auto min-w-0 max-w-full px-1 py-4 sm:px-6 sm:py-6">
       <div className="mb-4 px-3 sm:px-0">
@@ -796,7 +871,7 @@ export default function SimplifiedFreelancerDashboard() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {booksAccess !== "unavailable" && <SelectItem value="books">Books</SelectItem>}
+              {booksAccess.state !== "unavailable" && <SelectItem value="books">Books</SelectItem>}
               <SelectItem value="profile">Edit Profile</SelectItem>
               <SelectItem value="jobs">
                 My Applications
@@ -818,13 +893,17 @@ export default function SimplifiedFreelancerDashboard() {
           </Select>
         </div>
         <TabsList className="hidden w-full grid-cols-4 sm:grid md:grid-cols-6">
-          {booksAccess !== "unavailable" && (
+          {booksAccess.state !== "unavailable" && (
             <TabsTrigger value="books" data-help="dashboard.tab.books">
               Books
             </TabsTrigger>
           )}
           <TabsTrigger value="profile">Edit Profile</TabsTrigger>
-          <TabsTrigger value="jobs" className="gap-2">
+          <TabsTrigger
+            value="jobs"
+            className="gap-2"
+            data-help="dashboard.tab.freelancerApplications"
+          >
             My Applications
             <TabBadge count={roleSpecificCounts.applications || 0} />
           </TabsTrigger>
@@ -836,16 +915,18 @@ export default function SimplifiedFreelancerDashboard() {
             Bookings
             <TabBadge count={roleSpecificCounts.ratings || 0} />
           </TabsTrigger>
-          <TabsTrigger value="references" className="gap-2">
+          <TabsTrigger value="references" className="gap-2" data-help="profile.references">
             <ShieldCheck className="h-4 w-4" />
             References
           </TabsTrigger>
-          <TabsTrigger value="availability">Availability</TabsTrigger>
+          <TabsTrigger value="posted-jobs" data-help="dashboard.tab.freelancerPostedJobs">
+            My Jobs
+          </TabsTrigger>
         </TabsList>
 
         {/* Profile Tab */}
         <TabsContent value="profile">
-          {booksAccess === "unavailable" && <BooksHiddenNotice />}
+          {booksAccess.state === "unavailable" && <BooksHiddenNotice />}
           {profileLoading ? (
             <div className="flex justify-center p-8">Loading profile...</div>
           ) : (
@@ -868,6 +949,8 @@ export default function SimplifiedFreelancerDashboard() {
                     bio: freelancerData.bio,
                     superpower: freelancerData.superpower,
                     location: freelancerData.location,
+                    country: freelancerData.country,
+                    state_province: freelancerData.state_province,
                     skills: freelancerData.skills,
                     linkedin_url: freelancerData.linkedin_url,
                     website_url: freelancerData.website_url,
@@ -918,11 +1001,7 @@ export default function SimplifiedFreelancerDashboard() {
         </TabsContent>
 
         {/* Jobs/Applications Tab */}
-        <TabsContent
-          value="jobs"
-          className="space-y-6"
-          data-help="dashboard.tab.freelancerApplications"
-        >
+        <TabsContent value="jobs" className="space-y-6">
           <div>
             <h2 className="text-2xl font-bold">My Job Applications</h2>
             <p className="text-muted-foreground">Track your application status and responses</p>
@@ -980,7 +1059,7 @@ export default function SimplifiedFreelancerDashboard() {
                           .length
                       }
                     </div>
-                    <div className="text-sm text-muted-foreground">Rejected</div>
+                    <div className="text-sm text-muted-foreground">Declined</div>
                   </div>
                   <div className="text-center">
                     <div className="mx-auto mb-2 flex h-8 w-8 items-center justify-center rounded-full bg-yellow-100 dark:bg-yellow-900/20">
@@ -1008,16 +1087,32 @@ export default function SimplifiedFreelancerDashboard() {
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-4">
-              {jobApplications.map((application: JobApplication) => (
-                <ApplicationCard
-                  key={application.id}
-                  application={application}
-                  userType="freelancer"
-                  currentUserId={user.id}
-                />
-              ))}
-            </div>
+            (() => {
+              // Once hired or completed, the job lives in My Bookings — don't
+              // also list it as an open application.
+              const visible = jobApplications.filter(
+                (a: JobApplication) => !["hired", "completed"].includes(a.status)
+              );
+              return visible.length === 0 ? (
+                <Card>
+                  <CardContent className="p-8 text-center text-muted-foreground">
+                    No active applications. Jobs you were hired for have moved to{" "}
+                    <span className="font-medium">My Bookings</span>.
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="space-y-4">
+                  {visible.map((application: JobApplication) => (
+                    <ApplicationCard
+                      key={application.id}
+                      application={application}
+                      userType="freelancer"
+                      currentUserId={user.id}
+                    />
+                  ))}
+                </div>
+              );
+            })()
           )}
         </TabsContent>
 
@@ -1038,21 +1133,21 @@ export default function SimplifiedFreelancerDashboard() {
         </TabsContent>
 
         {/* References Tab */}
-        <TabsContent value="references" className="space-y-6" data-help="profile.references">
+        <TabsContent value="references" className="space-y-6">
           <ReferenceRequestsSection userId={user.id} />
         </TabsContent>
 
         {/* Books Tab */}
-        {booksAccess !== "unavailable" && (
+        {booksAccess.state !== "unavailable" && (
           <TabsContent value="books">
-            {booksAccess === "needs-country" ? (
+            {booksAccess.state === "needs-country" ? (
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 dark:border-amber-800 dark:bg-amber-950/30">
                 <h3 className="mb-2 font-semibold text-amber-900 dark:text-amber-200">
                   Where are you based?
                 </h3>
                 <p className="mb-4 text-sm text-amber-800 dark:text-amber-300">
-                  The Books tab is available to UK freelancers. Add your country in your profile to
-                  unlock it.
+                  Add your country in your profile to unlock Books. UK freelancers also get the tax
+                  tools (Self Assessment estimate, VAT, Making Tax Digital).
                 </p>
                 <Button
                   variant="outline"
@@ -1063,7 +1158,7 @@ export default function SimplifiedFreelancerDashboard() {
                   Go to Edit Profile
                 </Button>
               </div>
-            ) : booksAccess === "loading" ? (
+            ) : booksAccess.state === "loading" ? (
               <div className="py-12 text-center text-sm text-muted-foreground">Loading…</div>
             ) : (
               <Suspense
@@ -1073,18 +1168,19 @@ export default function SimplifiedFreelancerDashboard() {
                   </div>
                 }
               >
-                {isMobile ? <BooksMobile /> : <BooksTab />}
+                {isMobile ? (
+                  <BooksMobile isUk={booksAccess.isUk} />
+                ) : (
+                  <BooksTab isUk={booksAccess.isUk} />
+                )}
               </Suspense>
             )}
           </TabsContent>
         )}
 
         {/* Post a Job Tab */}
-        <TabsContent value="posted-jobs" data-help="dashboard.tab.freelancerPostedJobs">
+        <TabsContent value="posted-jobs">
           <MyPostedJobs />
-        </TabsContent>
-        <TabsContent value="availability" className="space-y-4">
-          <MyAvailabilityPanel />
         </TabsContent>
       </Tabs>
 
@@ -1224,6 +1320,7 @@ export default function SimplifiedFreelancerDashboard() {
 
 function ReferenceRequestsSection({ userId }: { userId: number }) {
   const { toast } = useToast();
+  const completeHelp = useHelpComplete();
   const [newEmail, setNewEmail] = useState("");
   const [newName, setNewName] = useState("");
 
@@ -1249,6 +1346,7 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
       });
     },
     onSuccess: () => {
+      completeHelp("profile.references");
       toast({ title: "Request sent", description: "Reference request email has been sent." });
       setNewEmail("");
       setNewName("");
@@ -1369,8 +1467,8 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
             <Button
               onClick={() => createRequestMutation.mutate()}
               disabled={!newEmail.trim() || createRequestMutation.isPending}
-              className="w-full bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-600"
               data-help="action.reference.request"
+              className="w-full bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-600"
             >
               {createRequestMutation.isPending ? "Sending..." : "Send Reference Request"}
             </Button>
@@ -1488,7 +1586,6 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
           <div className="space-y-3">
             {receivedRefs.map((ref: any) => {
               const badge = BADGE_CONFIG[ref.badge_result];
-              const rating = RATING_LABELS[ref.q2_rating];
               return (
                 <Card key={ref.id}>
                   <CardContent className="p-4">
@@ -1524,16 +1621,6 @@ function ReferenceRequestsSection({ userId }: { userId: number }) {
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
-                        {rating && (
-                          <div className="flex items-center gap-1">
-                            {Array.from({ length: rating.stars }).map((_, i) => (
-                              <Star key={i} className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                            ))}
-                            {Array.from({ length: 5 - rating.stars }).map((_, i) => (
-                              <Star key={i} className="h-3.5 w-3.5 text-gray-200" />
-                            ))}
-                          </div>
-                        )}
                         {ref.created_at && (
                           <p className="mt-1 text-[11px] text-muted-foreground">
                             {new Date(ref.created_at).toLocaleDateString("en-GB", {

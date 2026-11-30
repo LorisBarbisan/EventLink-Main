@@ -36,7 +36,7 @@ export function initErrorReporting(): boolean {
       (import.meta.env.VITE_SENTRY_ENVIRONMENT as string | undefined) || import.meta.env.MODE,
     release: (import.meta.env.VITE_RELEASE as string | undefined) || undefined,
     tracesSampleRate: 0,
-    beforeSend(event: any) {
+    beforeSend(event) {
       if (event.request) {
         delete event.request.data;
         delete event.request.cookies;
@@ -45,7 +45,7 @@ export function initErrorReporting(): boolean {
       if (event.user) event.user = { id: event.user.id };
       return event;
     },
-    beforeBreadcrumb(b: any) {
+    beforeBreadcrumb(b) {
       // Typed text and form values never leave the browser
       if (b.category === "ui.input") return null;
       if (b.data) b.data = scrub(b.data) as Record<string, unknown>;

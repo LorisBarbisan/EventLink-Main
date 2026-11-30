@@ -1,4 +1,3 @@
-import { StarRating } from "@/components/StarRating";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -143,7 +142,7 @@ export function ModerationTable() {
                       <div className="text-xs text-muted-foreground">{rating.recruiter?.email}</div>
                     </TableCell>
                     <TableCell>
-                      <StarRating rating={rating.rating} readonly size="sm" />
+                      <span className="text-sm font-medium tabular-nums">{rating.rating}/5</span>
                     </TableCell>
                     <TableCell>
                       <div className="text-sm italic">{rating.review || "No review text"}</div>

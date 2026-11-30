@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ShieldCheck, UserCheck, Mail, Linkedin, Building2, Star } from "lucide-react";
+import { ShieldCheck, UserCheck, Mail, Linkedin, Building2 } from "lucide-react";
 import { Link } from "wouter";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -161,9 +161,8 @@ function useRecommendations(freelancerId: number) {
         key: `review-${r.id}`,
         badge_result: ratingBadge(r.rating) as string,
         source:
-          ([r.recruiter?.first_name, r.recruiter?.last_name].filter(Boolean).join(" ") ||
-            "EventLink employer") +
-          (r.job_application_id ? "" : " · invited, not hired on EventLink"),
+          [r.recruiter?.first_name, r.recruiter?.last_name].filter(Boolean).join(" ") ||
+          "EventLink employer",
         stars: r.rating,
         fromReview: true,
       })),
@@ -192,7 +191,6 @@ function ReferenceListPopup({
         <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
           {recommendations.map((ref) => {
             const badge = BADGE_CONFIG[ref.badge_result];
-            const rating = ref.stars ? { stars: ref.stars } : null;
             const SourceIcon = ref.fromReview ? UserCheck : Building2;
             return (
               <div
@@ -212,16 +210,6 @@ function ReferenceListPopup({
                     </span>
                   )}
                 </div>
-                {rating && (
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    {Array.from({ length: rating.stars }).map((_, i) => (
-                      <Star key={i} className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                    ))}
-                    {Array.from({ length: 5 - rating.stars }).map((_, i) => (
-                      <Star key={i} className="h-3.5 w-3.5 text-gray-200" />
-                    ))}
-                  </div>
-                )}
               </div>
             );
           })}

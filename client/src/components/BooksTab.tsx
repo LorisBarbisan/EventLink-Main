@@ -41,6 +41,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -95,6 +96,15 @@ import { type GigForm, EMPTY_GIG_FORM, GigFormBody } from "./GigFormFields";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 const fmtDate = (d: string | null | undefined) => fmtSharedDate(d, "—");
 
+// Whether to show the UK-only tax surfaces (Self Assessment estimate, VAT
+// return, Making Tax Digital). Defaults to true so any other caller is
+// unaffected; FreelancerDashboard passes the freelancer's real value.
+const BooksIsUkContext = React.createContext<boolean>(true);
+/** True when UK tax surfaces should be shown; false for a non-UK freelancer. */
+function useBooksIsUk(): boolean {
+  return React.useContext(BooksIsUkContext);
+}
+
 // ── Money helpers ──────────────────────────────────────────────────────────────
 
 function formatPence(pence: number | null | undefined, currency = "GBP"): string {
@@ -103,6 +113,29 @@ function formatPence(pence: number | null | undefined, currency = "GBP"): string
   const symbol =
     currency === "GBP" ? "£" : currency === "USD" ? "$" : currency === "EUR" ? "€" : `${currency} `;
   return `${symbol}${amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** A job's full value: its fee plus any overtime it bills. */
+function jobValuePence(e: {
+  gross_amount_pence: number | null;
+  overtime_pence?: number | null;
+}): number {
+  return (e.gross_amount_pence ?? 0) + (e.overtime_pence ?? 0);
+}
+
+/** "incl. 1.50h overtime · £28.13" under a job's amount; nothing when no overtime. */
+function OvertimeNote({
+  entry,
+}: {
+  entry: { overtime_hours?: number | null; overtime_pence?: number | null; currency?: string };
+}) {
+  if (!entry.overtime_hours || entry.overtime_hours <= 0) return null;
+  return (
+    <span className="block text-[11px] font-normal text-amber-700 dark:text-amber-400">
+      incl. {entry.overtime_hours.toFixed(2)}h overtime
+      {entry.overtime_pence ? ` · ${formatPence(entry.overtime_pence, entry.currency)}` : ""}
+    </span>
+  );
 }
 
 // ── Month grouping helper + component ─────────────────────────────────────────
@@ -218,6 +251,9 @@ interface EarningsEntry {
   work_date: string;
   work_end_date?: string | null;
   gross_amount_pence: number;
+  /** The job's billable overtime (confirmed, else logged); null when none. */
+  overtime_hours?: number | null;
+  overtime_pence?: number | null;
   currency: string;
   status: string;
   source?: string;
@@ -493,6 +529,7 @@ function ExpenseDialog({
   vatRegistered: boolean;
   prefill?: Partial<ExpenseForm>;
 }) {
+  const isUk = useBooksIsUk();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const amountRef = useRef<HTMLInputElement>(null);
@@ -672,7 +709,7 @@ function ExpenseDialog({
           {(() => {
             const selectedCat = categories.find((c) => String(c.id) === form.category_id);
             const isVehicleCategory = selectedCat?.name.toLowerCase().includes("vehicle");
-            if (!isVehicleCategory) return null;
+            if (!isVehicleCategory || !isUk) return null;
             return (
               <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
                 <p data-help="tax.vehicleCapitalAllowance" className="font-semibold">
@@ -1836,6 +1873,12 @@ interface OvertimeSummary {
   overtime_pence_suggested: number | null;
   standard_hours_per_day: number | null;
   overtime_rate_pence: number | null;
+  /** The freelancer's own figure; wins over the logged one when set. */
+  overtime_hours_confirmed: number | null;
+  /** What the job bills (cards, invoices): confirmed, else logged. */
+  overtime_hours_billable: number | null;
+  overtime_pence_billable: number | null;
+  overtime_source: "confirmed" | "logged" | null;
 }
 
 function minutesToHHMM(mins: number): string {
@@ -1844,10 +1887,16 @@ function minutesToHHMM(mins: number): string {
   return `${h}h${m > 0 ? ` ${m}m` : ""}`;
 }
 
-function TimeSection() {
+/** Days, overtime and terms for one job — shown in the Time pop-up. */
+function TimeEditor({
+  selectedJobId,
+  setSelectedJobId,
+}: {
+  selectedJobId: string;
+  setSelectedJobId: (v: string) => void;
+}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [selectedJobId, setSelectedJobId] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [settingsForm, setSettingsForm] = useState({
     standard_hours: "",
@@ -1861,8 +1910,8 @@ function TimeSection() {
     break_minutes: "60",
     notes: "",
   });
+  // The "Overtime hours to invoice" box; starts at the saved figure
   const [overtimeOverride, setOvertimeOverride] = useState<string>("");
-  const [overtimeConfirmed, setOvertimeConfirmed] = useState(false);
 
   const entryId = selectedJobId ? parseInt(selectedJobId) : null;
 
@@ -1883,8 +1932,6 @@ function TimeSection() {
           ? (summary.overtime_rate_pence / 100).toFixed(2)
           : "",
       });
-      setOvertimeOverride(summary.overtime_hours_suggested?.toString() ?? "");
-      setOvertimeConfirmed(false);
     }
   }
 
@@ -1901,6 +1948,7 @@ function TimeSection() {
       queryClient.invalidateQueries({
         queryKey: ["/api/earnings/entries", entryId, "time/summary"],
       });
+      queryClient.invalidateQueries({ queryKey: ["/api/earnings/time/jobs"] });
       setEditingDate(null);
     },
     onError: () => toast({ title: "Failed to save", variant: "destructive" }),
@@ -1909,11 +1957,35 @@ function TimeSection() {
   const deleteMut = useMutation({
     mutationFn: (id: number) =>
       apiRequest(`/api/earnings/entries/${entryId}/time/${id}`, { method: "DELETE" }),
-    onSuccess: () =>
+    onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["/api/earnings/entries", entryId, "time/summary"],
-      }),
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/earnings/time/jobs"] });
+    },
     onError: () => toast({ title: "Failed to delete", variant: "destructive" }),
+  });
+
+  const confirmOvertimeMut = useMutation({
+    mutationFn: (hours: number | null) =>
+      apiRequest(`/api/earnings/entries/${entryId}/overtime`, {
+        method: "PATCH",
+        body: JSON.stringify({ overtime_hours_confirmed: hours }),
+      }),
+    onSuccess: (_d, hours) => {
+      // The job's value changes on every list that shows it
+      queryClient.invalidateQueries({
+        queryKey: ["/api/earnings/entries", entryId, "time/summary"],
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/earnings/time/jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/earnings/gigs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/earnings/summary"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/earnings", entryId] });
+      toast({
+        title: hours === null ? "Using the hours you logged" : "Overtime confirmed",
+      });
+    },
+    onError: () => toast({ title: "Failed to save overtime", variant: "destructive" }),
   });
 
   const settingsMut = useMutation({
@@ -1929,6 +2001,10 @@ function TimeSection() {
       queryClient.invalidateQueries({
         queryKey: ["/api/earnings/entries", entryId, "time/summary"],
       });
+      queryClient.invalidateQueries({ queryKey: ["/api/earnings/time/jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/earnings/gigs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/earnings/summary"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/earnings", entryId] });
       setShowSettings(false);
       toast({ title: "Overtime settings saved" });
     },
@@ -1971,8 +2047,18 @@ function TimeSection() {
   }
 
   const suggestedHours = summary?.overtime_hours_suggested ?? null;
+  // Keep the box in step with what's saved: on load, on switching job, after a save
+  const savedOvertime = summary
+    ? (summary.overtime_hours_confirmed ?? summary.overtime_hours_suggested)
+    : null;
+  useEffect(() => {
+    setOvertimeOverride(savedOvertime != null ? String(savedOvertime) : "");
+  }, [entryId, savedOvertime]);
   const effectiveOvertimeHours =
     overtimeOverride !== "" ? parseFloat(overtimeOverride) : suggestedHours;
+  const isConfirmed =
+    summary?.overtime_hours_confirmed != null &&
+    effectiveOvertimeHours === summary.overtime_hours_confirmed;
   const overtimePence =
     effectiveOvertimeHours !== null && summary?.overtime_rate_pence
       ? Math.round(effectiveOvertimeHours * summary.overtime_rate_pence)
@@ -1980,24 +2066,17 @@ function TimeSection() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="flex items-center gap-2 font-semibold">
-          <Timer className="h-4 w-4" /> Time &amp; overtime
-        </h3>
-      </div>
-
       <JobSelect
         value={selectedJobId}
         onChange={(v) => {
           setSelectedJobId(v);
           setEditingDate(null);
-          setOvertimeConfirmed(false);
         }}
-        label="Select a job to log time against"
+        label="Job"
       />
 
       {!selectedJobId && (
-        <p className="text-sm text-muted-foreground">Choose a job above to log and review hours.</p>
+        <p className="text-sm text-muted-foreground">Choose the job to log hours against.</p>
       )}
 
       {selectedJobId && isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
@@ -2156,13 +2235,16 @@ function TimeSection() {
           )}
 
           {/* Overtime override */}
-          {summary.total_overtime_minutes !== null && summary.total_overtime_minutes > 0 && (
+          {((summary.total_overtime_minutes !== null && summary.total_overtime_minutes > 0) ||
+            summary.overtime_hours_confirmed !== null) && (
             <div className="space-y-3 rounded border border-amber-200 bg-amber-50 px-4 py-4 dark:border-amber-800 dark:bg-amber-950/20">
               <p className="text-sm font-medium">Overtime to invoice</p>
               <p className="text-xs text-muted-foreground">
-                Based on the hours you logged, {summary.overtime_hours_suggested?.toFixed(2)}h of
-                overtime is suggested. You can adjust this before it reaches the invoice — this is a
-                prefill, not a ruling.
+                {summary.overtime_hours_suggested !== null
+                  ? `Based on the hours you logged, ${summary.overtime_hours_suggested.toFixed(2)}h of overtime is suggested. `
+                  : ""}
+                Change it if you agreed something different with the client, then confirm. The
+                confirmed figure is what the job card shows and new invoices bill.
               </p>
               <div className="flex items-center gap-3">
                 <div className="flex-1">
@@ -2179,10 +2261,7 @@ function TimeSection() {
                         ? overtimeOverride
                         : (suggestedHours?.toString() ?? "")
                     }
-                    onChange={(e) => {
-                      setOvertimeOverride(e.target.value);
-                      setOvertimeConfirmed(false);
-                    }}
+                    onChange={(e) => setOvertimeOverride(e.target.value)}
                     style={{ fontSize: "16px" }}
                   />
                 </div>
@@ -2192,20 +2271,37 @@ function TimeSection() {
                   </div>
                 )}
               </div>
-              {!overtimeConfirmed ? (
+              {!isConfirmed ? (
                 <Button
                   size="sm"
-                  onClick={() => setOvertimeConfirmed(true)}
-                  disabled={effectiveOvertimeHours === null || effectiveOvertimeHours <= 0}
+                  onClick={() => confirmOvertimeMut.mutate(effectiveOvertimeHours)}
+                  disabled={
+                    confirmOvertimeMut.isPending ||
+                    effectiveOvertimeHours === null ||
+                    Number.isNaN(effectiveOvertimeHours) ||
+                    effectiveOvertimeHours < 0
+                  }
                 >
-                  Confirm overtime figure
+                  {confirmOvertimeMut.isPending ? "Saving…" : "Confirm overtime figure"}
                 </Button>
               ) : (
-                <p className="flex items-center gap-1 text-xs text-green-700 dark:text-green-400">
-                  <CheckCircle className="h-3 w-3" />
-                  {effectiveOvertimeHours?.toFixed(2)}h confirmed — this will prefill the invoice
-                  (PR 5)
-                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p className="flex items-center gap-1 text-xs text-green-700 dark:text-green-400">
+                    <CheckCircle className="h-3 w-3" />
+                    {summary.overtime_hours_confirmed?.toFixed(2)}h confirmed — new invoices for
+                    this job bill this figure
+                  </p>
+                  {summary.overtime_hours_suggested !== null && (
+                    <button
+                      type="button"
+                      className="text-xs text-muted-foreground underline hover:text-foreground"
+                      onClick={() => confirmOvertimeMut.mutate(null)}
+                      disabled={confirmOvertimeMut.isPending}
+                    >
+                      Use the logged hours instead
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -2283,6 +2379,225 @@ function TimeSection() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+interface TimeJob {
+  id: number;
+  description: string;
+  work_date: string;
+  work_end_date: string | null;
+  client_name: string | null;
+  currency: string;
+  days_logged: number;
+  worked_minutes: number;
+  overtime_hours: number | null;
+  overtime_pence: number | null;
+  overtime_source: "confirmed" | "logged" | null;
+}
+
+/** First day of the UK tax year containing today (6 April). */
+function taxYearStart(today: string): string {
+  const y = Number(today.slice(0, 4));
+  return today >= `${y}-04-06` ? `${y}-04-06` : `${y - 1}-04-06`;
+}
+
+function TimeSection() {
+  const { user } = useAuth();
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorJobId, setEditorJobId] = useState("");
+
+  const { data: jobs = [], isLoading } = useQuery<TimeJob[]>({
+    queryKey: ["/api/earnings/time/jobs"],
+    queryFn: () => apiRequest("/api/earnings/time/jobs"),
+    enabled: !!user?.id,
+  });
+
+  const fromTy = taxYearStart(ukToday());
+  const thisYear = jobs.filter((j) => j.work_date >= fromTy);
+  const yearMinutes = thisYear.reduce((s, j) => s + j.worked_minutes, 0);
+  const yearOtHours = thisYear.reduce((s, j) => s + (j.overtime_hours ?? 0), 0);
+  const yearOtPence = thisYear.reduce((s, j) => s + (j.overtime_pence ?? 0), 0);
+
+  const jobMonths = groupByMonth(jobs, "work_date").reverse();
+
+  const uid = user?.id ?? "anon";
+  const [listOpen, setListOpen] = useState(() => {
+    try {
+      return localStorage.getItem(`books-section-time-${uid}`) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleList = () => {
+    const next = !listOpen;
+    setListOpen(next);
+    try {
+      localStorage.setItem(`books-section-time-${uid}`, next ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const openEditor = (jobId: number | null) => {
+    setEditorJobId(jobId ? String(jobId) : "");
+    setEditorOpen(true);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Summary + action header */}
+      <Card className="overflow-hidden">
+        <div className="bg-emerald-600 px-5 py-3 dark:bg-emerald-800">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Timer className="h-4 w-4 text-emerald-100" />
+              <p className="font-semibold text-white">Time &amp; overtime</p>
+              {jobs.length > 0 && (
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
+                  {jobs.length} {jobs.length === 1 ? "job" : "jobs"}
+                </span>
+              )}
+            </div>
+            <Button
+              size="sm"
+              className="h-7 bg-white text-xs text-emerald-700 hover:bg-emerald-50"
+              onClick={() => openEditor(null)}
+            >
+              <Plus className="mr-1 h-3 w-3" />
+              Log time
+            </Button>
+          </div>
+        </div>
+        <CardContent className="pt-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="rounded-lg bg-emerald-50 px-5 py-3 dark:bg-emerald-950/40">
+              <p className="text-xs font-medium uppercase tracking-wide text-emerald-600">
+                Hours this year
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                {minutesToHHMM(yearMinutes)}
+              </p>
+            </div>
+            <div className="rounded-lg bg-amber-50 px-5 py-3 dark:bg-amber-950/30">
+              <p className="text-xs font-medium uppercase tracking-wide text-amber-600">
+                Overtime this year
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                {formatPence(yearOtPence)}
+              </p>
+              <p className="text-xs tabular-nums text-amber-700/80 dark:text-amber-300/80">
+                {yearOtHours.toFixed(2)}h
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Jobs with time */}
+      <Card className="overflow-hidden">
+        <div
+          className="cursor-pointer border-l-4 border-emerald-400 bg-emerald-50/40 px-5 py-3 dark:bg-emerald-950/20"
+          {...pressable(toggleList)}
+        >
+          <div className="flex items-center gap-2">
+            <ChevronDown
+              className={`h-3.5 w-3.5 text-emerald-600 transition-transform ${listOpen ? "" : "-rotate-90"}`}
+            />
+            <p className="font-semibold">Jobs with time logged</p>
+          </div>
+        </div>
+        {listOpen && (
+          <CardContent className="p-0">
+            {isLoading ? (
+              <div className="animate-pulse space-y-2 p-4">
+                {[1, 2].map((i) => (
+                  <div key={i} className="h-10 rounded bg-muted" />
+                ))}
+              </div>
+            ) : jobs.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-10 text-center text-muted-foreground">
+                <Timer className="h-8 w-8 opacity-30" />
+                <p className="text-sm">No time logged yet.</p>
+                <p className="text-xs">Log your hours on a job and any overtime is worked out.</p>
+              </div>
+            ) : (
+              <div>
+                {jobMonths.map(({ key: month, items: monthJobs }, mi) => (
+                  <MonthSection
+                    key={month}
+                    monthKey={month}
+                    total={monthJobs.reduce((s, j) => s + (j.overtime_pence ?? 0), 0)}
+                    accentClass="text-emerald-700 dark:text-emerald-400"
+                    headerClass="bg-emerald-50/60 dark:bg-emerald-950/20"
+                    storageKey={`books-time-month-${month}-${user?.id}`}
+                    divider={mi < jobMonths.length - 1}
+                  >
+                    {monthJobs.map((job, i) => (
+                      <div
+                        key={job.id}
+                        className={`flex cursor-pointer items-start justify-between px-5 py-3 transition-colors hover:bg-muted/40 ${i % 2 === 0 ? "bg-muted/20" : ""}`}
+                        {...pressable(() => openEditor(job.id))}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">{job.description}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {fmtDate(job.work_date)}
+                            {job.client_name ? ` · ${job.client_name}` : ""}
+                            {job.days_logged > 0
+                              ? ` · ${minutesToHHMM(job.worked_minutes)} over ${job.days_logged} ${job.days_logged === 1 ? "day" : "days"}`
+                              : ""}
+                          </p>
+                        </div>
+                        <div className="ml-3 text-right">
+                          {job.overtime_hours ? (
+                            <>
+                              <span className="block text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                                {job.overtime_pence != null
+                                  ? formatPence(job.overtime_pence, job.currency)
+                                  : "—"}
+                              </span>
+                              <span className="block text-[11px] text-muted-foreground">
+                                {job.overtime_hours.toFixed(2)}h OT
+                                {job.overtime_source === "confirmed" ? " · confirmed" : ""}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">No overtime</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </MonthSection>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        )}
+      </Card>
+
+      <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Timer className="h-4 w-4 text-emerald-600" /> Time &amp; overtime
+            </DialogTitle>
+            <DialogDescription>
+              Log the days you worked. Overtime is worked out from your terms for the job.
+            </DialogDescription>
+          </DialogHeader>
+          <TimeEditor selectedJobId={editorJobId} setSelectedJobId={setEditorJobId} />
+          <DialogFooter>
+            <Button
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              onClick={() => setEditorOpen(false)}
+            >
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -2833,6 +3148,7 @@ function OverviewSection({
 }: {
   onShowOtherCurrency?: (kind: "earnings" | "expenses") => void;
 }) {
+  const isUk = useBooksIsUk();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [downloading, setDownloading] = useState(false);
@@ -2912,6 +3228,15 @@ function OverviewSection({
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 
+  // Throws on a non-OK response so a 401/500 is treated as a query error (data
+  // stays undefined) instead of "succeeding" with an error body that later code
+  // .find()s / .map()s and crashes on. Raw fetch().then(r=>r.json()) did not.
+  const fetchJson = async <T,>(url: string): Promise<T> => {
+    const res = await fetch(url, { headers: authHeaders() });
+    if (!res.ok) throw new Error(`GET ${url} failed: ${res.status}`);
+    return res.json() as Promise<T>;
+  };
+
   // Fire-and-forget on mount: promote stale invoiced entries to overdue
   useEffect(() => {
     fetch("/api/books/sync-overdue", { method: "POST", headers: authHeaders() })
@@ -2930,18 +3255,17 @@ function OverviewSection({
 
   const { data, isLoading } = useQuery<BooksSummary>({
     queryKey: ["/api/books/summary"],
-    queryFn: () => fetch("/api/books/summary", { headers: authHeaders() }).then((r) => r.json()),
+    queryFn: () => fetchJson<BooksSummary>("/api/books/summary"),
   });
 
   const { data: monthlyData } = useQuery<{ months: MonthlyRow[] }>({
     queryKey: ["/api/books/monthly"],
-    queryFn: () => fetch("/api/books/monthly", { headers: authHeaders() }).then((r) => r.json()),
+    queryFn: () => fetchJson<{ months: MonthlyRow[] }>("/api/books/monthly"),
   });
 
   const { data: catData } = useQuery<{ name: string; pence: number }[]>({
     queryKey: ["/api/books/expense-categories"],
-    queryFn: () =>
-      fetch("/api/books/expense-categories", { headers: authHeaders() }).then((r) => r.json()),
+    queryFn: () => fetchJson<{ name: string; pence: number }[]>("/api/books/expense-categories"),
   });
 
   type QuarterRow = {
@@ -2955,18 +3279,18 @@ function OverviewSection({
   };
   const { data: receiptCount } = useQuery<{ count: number }>({
     queryKey: ["/api/receipts/unattached/count"],
-    queryFn: () =>
-      fetch("/api/receipts/unattached/count", { headers: authHeaders() }).then((r) => r.json()),
+    queryFn: () => fetchJson<{ count: number }>("/api/receipts/unattached/count"),
   });
   const { data: quarterlyData } = useQuery<{ tax_year: string; quarters: QuarterRow[] }>({
     queryKey: ["/api/books/quarterly"],
-    queryFn: () => fetch("/api/books/quarterly", { headers: authHeaders() }).then((r) => r.json()),
+    queryFn: () => fetchJson<{ tax_year: string; quarters: QuarterRow[] }>("/api/books/quarterly"),
+    enabled: isUk, // Making Tax Digital is UK-only
   });
 
   // Which MTD quarter is today in? (inline — no shared import needed)
   const todayIso = ukToday();
   const currentQuarter = (() => {
-    const q = quarterlyData?.quarters.find((q) => todayIso >= q.from && todayIso <= q.to);
+    const q = quarterlyData?.quarters?.find((q) => todayIso >= q.from && todayIso <= q.to);
     return q?.quarter ?? null;
   })();
 
@@ -2997,6 +3321,7 @@ function OverviewSection({
       fetch(`/api/books/tax-estimate${taxQueryString ? `?${taxQueryString}` : ""}`, {
         headers: authHeaders(),
       }).then((r) => r.json()),
+    enabled: isUk, // UK Self Assessment tax & NI estimate only
   });
 
   function downloadWithAuth(url: string, setPending?: (v: boolean) => void) {
@@ -3078,7 +3403,8 @@ function OverviewSection({
         data-help="tax.cashBasis"
         className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
       >
-        {fmtDate(data.from)} – {fmtDate(data.to)} · cash basis
+        {fmtDate(data.from)} – {fmtDate(data.to)}
+        {isUk ? " · cash basis" : ""}
       </p>
       {vatTreatmentNote(data) && (
         <p className="-mt-3 text-xs text-muted-foreground">{vatTreatmentNote(data)}</p>
@@ -3642,364 +3968,369 @@ function OverviewSection({
       {/* ── Your business: who you are, used on invoices and the workbook ── */}
       <BusinessDetailsCard />
 
-      {/* ── Tax settings ── */}
-      <Card className="overflow-hidden">
-        <div className="border-l-4 border-slate-500 bg-slate-50/50 px-5 py-3 dark:bg-slate-900/40">
-          <p className="font-semibold">Tax estimate settings</p>
-          <p className="text-xs text-muted-foreground">
-            Figures are estimates — always check with your accountant.
-          </p>
-        </div>
-        <CardContent className="space-y-3 py-4">
-          <div className="flex items-center gap-3">
-            <label
-              htmlFor="books-label-data-3449"
-              data-help="tax.estimate.otherIncome"
-              className="w-48 shrink-0 text-sm text-muted-foreground"
-            >
-              Other income this year
-            </label>
-            <div className="relative">
-              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                £
-              </span>
+      {/* ── Tax settings (UK Self Assessment only) ── */}
+      {isUk && (
+        <Card className="overflow-hidden">
+          <div className="border-l-4 border-slate-500 bg-slate-50/50 px-5 py-3 dark:bg-slate-900/40">
+            <p className="font-semibold">Tax estimate settings</p>
+            <p className="text-xs text-muted-foreground">
+              Figures are estimates — always check with your accountant.
+            </p>
+          </div>
+          <CardContent className="space-y-3 py-4">
+            <div className="flex items-center gap-3">
+              <label
+                htmlFor="books-label-data-3449"
+                data-help="tax.estimate.otherIncome"
+                className="w-48 shrink-0 text-sm text-muted-foreground"
+              >
+                Other income this year
+              </label>
+              <div className="relative">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                  £
+                </span>
+                <input
+                  id="books-label-data-3449"
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="0"
+                  value={otherIncomeInput}
+                  onChange={(e) => {
+                    setOtherIncomeInput(e.target.value);
+                    try {
+                      localStorage.setItem("books_other_income", e.target.value);
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                  className="w-32 rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm tabular-nums"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">salary, pension, rental, etc.</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <label
+                htmlFor="books-scottish-taxpayer-3479"
+                data-help="tax.scotland"
+                className="w-48 shrink-0 text-sm text-muted-foreground"
+              >
+                Scottish taxpayer
+              </label>
               <input
-                id="books-label-data-3449"
-                type="number"
-                min="0"
-                step="1"
-                placeholder="0"
-                value={otherIncomeInput}
+                id="books-scottish-taxpayer-3479"
+                type="checkbox"
+                className="h-4 w-4 rounded"
+                checked={scotland}
                 onChange={(e) => {
-                  setOtherIncomeInput(e.target.value);
+                  setScotland(e.target.checked);
                   try {
-                    localStorage.setItem("books_other_income", e.target.value);
+                    localStorage.setItem("books_scotland", e.target.checked ? "1" : "0");
                   } catch {
                     /* ignore */
                   }
                 }}
-                className="w-32 rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm tabular-nums"
               />
+              <p className="text-xs text-muted-foreground">uses Scottish Income Tax rates</p>
             </div>
-            <p className="text-xs text-muted-foreground">salary, pension, rental, etc.</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <label
-              htmlFor="books-scottish-taxpayer-3479"
-              data-help="tax.scotland"
-              className="w-48 shrink-0 text-sm text-muted-foreground"
-            >
-              Scottish taxpayer
-            </label>
-            <input
-              id="books-scottish-taxpayer-3479"
-              type="checkbox"
-              className="h-4 w-4 rounded"
-              checked={scotland}
-              onChange={(e) => {
-                setScotland(e.target.checked);
-                try {
-                  localStorage.setItem("books_scotland", e.target.checked ? "1" : "0");
-                } catch {
-                  /* ignore */
-                }
-              }}
-            />
-            <p className="text-xs text-muted-foreground">uses Scottish Income Tax rates</p>
-          </div>
-          <div className="space-y-1.5">
-            <p data-help="tax.studentLoan" className="text-sm text-muted-foreground">
-              Student loan plan(s)
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  { value: "plan1", label: "Plan 1" },
-                  { value: "plan2", label: "Plan 2" },
-                  { value: "plan4", label: "Plan 4 (Scotland)" },
-                  { value: "plan5", label: "Plan 5" },
-                  { value: "postgrad", label: "Postgraduate" },
-                ] as const
-              ).map(({ value, label }) => {
-                const active = studentLoanPlans.includes(value);
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => {
-                      const next = active
-                        ? studentLoanPlans.filter((p) => p !== value)
-                        : [...studentLoanPlans, value];
-                      setStudentLoanPlans(next);
-                      try {
-                        localStorage.setItem("books_student_loan_plans", JSON.stringify(next));
-                      } catch {
-                        /* ignore */
-                      }
-                    }}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                      active
-                        ? "border-purple-600 bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300"
-                        : "border-muted-foreground/30 text-muted-foreground hover:border-purple-400"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+            <div className="space-y-1.5">
+              <p data-help="tax.studentLoan" className="text-sm text-muted-foreground">
+                Student loan plan(s)
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { value: "plan1", label: "Plan 1" },
+                    { value: "plan2", label: "Plan 2" },
+                    { value: "plan4", label: "Plan 4 (Scotland)" },
+                    { value: "plan5", label: "Plan 5" },
+                    { value: "postgrad", label: "Postgraduate" },
+                  ] as const
+                ).map(({ value, label }) => {
+                  const active = studentLoanPlans.includes(value);
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => {
+                        const next = active
+                          ? studentLoanPlans.filter((p) => p !== value)
+                          : [...studentLoanPlans, value];
+                        setStudentLoanPlans(next);
+                        try {
+                          localStorage.setItem("books_student_loan_plans", JSON.stringify(next));
+                        } catch {
+                          /* ignore */
+                        }
+                      }}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                        active
+                          ? "border-purple-600 bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300"
+                          : "border-muted-foreground/30 text-muted-foreground hover:border-purple-400"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Select any plans you repay — deducted from take-home
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Select any plans you repay — deducted from take-home
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="books-pension-contributions-3543"
-              className="text-sm text-muted-foreground"
-            >
-              Pension contributions (£/year gross)
-            </label>
-            <div className="relative w-40">
-              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                £
-              </span>
-              <input
-                id="books-pension-contributions-3543"
-                type="number"
-                min="0"
-                step="1"
-                placeholder="0"
-                value={pensionInput}
-                onChange={(e) => {
-                  setPensionInput(e.target.value);
-                  try {
-                    localStorage.setItem("books_pension", e.target.value);
-                  } catch {
-                    /* ignore */
-                  }
-                }}
-                className="w-full rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm tabular-nums"
-              />
+            <div className="space-y-1.5">
+              <label
+                htmlFor="books-pension-contributions-3543"
+                className="text-sm text-muted-foreground"
+              >
+                Pension contributions (£/year gross)
+              </label>
+              <div className="relative w-40">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                  £
+                </span>
+                <input
+                  id="books-pension-contributions-3543"
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="0"
+                  value={pensionInput}
+                  onChange={(e) => {
+                    setPensionInput(e.target.value);
+                    try {
+                      localStorage.setItem("books_pension", e.target.value);
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                  className="w-full rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm tabular-nums"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Personal pension or SIPP: what you paid plus the 25% top-up. Leave out a workplace
+                pension taken from your salary.
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Personal pension or SIPP: what you paid plus the 25% top-up. Leave out a workplace
-              pension taken from your salary.
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <p
-              id="wfh-label"
-              data-help="tax.workingFromHome"
-              className="text-sm text-muted-foreground"
-            >
-              Working from home (HMRC flat rate)
-            </p>
-            <div className="flex gap-2" role="group" aria-labelledby="wfh-label">
-              {(
-                [
-                  { value: "low", label: "25–50 h/mo", detail: "£10/mo" },
-                  { value: "mid", label: "51–100 h/mo", detail: "£18/mo" },
-                  { value: "high", label: "101+ h/mo", detail: "£26/mo" },
-                ] as const
-              ).map(({ value, label, detail }) => {
-                const active = wfhTier === value;
-                return (
-                  <button
-                    key={value}
-                    onClick={() => {
-                      const next = active ? null : value;
-                      setWfhTier(next);
-                      try {
-                        if (next) localStorage.setItem("books_wfh_tier", next);
-                        else localStorage.removeItem("books_wfh_tier");
-                      } catch {
-                        /* ignore */
-                      }
-                    }}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? "border-sky-500 bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300" : "border-border text-muted-foreground hover:border-sky-400"}`}
-                  >
-                    {label} <span className="font-normal opacity-70">{detail}</span>
-                  </button>
-                );
-              })}
+            <div className="space-y-1.5">
+              <p
+                id="wfh-label"
+                data-help="tax.workingFromHome"
+                className="text-sm text-muted-foreground"
+              >
+                Working from home (HMRC flat rate)
+              </p>
+              <div className="flex gap-2" role="group" aria-labelledby="wfh-label">
+                {(
+                  [
+                    { value: "low", label: "25–50 h/mo", detail: "£10/mo" },
+                    { value: "mid", label: "51–100 h/mo", detail: "£18/mo" },
+                    { value: "high", label: "101+ h/mo", detail: "£26/mo" },
+                  ] as const
+                ).map(({ value, label, detail }) => {
+                  const active = wfhTier === value;
+                  return (
+                    <button
+                      key={value}
+                      onClick={() => {
+                        const next = active ? null : value;
+                        setWfhTier(next);
+                        try {
+                          if (next) localStorage.setItem("books_wfh_tier", next);
+                          else localStorage.removeItem("books_wfh_tier");
+                        } catch {
+                          /* ignore */
+                        }
+                      }}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? "border-sky-500 bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300" : "border-border text-muted-foreground hover:border-sky-400"}`}
+                    >
+                      {label} <span className="font-normal opacity-70">{detail}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p data-help="tax.mileage" className="text-xs text-muted-foreground">
+                Reduces profit for both IT and NI · simplified expenses (SA103F)
+              </p>
             </div>
-            <p data-help="tax.mileage" className="text-xs text-muted-foreground">
-              Reduces profit for both IT and NI · simplified expenses (SA103F)
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="books-gift-aid-donations-3609"
-              className="text-sm text-muted-foreground"
-            >
-              Gift Aid donations (£/year net)
-            </label>
-            <div className="relative w-40">
-              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                £
-              </span>
-              <input
-                id="books-gift-aid-donations-3609"
-                type="number"
-                min="0"
-                step="1"
-                placeholder="0"
-                value={giftAidInput}
-                onChange={(e) => {
-                  setGiftAidInput(e.target.value);
-                  try {
-                    localStorage.setItem("books_gift_aid", e.target.value);
-                  } catch {
-                    /* ignore */
-                  }
-                }}
-                className="w-full rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm tabular-nums"
-              />
+            <div className="space-y-1.5">
+              <label
+                htmlFor="books-gift-aid-donations-3609"
+                className="text-sm text-muted-foreground"
+              >
+                Gift Aid donations (£/year net)
+              </label>
+              <div className="relative w-40">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                  £
+                </span>
+                <input
+                  id="books-gift-aid-donations-3609"
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="0"
+                  value={giftAidInput}
+                  onChange={(e) => {
+                    setGiftAidInput(e.target.value);
+                    try {
+                      localStorage.setItem("books_gift_aid", e.target.value);
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                  className="w-full rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm tabular-nums"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Extends basic rate band and reduces adjusted net income · grossed up at 20%
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Extends basic rate band and reduces adjusted net income · grossed up at 20%
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="books-losses-carried-forward-3636"
-              className="text-sm text-muted-foreground"
-            >
-              Losses carried forward (£)
-            </label>
-            <div className="relative w-40">
-              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                £
-              </span>
-              <input
-                id="books-losses-carried-forward-3636"
-                type="number"
-                min="0"
-                step="1"
-                placeholder="0"
-                value={lossesInput}
-                onChange={(e) => {
-                  setLossesInput(e.target.value);
-                  try {
-                    localStorage.setItem("books_losses", e.target.value);
-                  } catch {
-                    /* ignore */
-                  }
-                }}
-                className="w-full rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm tabular-nums"
-              />
+            <div className="space-y-1.5">
+              <label
+                htmlFor="books-losses-carried-forward-3636"
+                className="text-sm text-muted-foreground"
+              >
+                Losses carried forward (£)
+              </label>
+              <div className="relative w-40">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                  £
+                </span>
+                <input
+                  id="books-losses-carried-forward-3636"
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="0"
+                  value={lossesInput}
+                  onChange={(e) => {
+                    setLossesInput(e.target.value);
+                    try {
+                      localStorage.setItem("books_losses", e.target.value);
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                  className="w-full rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm tabular-nums"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Unused trading losses from earlier years — offsets IT only, not NI
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Unused trading losses from earlier years — offsets IT only, not NI
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="books-child-benefit-received-3663"
-              className="text-sm text-muted-foreground"
-            >
-              Child Benefit received (£/year)
-            </label>
-            <div className="relative w-40">
-              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                £
-              </span>
-              <input
-                id="books-child-benefit-received-3663"
-                type="number"
-                min="0"
-                step="1"
-                placeholder="0"
-                value={childBenefitInput}
-                onChange={(e) => {
-                  setChildBenefitInput(e.target.value);
-                  try {
-                    localStorage.setItem("books_child_benefit", e.target.value);
-                  } catch {
-                    /* ignore */
-                  }
-                }}
-                className="w-full rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm tabular-nums"
-              />
+            <div className="space-y-1.5">
+              <label
+                htmlFor="books-child-benefit-received-3663"
+                className="text-sm text-muted-foreground"
+              >
+                Child Benefit received (£/year)
+              </label>
+              <div className="relative w-40">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                  £
+                </span>
+                <input
+                  id="books-child-benefit-received-3663"
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="0"
+                  value={childBenefitInput}
+                  onChange={(e) => {
+                    setChildBenefitInput(e.target.value);
+                    try {
+                      localStorage.setItem("books_child_benefit", e.target.value);
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                  className="w-full rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm tabular-nums"
+                />
+              </div>
+              <p
+                data-help="tax.estimate.adjustedNetIncome"
+                className="text-xs text-muted-foreground"
+              >
+                High Income Child Benefit Charge applies if adjusted net income exceeds £60,000
+              </p>
             </div>
-            <p data-help="tax.estimate.adjustedNetIncome" className="text-xs text-muted-foreground">
-              High Income Child Benefit Charge applies if adjusted net income exceeds £60,000
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <p id="marriage-allowance-label" className="text-sm text-muted-foreground">
-              Marriage Allowance
-            </p>
-            <div className="flex gap-2" role="group" aria-labelledby="marriage-allowance-label">
-              {(
-                [
-                  {
-                    value: "giving" as const,
-                    label: "I'm the lower earner",
-                    detail: "giving £1,260",
-                  },
-                  {
-                    value: "receiving" as const,
-                    label: "I'm the higher earner",
-                    detail: "receiving £252",
-                  },
-                ] as const
-              ).map(({ value, label, detail }) => {
-                const active = marriageAllowance === value;
-                return (
-                  <button
-                    key={value}
-                    onClick={() => {
-                      const next = active ? null : value;
-                      setMarriageAllowance(next);
-                      try {
-                        if (next) localStorage.setItem("books_marriage_allowance", next);
-                        else localStorage.removeItem("books_marriage_allowance");
-                      } catch {
-                        /* ignore */
-                      }
-                    }}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? "border-rose-400 bg-rose-50 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300" : "border-border text-muted-foreground hover:border-rose-300"}`}
-                  >
-                    {label} <span className="font-normal opacity-70">{detail}</span>
-                  </button>
-                );
-              })}
+            <div className="space-y-1.5">
+              <p id="marriage-allowance-label" className="text-sm text-muted-foreground">
+                Marriage Allowance
+              </p>
+              <div className="flex gap-2" role="group" aria-labelledby="marriage-allowance-label">
+                {(
+                  [
+                    {
+                      value: "giving" as const,
+                      label: "I'm the lower earner",
+                      detail: "giving £1,260",
+                    },
+                    {
+                      value: "receiving" as const,
+                      label: "I'm the higher earner",
+                      detail: "receiving £252",
+                    },
+                  ] as const
+                ).map(({ value, label, detail }) => {
+                  const active = marriageAllowance === value;
+                  return (
+                    <button
+                      key={value}
+                      onClick={() => {
+                        const next = active ? null : value;
+                        setMarriageAllowance(next);
+                        try {
+                          if (next) localStorage.setItem("books_marriage_allowance", next);
+                          else localStorage.removeItem("books_marriage_allowance");
+                        } catch {
+                          /* ignore */
+                        }
+                      }}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? "border-rose-400 bg-rose-50 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300" : "border-border text-muted-foreground hover:border-rose-300"}`}
+                    >
+                      {label} <span className="font-normal opacity-70">{detail}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Transfer £1,260 of personal allowance between spouses/civil partners
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Transfer £1,260 of personal allowance between spouses/civil partners
-            </p>
-          </div>
-          {taxData?.vatRegistered && (
-            <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
-              {taxData.vatScheme === "flat_rate" ? (
-                <>
-                  You are on the VAT Flat Rate Scheme. Expenses count including VAT, as you
-                  can&apos;t reclaim it. Earnings exclude the VAT you charge, so the difference
-                  between that and the flat-rate VAT you pay (which is taxable income) isn&apos;t in
-                  this estimate: ask your accountant to add it.
-                </>
-              ) : (
-                <>
-                  You are VAT registered, so this estimate excludes VAT on both sides: earnings net
-                  of the VAT you charge, expenses net of the VAT you reclaim. Enter any earnings
-                  logged by hand ex-VAT, and the VAT on each receipt.
-                </>
-              )}
-            </p>
-          )}
-          {taxData && taxData.grossEarningsPence <= 100_000 && taxData.grossEarningsPence > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Trading income is £1,000 or less — you may be able to use the{" "}
-              <span className="font-medium">Trading Allowance</span> instead of claiming actual
-              expenses, making the profit from this source £0.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+            {taxData?.vatRegistered && (
+              <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+                {taxData.vatScheme === "flat_rate" ? (
+                  <>
+                    You are on the VAT Flat Rate Scheme. Expenses count including VAT, as you
+                    can&apos;t reclaim it. Earnings exclude the VAT you charge, so the difference
+                    between that and the flat-rate VAT you pay (which is taxable income) isn&apos;t
+                    in this estimate: ask your accountant to add it.
+                  </>
+                ) : (
+                  <>
+                    You are VAT registered, so this estimate excludes VAT on both sides: earnings
+                    net of the VAT you charge, expenses net of the VAT you reclaim. Enter any
+                    earnings logged by hand ex-VAT, and the VAT on each receipt.
+                  </>
+                )}
+              </p>
+            )}
+            {taxData && taxData.grossEarningsPence <= 100_000 && taxData.grossEarningsPence > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Trading income is £1,000 or less — you may be able to use the{" "}
+                <span className="font-medium">Trading Allowance</span> instead of claiming actual
+                expenses, making the profit from this source £0.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* ── Quarterly breakdown ── */}
-      {quarterlyData && (
+      {quarterlyData?.quarters && (
         <Card className="overflow-hidden">
           <div className="border-l-4 border-indigo-500 bg-indigo-50/50 px-5 py-3 dark:bg-indigo-950/20">
             <p data-help="tax.quarters" className="font-semibold">
@@ -4059,15 +4390,17 @@ function OverviewSection({
         </Card>
       )}
 
-      {/* ── VAT return (VAT-registered only; renders nothing otherwise) ── */}
-      <VatReturnCard />
+      {/* ── VAT return (UK, VAT-registered only; renders nothing otherwise) ── */}
+      {isUk && <VatReturnCard />}
 
       {/* ── Year-end pack ── */}
       <Card className="overflow-hidden">
         <div className="border-l-4 border-orange-400 bg-orange-50/50 px-5 py-3 dark:bg-orange-950/20">
           <p className="font-semibold">Your records</p>
           <p className="text-xs text-muted-foreground">
-            Download everything for your accountant or Self Assessment.
+            {isUk
+              ? "Download everything for your accountant or Self Assessment."
+              : "Download everything for your accountant."}
           </p>
         </div>
         <CardContent className="py-3">
@@ -4113,7 +4446,21 @@ export interface HiredBookingForCalendar {
   companyName: string | null;
 }
 
-export function BooksTab() {
+/**
+ * Books. `isUk` controls the UK-only tax surfaces (Self Assessment estimate,
+ * VAT return, Making Tax Digital quarters). A non-UK freelancer gets the full
+ * bookkeeping — earnings, expenses, mileage, invoices, clients — without them.
+ */
+export function BooksTab({ isUk = true }: { isUk?: boolean }) {
+  return (
+    <BooksIsUkContext.Provider value={isUk}>
+      <BooksTabInner />
+    </BooksIsUkContext.Provider>
+  );
+}
+
+function BooksTabInner() {
+  const isUk = useBooksIsUk();
   const initialSection = (() => {
     const p = new URLSearchParams(window.location.search).get("section");
     const valid = [
@@ -4359,14 +4706,18 @@ export function BooksTab() {
         unit_price_pence: entry.gross_amount_pence ?? 0,
       });
 
-      // Overtime line (if any suggested)
-      if (otSummary?.overtime_pence_suggested && otSummary.overtime_pence_suggested > 0) {
-        const otHours = otSummary.overtime_hours_suggested ?? 0;
+      // Overtime line: the job's billable figure (confirmed, else logged), the
+      // same one its card shows
+      if (otSummary?.overtime_pence_billable && otSummary.overtime_pence_billable > 0) {
+        const otHours = otSummary.overtime_hours_billable ?? 0;
+        const rate = otSummary.overtime_rate_pence;
         lineItems.push({
-          description: `Overtime (${otHours.toFixed(2)}h)`,
+          description: rate
+            ? `Overtime (${otHours.toFixed(2)}h @ ${formatPence(rate)}/h)`
+            : `Overtime (${otHours.toFixed(2)}h)`,
           rate_type: "flat",
           quantity: 1,
-          unit_price_pence: otSummary.overtime_pence_suggested,
+          unit_price_pence: otSummary.overtime_pence_billable,
         });
       }
 
@@ -4406,10 +4757,12 @@ export function BooksTab() {
   today.setHours(0, 0, 0, 0);
 
   // Future work (or no date) that hasn't been marked completed — belongs in My Jobs.
-  // A booking with status "completed" goes to Earnings even if its event_date is in the future
-  // (e.g. the repair loop advanced the status before the event date arrived).
+  // "My jobs" is work still ahead of you. Compare by DATE (not datetime), and
+  // strictly in the future: on the job's own day it drops out of My jobs and
+  // lives only in Earnings — where its hire-seeded entry already is — rather
+  // than showing in both. Undated bookings stay until dated or completed.
   const upcomingHired = allBookings.filter(
-    (b) => b.status !== "completed" && (!b.event_date || new Date(b.event_date) >= today)
+    (b) => b.status !== "completed" && (!b.event_date || b.event_date.slice(0, 10) > ukToday())
   );
   // Past work with no entry — edge case after backfill, but kept as a safety net
   const unloggedBookings = allBookings.filter(
@@ -5165,10 +5518,13 @@ export function BooksTab() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-blue-100" />
-              <p className="font-semibold text-white">Tax year {tax_year.label}</p>
+              <p className="font-semibold text-white">
+                {isUk ? `Tax year ${tax_year.label}` : "This year"}
+              </p>
             </div>
             <span className="text-xs text-blue-200">
-              {fmtDate(tax_year.from)} – {fmtDate(tax_year.to)} · cash basis
+              {fmtDate(tax_year.from)} – {fmtDate(tax_year.to)}
+              {isUk ? " · cash basis" : ""}
             </span>
           </div>
           {vatTreatmentNote(topLevelBillingProfile) && (
@@ -5475,9 +5831,10 @@ export function BooksTab() {
                               </p>
                             </div>
                             <div className="ml-3 flex items-center gap-2">
-                              {g.gross_amount_pence > 0 && (
-                                <span className="text-sm font-semibold tabular-nums text-indigo-700 dark:text-indigo-300">
-                                  {formatPence(g.gross_amount_pence, g.currency)}
+                              {jobValuePence(g) > 0 && (
+                                <span className="text-right text-sm font-semibold tabular-nums text-indigo-700 dark:text-indigo-300">
+                                  {formatPence(jobValuePence(g), g.currency)}
+                                  <OvertimeNote entry={g} />
                                 </span>
                               )}
                               <span
@@ -5542,7 +5899,7 @@ export function BooksTab() {
                 ? entries.filter((e) => !isBooksCurrency(e.currency))
                 : completedEntries.filter((e) => e.status === earningsFilter)
         ).filter((e) => matchesOrigin(e, earningsOrigin));
-        const earningsTotal = filteredEntries.reduce((s, e) => s + (e.gross_amount_pence ?? 0), 0);
+        const earningsTotal = filteredEntries.reduce((s, e) => s + jobValuePence(e), 0);
         const earningsMonths = groupByMonth(filteredEntries, "work_date").reverse();
         return (
           <Card className="overflow-hidden">
@@ -5709,10 +6066,7 @@ export function BooksTab() {
                       </div>
                     )}
                     {earningsMonths.map(({ key, items: monthEntries }, mi) => {
-                      const monthTotal = monthEntries.reduce(
-                        (s, e) => s + (e.gross_amount_pence ?? 0),
-                        0
-                      );
+                      const monthTotal = monthEntries.reduce((s, e) => s + jobValuePence(e), 0);
                       const monthIds = monthEntries.map((e) => e.id);
                       const allSelected = monthIds.every((id) => selectedEntryIds.has(id));
                       const someSelected =
@@ -5825,9 +6179,10 @@ export function BooksTab() {
                                   <StatusBadge entry={entry} />
                                 </button>
                                 <span className="min-w-[80px] text-right text-sm font-semibold tabular-nums text-blue-700 dark:text-blue-300">
-                                  {entry.gross_amount_pence > 0
-                                    ? formatPence(entry.gross_amount_pence, entry.currency)
+                                  {jobValuePence(entry) > 0
+                                    ? formatPence(jobValuePence(entry), entry.currency)
                                     : "—"}
+                                  <OvertimeNote entry={entry} />
                                 </span>
                                 <button
                                   className="text-muted-foreground transition-colors hover:text-foreground"
