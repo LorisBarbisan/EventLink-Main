@@ -1,5 +1,7 @@
+import { BillingPanel } from "@/components/fms/BillingPanel";
 import { Layout } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/useAuth";
 import { Check, X } from "lucide-react";
 import { useLocation } from "wouter";
 
@@ -19,10 +21,19 @@ const FREE_FEATURES = [
 
 export default function Billing() {
   const [, setLocation] = useLocation();
+  const { user } = useAuth();
+
+  const isRecruiter = user?.role === "recruiter";
 
   return (
     <Layout>
       <div className="container mx-auto max-w-5xl px-4 py-16">
+        {isRecruiter && (
+          <div className="mb-12">
+            <h2 className="mb-4 text-2xl font-bold">FMS Subscription</h2>
+            <BillingPanel />
+          </div>
+        )}
         {/* Header */}
         <div className="mb-12 text-center">
           <h1 className="mb-3 text-4xl font-bold">Simple, transparent pricing</h1>

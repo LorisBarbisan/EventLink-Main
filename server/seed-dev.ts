@@ -49,6 +49,7 @@ const SEED_EMAILS = [
 
 console.log("Cleaning up previous seed data…");
 import { inArray } from "drizzle-orm";
+import { ukDate } from "../shared/job-dates";
 const existing = await db
   .select({ id: schema.users.id })
   .from(schema.users)
@@ -69,12 +70,11 @@ function daysAgo(n: number): Date {
 }
 
 function daysFromNow(n: number): string {
-  const d = new Date(Date.now() + n * 24 * 60 * 60 * 1000);
-  return d.toISOString().split("T")[0];
+  return ukDate(Date.now() + n * 24 * 60 * 60 * 1000);
 }
 
 function pastDate(n: number): string {
-  return daysAgo(n).toISOString().split("T")[0];
+  return ukDate(daysAgo(n));
 }
 
 const PASS = await hash("Password123!");

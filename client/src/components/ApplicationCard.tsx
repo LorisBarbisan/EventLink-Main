@@ -649,9 +649,8 @@ export function ApplicationCard({ application, userType, currentUserId }: Applic
                   {application.status === "hired" &&
                     (application.rating ? (
                       <div className="flex flex-col items-end gap-2">
-                        <div className="flex items-center gap-1.5 rounded-md border border-yellow-200 bg-yellow-50 px-3 py-1.5 text-yellow-700 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400">
-                          <Star className="h-4 w-4 fill-current" />
-                          <span className="text-sm font-medium">Rated: {application.rating}/5</span>
+                        <div className="flex items-center gap-1.5 rounded-md border border-green-200 bg-green-50 px-3 py-1.5 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400">
+                          <span className="text-sm font-medium">Rated</span>
                         </div>
                       </div>
                     ) : (
@@ -1034,9 +1033,8 @@ export function ApplicationCard({ application, userType, currentUserId }: Applic
                     )}
 
                     {application.status === "hired" && application.rating && (
-                      <div className="flex items-center gap-1.5 rounded-md border border-yellow-200 bg-yellow-50 px-3 py-1.5 text-yellow-700 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400">
-                        <Star className="h-4 w-4 fill-current" />
-                        <span className="text-sm font-medium">Rated: {application.rating}/5</span>
+                      <div className="flex items-center gap-1.5 rounded-md border border-green-200 bg-green-50 px-3 py-1.5 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400">
+                        <span className="text-sm font-medium">Rated</span>
                       </div>
                     )}
 

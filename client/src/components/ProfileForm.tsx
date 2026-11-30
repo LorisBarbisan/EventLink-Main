@@ -32,7 +32,6 @@ import { GlobalLocationInput } from "@/components/ui/global-location-input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { usePersistentState } from "@/hooks/usePersistentState";
-import { useFreelancerAverageRating } from "@/hooks/useRatings";
 import { apiRequest } from "@/lib/queryClient";
 import type {
   FreelancerFormData,
@@ -56,7 +55,6 @@ import {
 } from "lucide-react";
 import { ShareProfileButton } from "@/components/ShareProfileButton";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RatingDisplay } from "./StarRating";
 import { LeavingUkDialog } from "@/components/BooksRecordsNotice";
 import { isUkCountry } from "@shared/uk-country";
 
@@ -570,8 +568,6 @@ export function ProfileForm({
 }
 
 function FreelancerProfileView({ profile }: { profile: FreelancerProfile }) {
-  const { data: averageRating } = useFreelancerAverageRating((profile as any).user_id);
-
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-4">
@@ -616,14 +612,6 @@ function FreelancerProfileView({ profile }: { profile: FreelancerProfile }) {
             >
               {profile.availability_status}
             </Badge>
-            {averageRating && (
-              <RatingDisplay
-                average={averageRating.average}
-                count={averageRating.count}
-                size="sm"
-                data-testid={`rating-display-${profile.user_id}`}
-              />
-            )}
           </div>
         </div>
       </div>

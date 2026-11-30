@@ -817,9 +817,8 @@ export function JobCard({
                         Message
                       </Button>
                       {(applicant as any).rating ? (
-                        <div className="flex items-center gap-1 border border-transparent px-3 font-medium text-yellow-600">
-                          <Star className="h-3 w-3 fill-current" />
-                          <span>{(applicant as any).rating}/5</span>
+                        <div className="flex items-center gap-1 border border-transparent px-3 font-medium text-green-600">
+                          <span>Rated</span>
                         </div>
                       ) : (
                         <Button

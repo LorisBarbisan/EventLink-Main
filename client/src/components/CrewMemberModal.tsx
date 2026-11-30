@@ -13,7 +13,6 @@ import {
   FileText,
   Loader2,
   MapPin,
-  Star,
   User,
 } from "lucide-react";
 import { useState } from "react";
@@ -124,7 +123,6 @@ export function CrewMemberModal({ freelancer, jobs, open, onClose, onViewFullPro
   const title = freelancer.title ?? profile?.title;
   const locationLabel = [freelancer.location, freelancer.country].filter(Boolean).join(", ");
   const skills: string[] = (freelancer.skills ?? profile?.skills ?? []) as string[];
-  const rating = freelancer.average_rating ?? 0;
   const bio = profile?.bio as string | undefined;
   const superpower = profile?.superpower as string | undefined;
   const experienceYears = profile?.experience_years as number | undefined;
@@ -181,12 +179,6 @@ export function CrewMemberModal({ freelancer, jobs, open, onClose, onViewFullPro
                     <span className="flex items-center gap-1">
                       <MapPin className="h-3.5 w-3.5" />
                       {locationLabel}
-                    </span>
-                  )}
-                  {rating > 0 && (
-                    <span className="flex items-center gap-1">
-                      <Star className="h-3.5 w-3.5 fill-yellow-400 text-yellow-400" />
-                      {Number(rating).toFixed(1)}
                     </span>
                   )}
                   {typeof experienceYears === "number" && experienceYears > 0 && (

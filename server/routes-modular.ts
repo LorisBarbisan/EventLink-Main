@@ -31,7 +31,6 @@ import { registerRatingsRoutes } from "./api/routes/rating.route.js";
 import { registerSeoRoutes } from "./api/routes/seo.route.js";
 import { registerSavedFreelancerRoutes } from "./api/routes/saved-freelancers.route.js";
 import referenceRouter from "./api/routes/reference.route.js";
-import availabilityRouter from "./api/routes/availability.route.js";
 import bookingRouter from "./api/routes/booking.route.js";
 import teamRouter from "./api/routes/team.route.js";
 import jobDocumentRouter from "./api/routes/job-document.route.js";
@@ -49,12 +48,6 @@ import exportsRouter from "./api/routes/exports.route.js";
 import calendarRouter from "./api/routes/calendar.route.js";
 import helpRouter from "./api/routes/help.route.js";
 import importsRouter from "./api/routes/import.route.js";
-import subscriptionRouter from "./api/routes/subscription.route.js";
-import enquiryRouter from "./api/routes/enquiry.route.js";
-import fmsInvoiceRouter from "./api/routes/fms-invoice.route.js";
-import briefRouter from "./api/routes/brief.route.js";
-import fmsExportRouter from "./api/routes/export.route.js";
-import historyPoolRouter from "./api/routes/historyPool.route.js";
 import { performanceMonitor } from "./api/utils/performance-monitor.js";
 import { JWT_SECRET, SESSION_SECRET } from "./api/config/env.js";
 import { wsService } from "./api/websocket/websocketService";
@@ -240,13 +233,6 @@ export async function registerRoutes(
   app.use("/api/exports", exportsRouter);
   app.use("/api/calendar", calendarRouter);
   app.use("/api/imports", importsRouter);
-  app.use("/api/subscription", subscriptionRouter);
-  app.use("/api/availability", availabilityRouter);
-  app.use("/api/enquiries", enquiryRouter);
-  app.use("/api/fms", fmsInvoiceRouter);
-  app.use("/api/briefs", briefRouter);
-  app.use("/api/export", fmsExportRouter);
-  app.use("/api/fms/history-pool", historyPoolRouter);
 
   // Main jobs endpoint - combines regular and external jobs with search/filtering
   app.get("/api/jobs", async (req, res) => {
