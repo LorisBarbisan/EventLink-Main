@@ -152,3 +152,10 @@ export function destinationById(id: string): EmployerDestination | undefined {
 
 /** FMS sections that require a subscription; redirect to "jobs" if not subscribed */
 export const FMS_GATED_SECTIONS = FMS_SECTION_IDS;
+
+/**
+ * Every help key declared in this module. Exported so both the help-key-check
+ * script and the help-coverage test can treat these as live references without
+ * scanning for a same-file data-help attribute.
+ */
+export const EMPLOYER_HELP_KEYS: string[] = EMPLOYER_DESTINATIONS.map((d) => d.help);

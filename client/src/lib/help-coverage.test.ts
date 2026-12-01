@@ -12,6 +12,7 @@ import dashboard from "../help/registry/dashboard";
 import bookings from "../help/registry/bookings";
 import books from "../help/registry/books";
 import tax from "../help/registry/tax";
+import { EMPLOYER_HELP_KEYS } from "./employer-nav";
 
 const CLIENT = join(__dirname, "..");
 
@@ -35,6 +36,11 @@ const fieldTableMarkers = new Set(
     .filter((text) => /data-help=\{[A-Za-z_$][\w$]*\.help\}/.test(text))
     .flatMap((text) => [...text.matchAll(/\bhelp:\s*["'`]([A-Za-z0-9_.]+)["'`]/g)].map((m) => m[1]))
 );
+
+// Keys exported from nav-module files (e.g. employer-nav.ts). RecruiterDashboard
+// renders each one as data-help={dest.help}, so they are live references even
+// though the declaration and the render site are in different files.
+const navModuleMarkers = new Set<string>(EMPLOYER_HELP_KEYS);
 
 const literalMarkers = new Set(
   [...source.matchAll(/(?:data-help|helpKey|\bk)=\{?["'`]([A-Za-z0-9_.]+)["'`]/g)].map((m) => m[1])
@@ -64,6 +70,7 @@ describe("help coverage", () => {
   const reachable = (k: string) =>
     literalMarkers.has(k) ||
     fieldTableMarkers.has(k) ||
+    navModuleMarkers.has(k) ||
     computedPrefixes.some((p) => k.startsWith(p));
 
   it("every registry entry has a marker in the client", () => {

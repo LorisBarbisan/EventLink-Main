@@ -9,18 +9,6 @@ const entries: HelpEntry[] = [
     version: 1,
   },
   {
-    key: "dashboard.tab.bookings",
-    scope: "feature",
-    title: "Bookings",
-    body: "Track your confirmed crew across every job, from first enquiry through to completed.",
-    audience: ["recruiter", "admin"],
-    priority: 8,
-    oncePerUser: true,
-    minVisits: 2,
-    maxVisits: 12,
-    version: 1,
-  },
-  {
     key: "dashboard.tab.crew",
     scope: "feature",
     title: "My Crew",

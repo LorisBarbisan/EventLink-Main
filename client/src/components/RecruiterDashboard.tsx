@@ -973,7 +973,7 @@ export default function SimplifiedRecruiterDashboard() {
               )}
 
               {/* My Crew Tab */}
-              <TabsContent value="crew" className="space-y-6" data-help="dashboard.tab.crew">
+              <TabsContent value="crew" className="space-y-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <h2 className="text-2xl font-bold">My Crew</h2>
@@ -1623,11 +1623,7 @@ export default function SimplifiedRecruiterDashboard() {
               </TabsContent>
 
               {/* Applications Tab */}
-              <TabsContent
-                value="applications"
-                className="space-y-6"
-                data-help="dashboard.tab.applications"
-              >
+              <TabsContent value="applications" className="space-y-6">
                 <div>
                   <h2 className="text-2xl font-bold">Applications</h2>
                   <p className="text-muted-foreground">Review and manage job applications</p>
@@ -1894,7 +1890,7 @@ export default function SimplifiedRecruiterDashboard() {
                         />
                       )}
                       {activeFmsSection === "bookings" && (
-                        <div className="space-y-6" data-help="dashboard.tab.bookings">
+                        <div className="space-y-6">
                           <h2 className="text-2xl font-bold">Bookings</h2>
                           <MyBookings />
                         </div>
