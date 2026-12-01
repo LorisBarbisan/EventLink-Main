@@ -1,12 +1,10 @@
 import { useState, useEffect, useRef, useSyncExternalStore } from "react";
-import { businessIdErrors } from "@shared/business-ids";
 import { invoiceAmounts } from "@shared/invoice-math";
 import { addDays, ukToday } from "@shared/job-dates";
 import { invoiceTotals } from "@shared/invoice-vat";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
-import { invalidateBooks } from "@/lib/invalidate-books";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -286,505 +284,6 @@ const RATE_TYPE_LABELS: Record<RateType, string> = {
 
 function emptyLine(): LineItem {
   return { description: "", rate_type: "day", quantity: 1, unit_price_pence: 0 };
-}
-
-// ── Billing Profile Modal ─────────────────────────────────────────────────────
-
-const EMPTY_BILLING_FORM = {
-  trading_name: "",
-  address_line1: "",
-  address_line2: "",
-  city: "",
-  postcode: "",
-  country: "",
-  phone: "",
-  email: "",
-  utr: "",
-  company_number: "",
-  vat_registered: "false",
-  vat_number: "",
-  vat_rate_pct: "20",
-  logo_url: "",
-  bank_account_name: "",
-  bank_sort_code: "",
-  bank_account_number: "",
-  bank_iban: "",
-  payment_terms_days: "30",
-  invoice_prefix: "INV",
-  invoice_footer_note: "",
-};
-
-function BillingProfileModal({
-  open,
-  onClose,
-  onSaved,
-  existing,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onSaved: () => void;
-  existing?: BillingProfile | null;
-}) {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const [form, setForm] = useState(EMPTY_BILLING_FORM);
-  const [logoUploading, setLogoUploading] = useState(false);
-  const logoInputRef = useRef<HTMLInputElement>(null);
-
-  // Pre-populate from existing profile when modal opens
-  useEffect(() => {
-    if (!open) return;
-    if (existing) {
-      setForm({
-        trading_name: existing.trading_name ?? "",
-        address_line1: existing.address_line1 ?? "",
-        address_line2: existing.address_line2 ?? "",
-        city: existing.city ?? "",
-        postcode: existing.postcode ?? "",
-        country: existing.country ?? "",
-        phone: existing.phone ?? "",
-        email: existing.email ?? "",
-        utr: existing.utr ?? "",
-        company_number: existing.company_number ?? "",
-        vat_registered: existing.vat_registered ? "true" : "false",
-        vat_number: existing.vat_number ?? "",
-        vat_rate_pct: String(existing.vat_rate_pct ?? 20),
-        logo_url: existing.logo_url ?? "",
-        bank_account_name: existing.bank_account_name ?? "",
-        bank_sort_code: existing.bank_sort_code ?? "",
-        bank_account_number: existing.bank_account_number ?? "",
-        bank_iban: existing.bank_iban ?? "",
-        payment_terms_days: String(existing.payment_terms_days ?? 30),
-        invoice_prefix: existing.invoice_prefix ?? "INV",
-        invoice_footer_note: existing.invoice_footer_note ?? "",
-      });
-    } else {
-      setForm(EMPTY_BILLING_FORM);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, existing?.id]);
-
-  const saveMutation = useMutation({
-    mutationFn: () =>
-      apiRequest("/api/billing-profile", {
-        method: "PUT",
-        body: JSON.stringify({
-          ...form,
-          payment_terms_days: parseInt(form.payment_terms_days) || 30,
-          vat_registered: form.vat_registered === "true",
-          // Not sent while VAT is off: the field is hidden, so an old value
-          // in it must not block the save
-          vat_number: form.vat_registered === "true" ? form.vat_number || null : null,
-          vat_rate_pct: parseInt(form.vat_rate_pct, 10),
-          logo_url: form.logo_url || null,
-          invoice_footer_note: form.invoice_footer_note || null,
-        }),
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/billing-profile"] });
-      // VAT registration is set here too, and it changes every Books figure
-      invalidateBooks(queryClient);
-      toast({ title: "Invoice settings saved" });
-      onSaved();
-    },
-    onError: (err: unknown) =>
-      toast({
-        title: "Failed to save settings",
-        description: err instanceof Error ? err.message : undefined,
-        variant: "destructive",
-      }),
-  });
-
-  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
-  const isVat = form.vat_registered === "true";
-  const idErrors = businessIdErrors({
-    utr: form.utr,
-    company_number: form.company_number,
-    vat_number: isVat ? form.vat_number : null,
-  });
-  const idInvalid = Object.keys(idErrors).length > 0;
-
-  const handleLogoUpload = async (file: File) => {
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      toast({ title: "Logo must be under 2 MB", variant: "destructive" });
-      return;
-    }
-    setLogoUploading(true);
-    try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve((reader.result as string).split(",")[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      const token = localStorage.getItem("auth_token");
-      const res = await fetch("/api/billing-profile/logo", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ fileData: base64, contentType: file.type }),
-      });
-      if (!res.ok) throw new Error(await res.text());
-      const data = await res.json();
-      set("logo_url", data.logo_url);
-      queryClient.invalidateQueries({ queryKey: ["/api/billing-profile"] });
-      toast({ title: "Logo uploaded" });
-    } catch {
-      toast({ title: "Logo upload failed", variant: "destructive" });
-    } finally {
-      setLogoUploading(false);
-    }
-  };
-
-  const handleLogoRemove = async () => {
-    set("logo_url", "");
-    // Will be cleared when the form is saved (logo_url: null sent to PUT)
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Invoice settings</DialogTitle>
-        </DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          Your legal details — shown on every invoice you generate. Set these once and they
-          auto-fill.
-        </p>
-
-        {/* ── Trading identity ── */}
-        <div className="space-y-3 pt-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Trading identity
-          </p>
-          <div>
-            <Label htmlFor="invoices-trading-name-403">Trading name / your name</Label>
-            <Input
-              id="invoices-trading-name-403"
-              value={form.trading_name}
-              onChange={(e) => set("trading_name", e.target.value)}
-              placeholder="Jane Smith Consulting"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="invoices-company-number-412">Company number</Label>
-              <Input
-                id="invoices-company-number-412"
-                value={form.company_number}
-                onChange={(e) => set("company_number", e.target.value)}
-                placeholder="12345678"
-                aria-invalid={!!idErrors.company_number || undefined}
-              />
-              {idErrors.company_number && (
-                <p className="mt-1 text-xs text-destructive">{idErrors.company_number}</p>
-              )}
-            </div>
-            <div>
-              <Label htmlFor="invoices-utr-420">UTR (sole trader)</Label>
-              <Input
-                id="invoices-utr-420"
-                value={form.utr}
-                onChange={(e) => set("utr", e.target.value)}
-                placeholder="1234567890"
-                aria-invalid={!!idErrors.utr || undefined}
-              />
-              {idErrors.utr && <p className="mt-1 text-xs text-destructive">{idErrors.utr}</p>}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="invoices-vat-registered-430">VAT registered?</Label>
-              <Select value={form.vat_registered} onValueChange={(v) => set("vat_registered", v)}>
-                <SelectTrigger id="invoices-vat-registered-430">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="false">No</SelectItem>
-                  <SelectItem value="true">Yes</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {isVat && (
-              <div>
-                <Label htmlFor="invoices-vat-number-443">VAT number</Label>
-                <Input
-                  id="invoices-vat-number-443"
-                  value={form.vat_number}
-                  onChange={(e) => set("vat_number", e.target.value)}
-                  placeholder="GB123456789"
-                  aria-invalid={!!idErrors.vat_number || undefined}
-                />
-                {idErrors.vat_number && (
-                  <p className="mt-1 text-xs text-destructive">{idErrors.vat_number}</p>
-                )}
-              </div>
-            )}
-            {isVat && (
-              <div className="col-span-2">
-                <Label htmlFor="invoices-vat-on-invoices-set-453">VAT on invoices</Label>
-                <Select value={form.vat_rate_pct} onValueChange={(v) => set("vat_rate_pct", v)}>
-                  <SelectTrigger id="invoices-vat-on-invoices-set-453">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="20">20% — standard rate</SelectItem>
-                    <SelectItem value="5">5% — reduced rate</SelectItem>
-                    <SelectItem value="0">0% — zero-rated</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Added to every invoice, with your VAT number on the PDF. Enter line amounts net of
-                  VAT; your earnings record the net amount.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* ── Address ── */}
-        <div className="space-y-3 pt-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Address
-          </p>
-          <div>
-            <Label htmlFor="invoices-address-line-479">Address line 1</Label>
-            <Input
-              id="invoices-address-line-479"
-              value={form.address_line1}
-              onChange={(e) => set("address_line1", e.target.value)}
-              placeholder="123 High Street"
-            />
-          </div>
-          <div>
-            <Label htmlFor="invoices-address-line-487">Address line 2</Label>
-            <Input
-              id="invoices-address-line-487"
-              value={form.address_line2}
-              onChange={(e) => set("address_line2", e.target.value)}
-              placeholder="Suite 4"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="invoices-city-496">City</Label>
-              <Input
-                id="invoices-city-496"
-                value={form.city}
-                onChange={(e) => set("city", e.target.value)}
-                placeholder="London"
-              />
-            </div>
-            <div>
-              <Label htmlFor="invoices-postcode-504">Postcode</Label>
-              <Input
-                id="invoices-postcode-504"
-                value={form.postcode}
-                onChange={(e) => set("postcode", e.target.value)}
-                placeholder="SW1A 1AA"
-              />
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="invoices-country-513">Country</Label>
-            <Input
-              id="invoices-country-513"
-              value={form.country}
-              onChange={(e) => set("country", e.target.value)}
-              placeholder="United Kingdom"
-            />
-          </div>
-        </div>
-
-        {/* ── Contact ── */}
-        <div className="space-y-3 pt-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Contact
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="invoices-email-on-invoice-529">Email on invoice</Label>
-              <Input
-                id="invoices-email-on-invoice-529"
-                type="email"
-                value={form.email}
-                onChange={(e) => set("email", e.target.value)}
-                placeholder="jane@example.com"
-              />
-            </div>
-            <div>
-              <Label htmlFor="invoices-phone-538">Phone</Label>
-              <Input
-                id="invoices-phone-538"
-                value={form.phone}
-                onChange={(e) => set("phone", e.target.value)}
-                placeholder="+44 7700 900000"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* ── Banking ── */}
-        <div className="space-y-3 pt-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Bank details
-          </p>
-          <div>
-            <Label htmlFor="invoices-account-name-554">Account name</Label>
-            <Input
-              id="invoices-account-name-554"
-              value={form.bank_account_name}
-              onChange={(e) => set("bank_account_name", e.target.value)}
-              placeholder="Jane Smith"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="invoices-sort-code-563">Sort code</Label>
-              <Input
-                id="invoices-sort-code-563"
-                value={form.bank_sort_code}
-                onChange={(e) => set("bank_sort_code", e.target.value)}
-                placeholder="12-34-56"
-              />
-            </div>
-            <div>
-              <Label htmlFor="invoices-account-number-571">Account number</Label>
-              <Input
-                id="invoices-account-number-571"
-                value={form.bank_account_number}
-                onChange={(e) => set("bank_account_number", e.target.value)}
-                placeholder="12345678"
-              />
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="invoices-iban-580">IBAN (international)</Label>
-            <Input
-              id="invoices-iban-580"
-              value={form.bank_iban}
-              onChange={(e) => set("bank_iban", e.target.value)}
-              placeholder="GB29 NWBK 6016 1331 9268 19"
-            />
-          </div>
-        </div>
-
-        {/* ── Invoice settings ── */}
-        <div className="space-y-3 pt-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Invoice settings
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="invoices-invoice-prefix-596">Invoice prefix</Label>
-              <Input
-                id="invoices-invoice-prefix-596"
-                value={form.invoice_prefix}
-                onChange={(e) => set("invoice_prefix", e.target.value)}
-                placeholder="INV"
-                maxLength={8}
-              />
-            </div>
-            <div>
-              <Label htmlFor="invoices-payment-terms-605">Payment terms (days)</Label>
-              <Input
-                id="invoices-payment-terms-605"
-                type="number"
-                value={form.payment_terms_days}
-                onChange={(e) => set("payment_terms_days", e.target.value)}
-                min={0}
-                max={365}
-              />
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="invoices-logo-616">Logo</Label>
-            <input
-              id="invoices-logo-616"
-              ref={logoInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleLogoUpload(file);
-                e.target.value = "";
-              }}
-            />
-            {form.logo_url ? (
-              <div className="mt-1 flex items-center gap-3">
-                <img
-                  src={
-                    form.logo_url.startsWith("http")
-                      ? form.logo_url
-                      : `/api/billing-profile/logo?t=${Date.now()}`
-                  }
-                  alt="Logo preview"
-                  className="max-h-12 rounded border border-border object-contain"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).style.display = "none";
-                  }}
-                />
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={logoUploading}
-                    onClick={() => logoInputRef.current?.click()}
-                  >
-                    Replace
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={handleLogoRemove}>
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="mt-1"
-                disabled={logoUploading}
-                onClick={() => logoInputRef.current?.click()}
-              >
-                {logoUploading ? "Uploading…" : "Upload logo"}
-              </Button>
-            )}
-            <p className="mt-1 text-xs text-muted-foreground">
-              Optional. JPEG, PNG or WebP, max 2 MB. Appears at the top of your invoices.
-            </p>
-          </div>
-          <div>
-            <Label htmlFor="invoices-footer-note-674">Footer note</Label>
-            <Textarea
-              id="invoices-footer-note-674"
-              value={form.invoice_footer_note}
-              onChange={(e) => set("invoice_footer_note", e.target.value)}
-              placeholder="e.g. Please quote invoice number on your bank transfer."
-              rows={2}
-            />
-          </div>
-        </div>
-
-        <DialogFooter className="pt-2">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            onClick={() => saveMutation.mutate()}
-            disabled={saveMutation.isPending || idInvalid}
-          >
-            Save settings
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 // ── Invoice Edit Modal ────────────────────────────────────────────────────────
@@ -1732,14 +1231,19 @@ export interface InvoicePrefill {
   issueDate?: string;
 }
 
-export function InvoicesTab({ prefillBooking }: { prefillBooking?: InvoicePrefill }) {
+export function InvoicesTab({
+  prefillBooking,
+  onOpenBusiness,
+}: {
+  prefillBooking?: InvoicePrefill;
+  /** Business details and the invoice template live on My Business. */
+  onOpenBusiness?: () => void;
+}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
-  const [showBillingSetup, setShowBillingSetup] = useState(false);
-  const [showBillingEdit, setShowBillingEdit] = useState(false);
   const prefillHandled = useRef(false);
   const [sendingInvoice, setSendingInvoice] = useState<Invoice | null>(null);
   const [sendMessage, setSendMessage] = useState("");
@@ -1875,7 +1379,7 @@ export function InvoicesTab({ prefillBooking }: { prefillBooking?: InvoicePrefil
     onError: (err: any) => {
       const msg: string = err?.message ?? "";
       if (msg.includes("billing profile") || msg.includes("NO_BILLING_PROFILE")) {
-        setShowBillingSetup(true);
+        askForBusinessDetails();
       } else {
         toast({ title: "Could not create invoice", variant: "destructive" });
       }
@@ -1960,9 +1464,18 @@ export function InvoicesTab({ prefillBooking }: { prefillBooking?: InvoicePrefil
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillBooking, billingProfile]);
 
+  // No business details yet: an invoice can't be raised, so send them to fill them in
+  function askForBusinessDetails() {
+    toast({
+      title: "Add your business details first",
+      description: "Your trading name and address go on every invoice. They're in My Business.",
+    });
+    onOpenBusiness?.();
+  }
+
   const handleNewInvoice = () => {
     if (!billingProfile) {
-      setShowBillingSetup(true);
+      askForBusinessDetails();
     } else {
       createMutation.mutate();
     }
@@ -2064,7 +1577,7 @@ export function InvoicesTab({ prefillBooking }: { prefillBooking?: InvoicePrefil
             variant="outline"
             size="sm"
             className="gap-2"
-            onClick={() => setShowBillingEdit(true)}
+            onClick={() => onOpenBusiness?.()}
           >
             <Settings className="h-4 w-4" />
             Invoice settings
@@ -2263,23 +1776,6 @@ export function InvoicesTab({ prefillBooking }: { prefillBooking?: InvoicePrefil
             ))}
         </div>
       )}
-
-      {/* Modals */}
-      <BillingProfileModal
-        open={showBillingSetup}
-        onClose={() => setShowBillingSetup(false)}
-        onSaved={() => {
-          setShowBillingSetup(false);
-          createMutation.mutate();
-        }}
-        existing={billingProfile}
-      />
-      <BillingProfileModal
-        open={showBillingEdit}
-        onClose={() => setShowBillingEdit(false)}
-        onSaved={() => setShowBillingEdit(false)}
-        existing={billingProfile}
-      />
 
       {editingInvoice && (
         <InvoiceEditModal invoice={editingInvoice} onClose={() => setEditingInvoice(null)} />

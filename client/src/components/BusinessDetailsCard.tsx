@@ -106,7 +106,48 @@ const FIELDS: Array<{ key: TextField; label: string; help?: string; wide?: boole
   { key: "company_number", label: "Company number (if a limited company)" },
 ];
 
-export function BusinessDetailsCard() {
+/**
+ * On the Books Overview: a compact orange prompt while the details are
+ * incomplete (invoices can't be raised without them), linking to My Business.
+ * Nothing at all once they're complete.
+ */
+export function BusinessDetailsPrompt({ onOpen }: { onOpen: () => void }) {
+  const { data: profile, isLoading } = useQuery<BillingProfile | null>({
+    queryKey: ["/api/billing-profile"],
+    queryFn: () => apiRequest("/api/billing-profile"),
+  });
+  if (isLoading || businessDetailsComplete(profile)) return null;
+  return (
+    <Card className="overflow-hidden border-orange-300 shadow-md dark:border-orange-800">
+      <div className="flex flex-wrap items-center gap-4 border-l-4 border-orange-500 bg-orange-50 px-5 py-4 dark:bg-orange-950/30">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-100 text-orange-600 dark:bg-orange-900/50 dark:text-orange-300">
+          <Building2 className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p data-help="books.business.details" className="text-base font-semibold">
+            Add your business details
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Your trading name and address go on every invoice, so you can&rsquo;t raise one until
+            they&rsquo;re in. It takes about two minutes.
+          </p>
+        </div>
+        <Button onClick={onOpen} className="shrink-0 bg-orange-600 text-white hover:bg-orange-700">
+          Go to My Business
+          <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * The business details form. On My Business it is always open (variant
+ * "page"): the page exists to edit it. The collapsed "card" variant is kept
+ * for any other caller.
+ */
+export function BusinessDetailsCard({ variant = "card" }: { variant?: "card" | "page" }) {
+  const isPage = variant === "page";
   const { toast } = useToast();
   const qc = useQueryClient();
   const { data: profile, isLoading } = useQuery<BillingProfile | null>({
@@ -114,7 +155,8 @@ export function BusinessDetailsCard() {
     queryFn: () => apiRequest("/api/billing-profile"),
   });
   const [form, setForm] = useState<Form>(EMPTY);
-  const [open, setOpen] = useState(false);
+  const [openState, setOpen] = useState(false);
+  const open = isPage || openState;
 
   useEffect(() => {
     if (!isLoading) setForm(toForm(profile));
@@ -154,6 +196,151 @@ export function BusinessDetailsCard() {
   });
 
   const set = (k: keyof Form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+
+  const form_ = (
+    <CardContent className="space-y-4 py-4">
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!idInvalid) save.mutate();
+        }}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {FIELDS.map((f) => (
+            <div key={f.key} className={`space-y-1.5 ${f.wide ? "sm:col-span-2" : ""}`}>
+              <Label htmlFor={`business-${f.key}`} data-help={f.help}>
+                {f.label}
+              </Label>
+              <Input
+                id={`business-${f.key}`}
+                value={form[f.key]}
+                onChange={(e) => set(f.key, e.target.value)}
+                autoComplete={
+                  f.key === "trading_name"
+                    ? "organization"
+                    : f.key === "postcode"
+                      ? "postal-code"
+                      : f.key === "email"
+                        ? "email"
+                        : f.key === "phone"
+                          ? "tel"
+                          : undefined
+                }
+                aria-invalid={f.key in idErrors || undefined}
+                aria-describedby={f.key in idErrors ? `business-${f.key}-error` : undefined}
+              />
+              {(f.key === "utr" || f.key === "company_number") && idErrors[f.key] && (
+                <p id={`business-${f.key}-error`} className="text-xs text-destructive">
+                  {idErrors[f.key]}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground" data-help="books.business.snapshot">
+          Changes apply to new invoices. Invoices already issued keep the details they were sent
+          with.
+        </p>
+
+        <div className="space-y-3 rounded-md border p-3">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="business-vat" data-help="books.business.vat">
+              VAT registered
+            </Label>
+            <Switch
+              id="business-vat"
+              checked={form.vat_registered}
+              onCheckedChange={(v) => set("vat_registered", v)}
+            />
+          </div>
+          {form.vat_registered && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="business-vat-number">VAT number</Label>
+                <Input
+                  id="business-vat-number"
+                  value={form.vat_number}
+                  onChange={(e) => set("vat_number", e.target.value)}
+                  placeholder="GB123456789"
+                  aria-invalid={!!idErrors.vat_number || undefined}
+                  aria-describedby={idErrors.vat_number ? "business-vat-number-error" : undefined}
+                />
+                {idErrors.vat_number && (
+                  <p id="business-vat-number-error" className="text-xs text-destructive">
+                    {idErrors.vat_number}
+                  </p>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="business-vat-rate">Rate you charge</Label>
+                <Select value={form.vat_rate_pct} onValueChange={(v) => set("vat_rate_pct", v)}>
+                  <SelectTrigger id="business-vat-rate">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="20">20% (standard)</SelectItem>
+                    <SelectItem value="5">5% (reduced)</SelectItem>
+                    <SelectItem value="0">0% (zero-rated)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            When on, VAT is added to every invoice at the rate you choose. Your earnings record the
+            amount before VAT, because VAT is collected for HMRC rather than earned.
+          </p>
+        </div>
+
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setForm(toForm(profile));
+              setOpen(false);
+            }}
+          >
+            {isPage ? "Undo changes" : "Cancel"}
+          </Button>
+          <Button type="submit" disabled={save.isPending || idInvalid}>
+            {save.isPending ? "Saving…" : "Save details"}
+          </Button>
+        </div>
+      </form>
+    </CardContent>
+  );
+
+  if (isPage) {
+    return (
+      <Card
+        className={cn(
+          "overflow-hidden",
+          !complete && !isLoading && "border-orange-300 shadow-md dark:border-orange-800"
+        )}
+      >
+        <div
+          className={cn(
+            "border-l-4 px-5 py-3",
+            !complete && !isLoading
+              ? "border-orange-500 bg-orange-50 dark:bg-orange-950/30"
+              : "border-slate-500 bg-slate-50/50 dark:bg-slate-900/40"
+          )}
+        >
+          <h2 data-help="books.business.details" className="font-semibold">
+            Business details
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {complete
+              ? "Who you are on every invoice, and the IDs HMRC knows you by."
+              : "Your trading name and address go on every invoice. Add them to raise one."}
+          </p>
+        </div>
+        {form_}
+      </Card>
+    );
+  }
 
   return (
     <Card
@@ -207,122 +394,7 @@ export function BusinessDetailsCard() {
           )}
         </div>
       )}
-      {open && (
-        <CardContent className="space-y-4 py-4">
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!idInvalid) save.mutate();
-            }}
-          >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {FIELDS.map((f) => (
-                <div key={f.key} className={`space-y-1.5 ${f.wide ? "sm:col-span-2" : ""}`}>
-                  <Label htmlFor={`business-${f.key}`} data-help={f.help}>
-                    {f.label}
-                  </Label>
-                  <Input
-                    id={`business-${f.key}`}
-                    value={form[f.key]}
-                    onChange={(e) => set(f.key, e.target.value)}
-                    autoComplete={
-                      f.key === "trading_name"
-                        ? "organization"
-                        : f.key === "postcode"
-                          ? "postal-code"
-                          : f.key === "email"
-                            ? "email"
-                            : f.key === "phone"
-                              ? "tel"
-                              : undefined
-                    }
-                    aria-invalid={f.key in idErrors || undefined}
-                    aria-describedby={f.key in idErrors ? `business-${f.key}-error` : undefined}
-                  />
-                  {(f.key === "utr" || f.key === "company_number") && idErrors[f.key] && (
-                    <p id={`business-${f.key}-error`} className="text-xs text-destructive">
-                      {idErrors[f.key]}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground" data-help="books.business.snapshot">
-              Changes apply to new invoices. Invoices already issued keep the details they were sent
-              with.
-            </p>
-
-            <div className="space-y-3 rounded-md border p-3">
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="business-vat" data-help="books.business.vat">
-                  VAT registered
-                </Label>
-                <Switch
-                  id="business-vat"
-                  checked={form.vat_registered}
-                  onCheckedChange={(v) => set("vat_registered", v)}
-                />
-              </div>
-              {form.vat_registered && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="business-vat-number">VAT number</Label>
-                    <Input
-                      id="business-vat-number"
-                      value={form.vat_number}
-                      onChange={(e) => set("vat_number", e.target.value)}
-                      placeholder="GB123456789"
-                      aria-invalid={!!idErrors.vat_number || undefined}
-                      aria-describedby={
-                        idErrors.vat_number ? "business-vat-number-error" : undefined
-                      }
-                    />
-                    {idErrors.vat_number && (
-                      <p id="business-vat-number-error" className="text-xs text-destructive">
-                        {idErrors.vat_number}
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="business-vat-rate">Rate you charge</Label>
-                    <Select value={form.vat_rate_pct} onValueChange={(v) => set("vat_rate_pct", v)}>
-                      <SelectTrigger id="business-vat-rate">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="20">20% (standard)</SelectItem>
-                        <SelectItem value="5">5% (reduced)</SelectItem>
-                        <SelectItem value="0">0% (zero-rated)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              )}
-              <p className="text-xs text-muted-foreground">
-                When on, VAT is added to every invoice at the rate you choose. Your earnings record
-                the amount before VAT, because VAT is collected for HMRC rather than earned.
-              </p>
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setForm(toForm(profile));
-                  setOpen(false);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={save.isPending || idInvalid}>
-                {save.isPending ? "Saving…" : "Save details"}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      )}
+      {open && form_}
     </Card>
   );
 }
