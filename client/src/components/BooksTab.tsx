@@ -2452,20 +2452,20 @@ function TimeSection() {
     <div className="space-y-4">
       {/* Summary + action header */}
       <Card className="overflow-hidden">
-        <div className="bg-emerald-600 px-5 py-3 dark:bg-emerald-800">
+        <div className="bg-[#8C3A4B] px-5 py-3 dark:bg-[#5C2633]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Timer className="h-4 w-4 text-emerald-100" />
+              <Timer className="h-4 w-4 text-[#F7EBEE]" />
               <p className="font-semibold text-white">Time &amp; overtime</p>
               {jobs.length > 0 && (
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
+                <span className="rounded-full bg-[#F7EBEE] px-2 py-0.5 text-xs font-bold text-[#8C3A4B]">
                   {jobs.length} {jobs.length === 1 ? "job" : "jobs"}
                 </span>
               )}
             </div>
             <Button
               size="sm"
-              className="h-7 bg-white text-xs text-emerald-700 hover:bg-emerald-50"
+              className="h-7 bg-white text-xs text-[#8C3A4B] hover:bg-[#F7EBEE]"
               onClick={() => openEditor(null)}
             >
               <Plus className="mr-1 h-3 w-3" />
@@ -2475,11 +2475,11 @@ function TimeSection() {
         </div>
         <CardContent className="pt-4">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="rounded-lg bg-emerald-50 px-5 py-3 dark:bg-emerald-950/40">
-              <p className="text-xs font-medium uppercase tracking-wide text-emerald-600">
+            <div className="rounded-lg bg-[#F7EBEE] px-5 py-3 dark:bg-[#5C2633]/40">
+              <p className="text-xs font-medium uppercase tracking-wide text-[#8C3A4B]">
                 Hours this year
               </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+              <p className="mt-1 text-2xl font-bold tabular-nums text-[#8C3A4B] dark:text-[#E9CDD4]">
                 {minutesToHHMM(yearMinutes)}
               </p>
             </div>
@@ -2501,12 +2501,12 @@ function TimeSection() {
       {/* Jobs with time */}
       <Card className="overflow-hidden">
         <div
-          className="cursor-pointer border-l-4 border-emerald-400 bg-emerald-50/40 px-5 py-3 dark:bg-emerald-950/20"
+          className="cursor-pointer border-l-4 border-[#B86A7B] bg-[#F7EBEE]/50 px-5 py-3 dark:bg-[#5C2633]/25"
           {...pressable(toggleList)}
         >
           <div className="flex items-center gap-2">
             <ChevronDown
-              className={`h-3.5 w-3.5 text-emerald-600 transition-transform ${listOpen ? "" : "-rotate-90"}`}
+              className={`h-3.5 w-3.5 text-[#8C3A4B] transition-transform ${listOpen ? "" : "-rotate-90"}`}
             />
             <p className="font-semibold">Jobs with time logged</p>
           </div>
@@ -2532,8 +2532,8 @@ function TimeSection() {
                     key={month}
                     monthKey={month}
                     total={monthJobs.reduce((s, j) => s + (j.overtime_pence ?? 0), 0)}
-                    accentClass="text-emerald-700 dark:text-emerald-400"
-                    headerClass="bg-emerald-50/60 dark:bg-emerald-950/20"
+                    accentClass="text-[#8C3A4B] dark:text-[#E9CDD4]"
+                    headerClass="bg-[#F7EBEE]/70 dark:bg-[#5C2633]/25"
                     storageKey={`books-time-month-${month}-${user?.id}`}
                     divider={mi < jobMonths.length - 1}
                   >
@@ -2584,7 +2584,7 @@ function TimeSection() {
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Timer className="h-4 w-4 text-emerald-600" /> Time &amp; overtime
+              <Timer className="h-4 w-4 text-[#8C3A4B]" /> Time &amp; overtime
             </DialogTitle>
             <DialogDescription>
               Log the days you worked. Overtime is worked out from your terms for the job.
@@ -2593,7 +2593,7 @@ function TimeSection() {
           <TimeEditor selectedJobId={editorJobId} setSelectedJobId={setEditorJobId} />
           <DialogFooter>
             <Button
-              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              className="bg-[#8C3A4B] text-white hover:bg-[#74303E]"
               onClick={() => setEditorOpen(false)}
             >
               Done
