@@ -773,9 +773,6 @@ export default function SimplifiedFreelancerDashboard() {
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold sm:text-3xl">Freelancer Dashboard</h1>
         </div>
-        <p className="text-sm text-muted-foreground sm:text-base">
-          Manage your profile, applications, and messages
-        </p>
       </div>
 
       {/* Prompts the freelancer to date any certificates still missing an expiry */}
@@ -953,7 +950,7 @@ export default function SimplifiedFreelancerDashboard() {
                 key={t.id}
                 value={t.id}
                 data-help={t.help}
-                className="gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-green-950 shadow-md transition-colors hover:bg-green-100 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-md dark:border-green-900 dark:bg-green-950/40 dark:text-green-50 dark:hover:bg-green-900/50"
+                className="gap-2 rounded-lg border border-[#D3DBEA] bg-[#EEF2F9] px-4 py-2 text-[#192743] shadow-md transition-colors hover:bg-[#E1E8F4] data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-md dark:border-white/10 dark:bg-[#192743] dark:text-white dark:hover:bg-[#22345a]"
               >
                 {t.icon}
                 {t.label}
