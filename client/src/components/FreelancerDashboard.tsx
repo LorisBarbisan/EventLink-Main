@@ -945,7 +945,7 @@ export default function SimplifiedFreelancerDashboard() {
         </div>
         {/* sm and up: content-sized rounded buttons in a wrapping row. Still Radix
             tabs underneath, so arrow keys, role="tab" and roving focus remain. */}
-        <TabsList className="hidden h-auto flex-wrap gap-2 overflow-visible rounded-none bg-transparent p-0 sm:flex">
+        <TabsList className="hidden h-auto flex-wrap justify-center gap-2 overflow-visible rounded-none bg-transparent p-0 sm:flex">
           {accountTabs
             .filter((t) => t.shown)
             .map((t) => (
@@ -953,7 +953,7 @@ export default function SimplifiedFreelancerDashboard() {
                 key={t.id}
                 value={t.id}
                 data-help={t.help}
-                className="gap-2 rounded-lg border border-border bg-background px-4 py-2 text-foreground shadow-sm hover:bg-secondary data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow"
+                className="gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-green-950 shadow-md transition-colors hover:bg-green-100 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-md dark:border-green-900 dark:bg-green-950/40 dark:text-green-50 dark:hover:bg-green-900/50"
               >
                 {t.icon}
                 {t.label}
