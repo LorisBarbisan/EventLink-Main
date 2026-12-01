@@ -340,6 +340,18 @@ const entries: HelpEntry[] = [
     version: 1,
   },
   {
+    key: "books.nav.mobile",
+    scope: "feature",
+    title: "Books sections",
+    body: "Tap here to move between Earnings, Expenses, Invoices and the rest of your Books.",
+    audience: ["freelancer"],
+    priority: 8,
+    oncePerUser: true,
+    minVisits: 1,
+    maxVisits: 6,
+    version: 1,
+  },
+  {
     key: "books.section.import",
     scope: "feature",
     title: "Import",

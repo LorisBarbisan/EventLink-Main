@@ -83,6 +83,7 @@ import { InvoicesTab, type InvoicePrefill, type InvoicePrefillLineItem } from ".
 import { CalendarTab } from "./CalendarTab";
 import { JobDetailDialog } from "./JobDetailDialog";
 import { BOOKS_SECTIONS, isBooksSection, type BooksSection } from "@/lib/books-nav";
+import { BOOKS_CONTENT_ID, BooksRail } from "./books/BooksNav";
 
 // Today's pill order, kept until the rail replaces the pill row.
 const PILL_ORDER: BooksSection[] = [
@@ -4477,20 +4478,35 @@ export function BooksTab({ isUk = true }: { isUk?: boolean }) {
 /**
  * The one shell every Books section renders inside: the section navigation and
  * the section's content. Layout changes to the navigation happen here only.
+ *
+ * lg and up: the grouped rail on the left, content on the right.
+ * Below lg: the compact navigation above the content.
  */
 function BooksLayout({
+  section,
+  onSelect,
   nav,
   className = "space-y-4",
   children,
 }: {
+  section: BooksSection;
+  onSelect: (id: BooksSection) => void;
+  /** The navigation shown below lg. */
   nav: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className={className}>
-      {nav}
-      {children}
+    <div className="lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+      <aside className="hidden lg:block">
+        <BooksRail section={section} onSelect={onSelect} />
+      </aside>
+      <div className={className}>
+        <div className="lg:hidden">{nav}</div>
+        <div id={BOOKS_CONTENT_ID} tabIndex={-1} className={`${className} focus:outline-none`}>
+          {children}
+        </div>
+      </div>
     </div>
   );
 }
@@ -5249,7 +5265,7 @@ function BooksTabInner() {
 
   if (section === "overview") {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         <OverviewSection
           onShowOtherCurrency={(kind) => {
             if (kind === "earnings") {
@@ -5267,7 +5283,7 @@ function BooksTabInner() {
 
   if (section === "expenses") {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         <ExpensesSection key={expensesCurrency} initialCurrency={expensesCurrency} />
       </BooksLayout>
     );
@@ -5275,7 +5291,7 @@ function BooksTabInner() {
 
   if (section === "mileage") {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         <MileageSection />
       </BooksLayout>
     );
@@ -5283,7 +5299,7 @@ function BooksTabInner() {
 
   if (section === "time") {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         <TimeSection />
       </BooksLayout>
     );
@@ -5291,7 +5307,7 @@ function BooksTabInner() {
 
   if (section === "kit") {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         <KitTab />
       </BooksLayout>
     );
@@ -5375,7 +5391,7 @@ function BooksTabInner() {
 
   if (section === "calendar") {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         <CalendarTab onJobDetail={(entryId) => setJobDetailEntryId(entryId)} />
         {jobDialogs}
       </BooksLayout>
@@ -5384,7 +5400,7 @@ function BooksTabInner() {
 
   if (section === "clients") {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         <ClientsTab />
       </BooksLayout>
     );
@@ -5392,7 +5408,7 @@ function BooksTabInner() {
 
   if (section === "import") {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         <ImportWizard />
         <StartAgainCard />
       </BooksLayout>
@@ -5401,7 +5417,7 @@ function BooksTabInner() {
 
   if (section === "invoices") {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         <InvoicesTab
           prefillBooking={invoicePrefill}
           key={
@@ -5416,7 +5432,7 @@ function BooksTabInner() {
 
   if (isLoading) {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         {[1, 2, 3].map((i) => (
           <div key={i} className="animate-pulse rounded-lg border p-4">
             <div className="mb-2 h-4 w-1/3 rounded bg-muted" />
@@ -5429,7 +5445,7 @@ function BooksTabInner() {
 
   if (isError || !data) {
     return (
-      <BooksLayout nav={sectionSwitcher}>
+      <BooksLayout section={section} onSelect={setSection} nav={sectionSwitcher}>
         <Card>
           <CardContent className="py-8 text-center">
             <AlertCircle className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
@@ -5444,7 +5460,12 @@ function BooksTabInner() {
   const netPence = summary.total_pence - summary.deductions_pence;
 
   return (
-    <BooksLayout nav={sectionSwitcher} className="space-y-6">
+    <BooksLayout
+      section={section}
+      onSelect={setSection}
+      nav={sectionSwitcher}
+      className="space-y-6"
+    >
       {/* ── Section 1: This tax year ── */}
       <Card className="overflow-hidden">
         <div className="bg-blue-600 px-5 py-3 dark:bg-blue-800">
