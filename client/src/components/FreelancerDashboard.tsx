@@ -1203,11 +1203,7 @@ export default function SimplifiedFreelancerDashboard() {
                   </div>
                 }
               >
-                {isMobile ? (
-                  <BooksMobile isUk={booksAccess.isUk} />
-                ) : (
-                  <BooksTab isUk={booksAccess.isUk} />
-                )}
+                {isMobile ? <BooksMobile /> : <BooksTab isUk={booksAccess.isUk} />}
               </Suspense>
             )}
           </TabsContent>
