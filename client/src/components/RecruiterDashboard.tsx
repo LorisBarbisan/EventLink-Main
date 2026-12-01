@@ -33,6 +33,8 @@ import { BookingCalendar } from "./fms/BookingCalendar";
 import { CompanyProfilePanel } from "./fms/CompanyProfilePanel";
 import { CrewAvailabilityPanel } from "./fms/CrewAvailabilityPanel";
 import { ExportButton } from "./fms/ExportButton";
+import { ManualToggle } from "@/help/ManualPane";
+import { manualStore } from "@/help/manualStore";
 import { SendEnquiryModal } from "./fms/SendEnquiryModal";
 import { FreelancerHistoryPool } from "./fms/FreelancerHistoryPool";
 import { useToast } from "@/hooks/use-toast";
@@ -425,6 +427,18 @@ export default function SimplifiedRecruiterDashboard() {
       setCalendarDefaulted(true);
     }
   }, [isSubscribed, calendarDefaulted]);
+
+  // Sync the manual pane section with the active tab / FMS section.
+  // FMS sections use the "fms" namespace so the manual draws from fms.section.*
+  // entries; non-FMS tabs clear the pane (no employer manual content yet).
+  useEffect(() => {
+    if (activeTab === "fms") {
+      manualStore.setSection(activeFmsSection, "fms");
+    } else {
+      manualStore.setSection(null);
+    }
+  }, [activeTab, activeFmsSection]);
+  useEffect(() => () => manualStore.setSection(null), []);
 
   // Fetch unread message count with optimized polling
   const { data: _unreadCount } = useQuery({
@@ -856,7 +870,10 @@ export default function SimplifiedRecruiterDashboard() {
               </a>
             )}
           </div>
-          <ExportButton />
+          <div className="flex shrink-0 items-center gap-2">
+            <ManualToggle />
+            <ExportButton />
+          </div>
         </div>
 
         {/* Accounting details incomplete banner */}

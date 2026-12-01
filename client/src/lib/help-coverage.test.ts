@@ -12,6 +12,7 @@ import dashboard from "../help/registry/dashboard";
 import bookings from "../help/registry/bookings";
 import books from "../help/registry/books";
 import tax from "../help/registry/tax";
+import fms from "../help/registry/fms";
 import { EMPLOYER_HELP_KEYS } from "./employer-nav";
 
 const CLIENT = join(__dirname, "..");
@@ -66,7 +67,9 @@ const NOT_YET: Record<string, string> = {
 };
 
 describe("help coverage", () => {
-  const keys = [...jobs, ...profile, ...dashboard, ...bookings, ...books, ...tax].map((e) => e.key);
+  const keys = [...jobs, ...profile, ...dashboard, ...bookings, ...books, ...tax, ...fms].map(
+    (e) => e.key
+  );
   const reachable = (k: string) =>
     literalMarkers.has(k) ||
     fieldTableMarkers.has(k) ||

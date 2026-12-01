@@ -1,6 +1,37 @@
 import type { HelpEntry } from "../types";
 
 const entries: HelpEntry[] = [
+  // ── Employer top-level tabs ───────────────────────────────────────────────
+  {
+    key: "dashboard.tab.jobs",
+    scope: "feature",
+    body: "Every job you have posted, with status and application counts at a glance.",
+    audience: ["recruiter", "admin"],
+    version: 1,
+  },
+  {
+    key: "dashboard.tab.messages",
+    scope: "feature",
+    body: "One inbox for every conversation with freelancers across all your open jobs.",
+    audience: ["recruiter", "admin"],
+    version: 1,
+  },
+  {
+    key: "dashboard.tab.company",
+    scope: "feature",
+    title: "My Company",
+    body: "Your company profile, billing plan, and team settings all in one place.",
+    audience: ["recruiter", "admin"],
+    version: 1,
+  },
+  {
+    key: "dashboard.tab.fms",
+    scope: "feature",
+    title: "FMS",
+    body: "Your Freelancer Management System — calendar, bookings, availability, IR35, and more.",
+    audience: ["recruiter", "admin"],
+    version: 1,
+  },
   {
     key: "dashboard.tab.applications",
     scope: "feature",
