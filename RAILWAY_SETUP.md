@@ -80,4 +80,4 @@ npm run db:push
 | Railway environment | GitHub branch | Auto-deploys on push? |
 | ------------------- | ------------- | --------------------- |
 | Production          | `main`        | Yes                   |
-| Staging             | `Card`        | Yes                   |
+| Staging             | `Staging`     | Yes                   |
