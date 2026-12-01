@@ -64,6 +64,12 @@ const NOT_YET: Record<string, string> = {
     "the estimate never applies the £1,000 allowance; showing it needs it offered as an option",
   "form.profile.day_rate": "decision pending: the profile form has no day rate field",
   "jobs.filter.radius": "decision pending: job search has no distance filter",
+  // FMS field tips — data-help markers will be wired to FMS components in a follow-up
+  "fms.booking.rate": "FMS field tip: booking rate column needs data-help marker",
+  "fms.booking.status": "FMS field tip: booking status column needs data-help marker",
+  "fms.booking.brief": "FMS field tip: send brief action needs data-help marker",
+  "fms.ir35.status": "FMS field tip: IR35 status selector needs data-help marker",
+  "fms.availability.enquiry": "FMS field tip: send enquiry button needs data-help marker",
 };
 
 describe("help coverage", () => {

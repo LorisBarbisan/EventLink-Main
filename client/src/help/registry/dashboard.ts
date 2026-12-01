@@ -5,16 +5,39 @@ const entries: HelpEntry[] = [
   {
     key: "dashboard.tab.jobs",
     scope: "feature",
+    title: "My Jobs",
     body: "Every job you have posted, with status and application counts at a glance.",
     audience: ["recruiter", "admin"],
+    priority: 9,
+    oncePerUser: true,
+    minVisits: 1,
+    maxVisits: 8,
     version: 1,
+    detail: {
+      paragraphs: [
+        "My Jobs is the starting point for everything you post. Active jobs are open to applications; Private jobs are visible only to people you invite directly.",
+        "Post a new job with the Post Job button. Once live, applicants appear in the Applications tab, and you can close, duplicate, or edit any job from its card.",
+      ],
+      canDo: [
+        "Post a job publicly or as a private invitation-only listing.",
+        "Duplicate a previous job to reuse its details for a new date.",
+        "Close a job to stop new applications without deleting it.",
+      ],
+    },
   },
   {
     key: "dashboard.tab.messages",
     scope: "feature",
+    title: "Messages",
     body: "One inbox for every conversation with freelancers across all your open jobs.",
     audience: ["recruiter", "admin"],
     version: 1,
+    detail: {
+      paragraphs: [
+        "Messages collects every conversation you have had with freelancers into one place, grouped by job. You do not need to track separate email threads.",
+      ],
+      canDo: ["Reply to any freelancer from here without leaving the dashboard."],
+    },
   },
   {
     key: "dashboard.tab.company",
@@ -22,7 +45,22 @@ const entries: HelpEntry[] = [
     title: "My Company",
     body: "Your company profile, billing plan, and team settings all in one place.",
     audience: ["recruiter", "admin"],
+    priority: 6,
+    oncePerUser: true,
+    minVisits: 2,
+    maxVisits: 8,
     version: 1,
+    detail: {
+      paragraphs: [
+        "My Company has three sections. Company Profile stores your trading name, address, and registration number — these appear on any invoices raised against your jobs. Billing shows your current FMS plan and lets you upgrade or cancel. Team (Teams tier only) lets you manage the colleagues who share this account.",
+        "Keeping your registered address and company number up to date is important: freelancers' accounting software uses these when they invoice you.",
+      ],
+      canDo: [
+        "Edit your company name, address, and registration number at any time.",
+        "Upgrade to FMS or Teams from the Billing section.",
+        "Invite or remove team members (Teams tier).",
+      ],
+    },
   },
   {
     key: "dashboard.tab.fms",
@@ -30,14 +68,48 @@ const entries: HelpEntry[] = [
     title: "FMS",
     body: "Your Freelancer Management System — calendar, bookings, availability, IR35, and more.",
     audience: ["recruiter", "admin"],
+    priority: 9,
+    oncePerUser: true,
+    minVisits: 1,
+    maxVisits: 6,
     version: 1,
+    detail: {
+      paragraphs: [
+        "FMS (Freelancer Management System) is the Pro tier hub for managing your crew day-to-day. It replaces spreadsheets and email threads with a single place for bookings, availability, IR35 records, and your full engagement history.",
+        "Open the How to pane to browse a step-by-step guide to whichever FMS section you are in.",
+      ],
+      seeAlso: [
+        "fms.section.calendar",
+        "fms.section.bookings",
+        "fms.section.availability",
+        "fms.section.history",
+        "fms.section.ir35",
+      ],
+    },
   },
   {
     key: "dashboard.tab.applications",
     scope: "feature",
+    title: "Applications",
     body: "Everyone who has applied to your live jobs, ready to shortlist or hire.",
     audience: ["recruiter", "admin"],
+    priority: 8,
+    oncePerUser: true,
+    minVisits: 2,
+    maxVisits: 10,
     version: 1,
+    detail: {
+      paragraphs: [
+        "Applications shows every person who has applied to any of your open or recently closed jobs. Use the filter bar to focus on a single job or status.",
+        "Hire a freelancer to close the job to new applicants and confirm that person for the role. Decline sends them a polite notification. Hide removes the application from your view without notifying them.",
+      ],
+      canDo: [
+        "Hire, decline, or hide any application from this view.",
+        "Filter by job or by status to find the applicants that need a decision.",
+        "Message an applicant directly from their application card.",
+      ],
+      seeAlso: ["action.application.hire", "action.application.decline"],
+    },
   },
   {
     key: "dashboard.tab.crew",
@@ -50,6 +122,18 @@ const entries: HelpEntry[] = [
     minVisits: 2,
     maxVisits: 12,
     version: 1,
+    detail: {
+      paragraphs: [
+        "My Crew is your personal shortlist. Save anyone from search results and they appear here, ready to invite to your next job or add to an availability enquiry (FMS).",
+        "Use the search bar to find new freelancers on EventLink by name, role, or location, and save the ones you like.",
+      ],
+      canDo: [
+        "Save a freelancer to My Crew from search results or their profile.",
+        "Send an availability enquiry to any saved crew member (FMS).",
+        "Remove a freelancer from My Crew without affecting any existing bookings.",
+      ],
+      seeAlso: ["fms.section.availability"],
+    },
   },
   {
     key: "dashboard.crewSearch",
