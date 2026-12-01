@@ -62,6 +62,13 @@ const entries: HelpEntry[] = [
     version: 1,
   },
   {
+    key: "books.business.vatScheme",
+    scope: "field",
+    body: "Your VAT scheme decides when VAT is due and which costs you can reclaim; your quarter pattern is on your VAT registration certificate.",
+    audience: ["freelancer"],
+    version: 1,
+  },
+  {
     key: "books.business.utr",
     scope: "field",
     body: "Your ten-digit Unique Taxpayer Reference from HMRC, printed on your invoices and the workbook.",
