@@ -31,14 +31,21 @@ const entries: HelpEntry[] = [
     version: 1,
   },
 
-  // ── Your business (Overview) ───────────────────────────────────────────────
+  // ── My Business ────────────────────────────────────────────────────────────
   {
     key: "books.business.details",
     scope: "field",
-    title: "Your business",
-    body: "Entered once and used on every invoice and on the workbook you send your accountant.",
+    title: "Business details",
+    body: "Entered once, in My Business, and used on every invoice and on the workbook you send your accountant.",
     audience: ["freelancer"],
-    version: 1,
+    version: 2,
+    detail: {
+      manualOrder: 10,
+      paragraphs: [
+        "Your trading name and address go at the top of every invoice, so you can't raise one until they're in. Until then the Overview shows an orange prompt that brings you here.",
+        "Your UTR and company number are printed on invoices and on the year-end workbook. Turn on VAT registered and add your VAT number and the rate you charge to add VAT to every new invoice.",
+      ],
+    },
   },
   {
     key: "books.business.snapshot",
@@ -280,13 +287,13 @@ const entries: HelpEntry[] = [
     key: "books.invoices.settings",
     scope: "feature",
     title: "Invoice settings",
-    body: "Set your trading name, bank details and VAT number once — they appear on every invoice you create.",
+    body: "Your bank details, numbering, payment terms, logo and footer are set once in My Business and used on every invoice you create.",
     audience: ["freelancer"],
     priority: 10,
     oncePerUser: true,
     minVisits: 1,
     maxVisits: 6,
-    version: 1,
+    version: 2,
   },
   {
     key: "books.invoices.download",
@@ -345,6 +352,22 @@ const entries: HelpEntry[] = [
     minVisits: 1,
     maxVisits: 8,
     version: 1,
+    detail: {
+      paragraphs: [
+        "My Business is where you set your business up, once. It has three parts, with links at the top to jump between them.",
+        "Business details: who you are on every invoice, your UTR and company number, and whether you're VAT registered.",
+        "Tax settings: your VAT scheme and quarters (if you're VAT registered), and the details the tax estimate on the Overview uses, such as other income, student loan and pension contributions.",
+        "Invoice template: your bank details, how invoices are numbered, your payment terms, your logo and a footer note.",
+        "Each part saves on its own. Changes apply to new invoices; invoices already issued keep the details they were sent with.",
+      ],
+      canDo: [
+        "Add or change your trading name, address and contact details",
+        "Turn VAT registration on or off and choose your VAT scheme",
+        "Set your bank details, invoice prefix and payment terms",
+        "Upload a logo for your invoices",
+      ],
+      seeAlso: ["books.section.invoices", "books.section.overview"],
+    },
   },
   {
     key: "books.nav.mobile",

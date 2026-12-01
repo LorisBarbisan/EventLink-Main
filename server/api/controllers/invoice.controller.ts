@@ -231,9 +231,9 @@ export async function getBlankTemplate(req: Request, res: Response) {
   const format = (req.query.format as string) === "doc" ? "doc" : "pdf";
   const profile = await storage.getBillingProfile(user.id);
   if (!profile) {
-    return res
-      .status(400)
-      .json({ error: "Set up your billing profile before downloading a template" });
+    return res.status(400).json({
+      error: "Add your business details in Books → My Business before downloading a template",
+    });
   }
   if (format === "doc") {
     const docxBuffer = await renderBlankTemplateDoc(profile);
@@ -340,7 +340,7 @@ export async function createInvoiceFromBooking(req: Request, res: Response) {
 
     if (!billingProfile) {
       return res.status(422).json({
-        error: "Please set up your billing profile before creating an invoice",
+        error: "Add your business details in Books → My Business before creating an invoice",
         code: "NO_BILLING_PROFILE",
       });
     }
@@ -471,9 +471,10 @@ export async function createBlankInvoice(req: Request, res: Response) {
     const user = (req as any).user;
     const billingProfile = await storage.getBillingProfile(user.id);
     if (!billingProfile) {
-      return res
-        .status(422)
-        .json({ error: "Please set up your billing profile first", code: "NO_BILLING_PROFILE" });
+      return res.status(422).json({
+        error: "Add your business details in Books → My Business first",
+        code: "NO_BILLING_PROFILE",
+      });
     }
 
     const today = ukToday();
