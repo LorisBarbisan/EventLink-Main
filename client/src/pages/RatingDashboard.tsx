@@ -1,5 +1,4 @@
 import { Layout } from "@/components/Layout";
-import { StarRating } from "@/components/StarRating";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -108,10 +107,7 @@ export function RatingDashboard() {
             <CardContent>
               <div className="flex items-center space-x-2">
                 {averageRating && averageRating.count > 0 ? (
-                  <>
-                    <div className="text-2xl font-bold">{averageRating.average}</div>
-                    <StarRating rating={Math.round(averageRating.average)} readonly size="sm" />
-                  </>
+                  <div className="text-2xl font-bold">{averageRating.average}/5</div>
                 ) : (
                   <div className="text-2xl font-bold text-muted-foreground">-</div>
                 )}
@@ -141,10 +137,7 @@ export function RatingDashboard() {
             <CardContent>
               <div className="flex items-center space-x-2">
                 {ratings.length > 0 ? (
-                  <>
-                    <div className="text-2xl font-bold">{ratings[0].rating}</div>
-                    <StarRating rating={ratings[0].rating} readonly size="sm" />
-                  </>
+                  <div className="text-2xl font-bold">{ratings[0].rating}/5</div>
                 ) : (
                   <div className="text-2xl font-bold text-muted-foreground">-</div>
                 )}
@@ -187,7 +180,6 @@ export function RatingDashboard() {
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <div className="mb-2 flex items-center gap-3">
-                          <StarRating rating={rating.rating} readonly size="sm" />
                           <Badge variant="outline">{rating.rating}/5</Badge>
                         </div>
 

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { profileFont, PROFILE_FONTS } from "./profile-fonts";
-import { DEFAULT_SECTIONS, reconcileSectionOrder } from "./profile-sections";
+import {
+  DEFAULT_SECTIONS,
+  reconcileSectionOrder,
+  visibleProfileSections,
+} from "./profile-sections";
 
 describe("reconcileSectionOrder", () => {
   it("uses the default order when nothing is stored", () => {
@@ -37,6 +41,33 @@ describe("reconcileSectionOrder", () => {
 
   it("ignores a stored value that isn't a list", () => {
     expect(reconcileSectionOrder("about")).toEqual([...DEFAULT_SECTIONS]);
+  });
+});
+
+describe("visibleProfileSections", () => {
+  const order = reconcileSectionOrder(undefined); // default order
+
+  it("returns the whole order when nothing is hidden", () => {
+    expect(visibleProfileSections(order, undefined)).toEqual(order);
+    expect(visibleProfileSections(order, [])).toEqual(order);
+  });
+
+  it("removes hidden sections but keeps the order of the rest", () => {
+    expect(visibleProfileSections(order, ["references", "calendar"])).toEqual([
+      "about",
+      "documents",
+      "contacts",
+    ]);
+  });
+
+  it("ignores unknown or malformed hidden entries", () => {
+    expect(visibleProfileSections(order, ["files", 7, "about"])).toEqual([
+      "references",
+      "documents",
+      "contacts",
+      "calendar",
+    ]);
+    expect(visibleProfileSections(order, "about")).toEqual(order);
   });
 });
 

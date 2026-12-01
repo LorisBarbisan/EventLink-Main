@@ -14,7 +14,6 @@ import {
   ReferenceBadges,
 } from "@/components/ReferenceBadges";
 import { StandaloneRatingDialog } from "@/components/StandaloneRatingDialog";
-import { RatingDisplay, StarRating } from "@/components/StarRating";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,16 +40,16 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsPro } from "@/hooks/useIsPro";
 import QRCode from "qrcode";
-import {
-  useFreelancerAverageRating,
-  useFreelancerRatings,
-  useReportRating,
-} from "@/hooks/useRatings";
+import { useFreelancerRatings, useReportRating } from "@/hooks/useRatings";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { loadProfileFont } from "@/lib/load-profile-font";
 import { DEFAULT_FONT, isFontKey, profileFont } from "@shared/profile-fonts";
-import { reconcileSectionOrder, type ProfileSection } from "@shared/profile-sections";
+import {
+  reconcileSectionOrder,
+  visibleProfileSections,
+  type ProfileSection,
+} from "@shared/profile-sections";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import {
@@ -184,7 +183,6 @@ function FeaturedReviews({ freelancerId }: { freelancerId: number }) {
                             {rating.recruiter?.first_name || "Employer"}
                           </span>
                         </div>
-                        <StarRating rating={rating.rating} readonly size="sm" />
                       </div>
                       <div className="relative flex-1">
                         <Quote className="absolute -left-1 -top-1 h-4 w-4 text-muted-foreground/30" />
@@ -294,8 +292,6 @@ function ClientFeedbackSection({
     }
   };
 
-  const isEmployer = currentUser?.role === "recruiter" || currentUser?.role === "admin";
-
   const items = [
     ...ratings
       .filter((r: any) => r.review && r.review.trim())
@@ -382,7 +378,7 @@ function ClientFeedbackSection({
                           <p className="text-xs text-muted-foreground">
                             {format(new Date(d.created_at), "MMM yyyy")}
                           </p>
-                          {(isReview || isEmployer) && (
+                          {currentUser && (
                             <button
                               onClick={() =>
                                 isReview ? handleReviewReportClick(d.id) : setReportingRefId(d.id)
@@ -555,7 +551,6 @@ function ReferencesSection({
   });
 
   const withComments = references.filter((r: any) => r.comment);
-  const isEmployer = currentUser?.role === "recruiter" || currentUser?.role === "admin";
 
   if (isLoading || references.length === 0) return null;
 
@@ -612,7 +607,7 @@ function ReferencesSection({
                         <p className="text-xs text-muted-foreground">
                           {format(new Date(ref.created_at), "MMM yyyy")}
                         </p>
-                        {isEmployer && (
+                        {currentUser && (
                           <button
                             onClick={() => setReportingRefId(ref.id)}
                             className="flex items-center gap-0.5 text-xs text-gray-400 transition-colors hover:text-red-500"
@@ -824,9 +819,6 @@ export default function Profile() {
     },
   });
 
-  // Get rating data for freelancer profiles
-  const { data: averageRating } = useFreelancerAverageRating(freelancerProfile?.user_id || 0);
-
   // Get active jobs for recruiter profiles
   const { data: recruiterJobs = [] } = useQuery<any[]>({
     queryKey: ["/api/jobs/recruiter", profileUserId],
@@ -912,10 +904,17 @@ export default function Profile() {
   };
 
   // Profile theme
-  const profileTheme: { accent?: string; font?: string; section_order?: string[] } =
-    (freelancerProfile as any)?.profile_theme ?? {};
+  const profileTheme: {
+    accent?: string;
+    font?: string;
+    section_order?: string[];
+    hidden_sections?: string[];
+  } = (freelancerProfile as any)?.profile_theme ?? {};
   const themeAccent = profileTheme.accent ?? null;
-  const themeSections: TabId[] = reconcileSectionOrder(profileTheme.section_order);
+  const themeSections: TabId[] = visibleProfileSections(
+    reconcileSectionOrder(profileTheme.section_order),
+    profileTheme.hidden_sections
+  );
 
   // Inject Google Font if needed
   useEffect(() => {
@@ -1530,17 +1529,6 @@ export default function Profile() {
                           <Calendar className="h-4 w-4" />
                           {freelancerProfile?.experience_years} years experience
                         </div>
-                        {averageRating && (
-                          <div className="flex items-center gap-1">
-                            <Star className="h-4 w-4" />
-                            <RatingDisplay
-                              average={averageRating.average}
-                              count={averageRating.count}
-                              size="sm"
-                              showText={true}
-                            />
-                          </div>
-                        )}
                       </div>
                     </div>
 

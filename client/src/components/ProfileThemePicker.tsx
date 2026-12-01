@@ -1,8 +1,13 @@
 import { loadProfileFont } from "@/lib/load-profile-font";
 import { cn } from "@/lib/utils";
 import { FONT_KEYS, PROFILE_FONTS, profileFont, type FontKey } from "@shared/profile-fonts";
-import { reconcileSectionOrder, SECTION_LABELS } from "@shared/profile-sections";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import {
+  reconcileSectionOrder,
+  parseHiddenSections,
+  SECTION_LABELS,
+  type ProfileSection,
+} from "@shared/profile-sections";
+import { ChevronDown, ChevronUp, Eye, EyeOff } from "lucide-react";
 import { useEffect } from "react";
 
 export type { FontKey };
@@ -14,6 +19,8 @@ export interface ProfileTheme {
   button_text?: "auto" | "light" | "dark";
   font?: FontKey;
   section_order?: string[];
+  /** Sections the freelancer chose to hide from their public profile. */
+  hidden_sections?: string[];
   texture?: TextureKey;
 }
 
@@ -121,6 +128,14 @@ export function ProfileThemePicker({
     if (target < 0 || target >= next.length) return;
     [next[idx], next[target]] = [next[target], next[idx]];
     onChange({ ...theme, section_order: next });
+  };
+
+  const hiddenSections = parseHiddenSections(theme.hidden_sections);
+  const toggleHidden = (s: ProfileSection) => {
+    const next = new Set(hiddenSections);
+    if (next.has(s)) next.delete(s);
+    else next.add(s);
+    onChange({ ...theme, hidden_sections: [...next] });
   };
 
   // Texture CSS patterns (SVG data URIs)
@@ -288,25 +303,29 @@ export function ProfileThemePicker({
       </div>
 
       {/* Section order */}
-      <div>
+      <div className="max-w-md">
         <p className="mb-1 text-sm font-semibold">Section order</p>
         <p className="mb-3 text-xs text-muted-foreground">
-          This controls the order of tabs on your public profile.
+          This controls the order of tabs on your public profile. Hide any you don&rsquo;t want
+          shown.
         </p>
         <div className="space-y-1.5">
           {sections.map((s, i) => {
-            const hidden = s === "calendar" && !calendarPublic;
+            const calendarHidden = s === "calendar" && !calendarPublic;
+            const userHidden = hiddenSections.has(s);
+            const off = userHidden || calendarHidden;
             return (
               <div
                 key={s}
                 className={cn(
-                  "flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2",
-                  hidden && "border-dashed"
+                  "flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2",
+                  off && "border-dashed"
                 )}
               >
-                <span className={cn("flex-1 text-sm", hidden && "text-muted-foreground")}>
+                <span className={cn("flex-1 text-sm", off && "text-muted-foreground")}>
                   {SECTION_LABELS[s]}
-                  {hidden && (
+                  {userHidden && <span className="ml-2 text-xs text-muted-foreground">Hidden</span>}
+                  {calendarHidden && !userHidden && (
                     <span className="mt-0.5 block text-xs">
                       Shown only when your calendar is public.
                       {onMakeCalendarPublic && (
@@ -327,8 +346,20 @@ export function ProfileThemePicker({
                 </span>
                 <button
                   type="button"
+                  onClick={() => toggleHidden(s)}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  aria-label={
+                    userHidden ? `Show ${SECTION_LABELS[s]}` : `Hide ${SECTION_LABELS[s]}`
+                  }
+                  title={userHidden ? `Show ${SECTION_LABELS[s]}` : `Hide ${SECTION_LABELS[s]}`}
+                >
+                  {userHidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
                   onClick={() => moveSection(i, -1)}
                   disabled={i === 0}
+                  aria-label={`Move ${SECTION_LABELS[s]} up`}
                   className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
                 >
                   <ChevronUp className="h-4 w-4" />
@@ -337,6 +368,7 @@ export function ProfileThemePicker({
                   type="button"
                   onClick={() => moveSection(i, 1)}
                   disabled={i === sections.length - 1}
+                  aria-label={`Move ${SECTION_LABELS[s]} down`}
                   className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
                 >
                   <ChevronDown className="h-4 w-4" />

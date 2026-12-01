@@ -19,7 +19,7 @@ export function LiveNotificationPopups({ enabled = true }: LiveNotificationPopup
     if (!user?.id || !enabled) return;
 
     // Subscribe to WebSocket events
-    const unsubscribe = subscribe(data => {
+    const unsubscribe = subscribe((data) => {
       // Handle different types of real-time events
       switch (data.type) {
         case "new_message":
@@ -128,11 +128,9 @@ export function LiveNotificationPopups({ enabled = true }: LiveNotificationPopup
   };
 
   const showRatingReceivedPopup = (rating: any) => {
-    const stars = "⭐".repeat(rating.rating);
-
     toast({
-      title: `🌟 New ${rating.rating}-star rating received!`,
-      description: `${stars} You received a ${rating.rating}/5 star rating! ${rating.comment ? `"${rating.comment.substring(0, 80)}${rating.comment.length > 80 ? "..." : ""}"` : "Great work keeps building your reputation!"}`,
+      title: "🎉 New rating received!",
+      description: `An employer rated your recent work. ${rating.comment ? `"${rating.comment.substring(0, 80)}${rating.comment.length > 80 ? "..." : ""}"` : "Great work keeps building your reputation!"}`,
       duration: 10000, // Show longer for positive feedback
       className: "w-96 p-6", // Bigger notification
       action: (
