@@ -60,7 +60,7 @@ import {
   X,
 } from "lucide-react";
 import QRCode from "qrcode";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 // Books is fetched only when it's about to be shown — behind the same
 // useBooksAccess gate as the tab — so nobody who can't open it downloads it.
@@ -721,6 +721,52 @@ export default function SimplifiedFreelancerDashboard() {
     sendJobSlug ? `${window.location.origin}/send-job/${sendJobSlug}` : "";
 
   // Simplified notification check
+  // The account tabs, as data: one place to add, hide, label or badge a tab.
+  const accountTabs: Array<{
+    id: string;
+    label: string;
+    shown: boolean;
+    helpKey?: string;
+    badge?: number;
+    icon?: ReactNode;
+  }> = [
+    {
+      id: "books",
+      label: "Books",
+      shown: booksAccess.state !== "unavailable",
+      helpKey: "dashboard.tab.books",
+    },
+    { id: "profile", label: "Edit Profile", shown: true },
+    {
+      id: "jobs",
+      label: "My Applications",
+      shown: true,
+      helpKey: "dashboard.tab.freelancerApplications",
+      badge: roleSpecificCounts.applications || 0,
+    },
+    { id: "messages", label: "Messages", shown: true, badge: roleSpecificCounts.messages || 0 },
+    {
+      id: "bookings",
+      label: "Bookings",
+      shown: true,
+      helpKey: "dashboard.tab.pendingRatings",
+      badge: roleSpecificCounts.ratings || 0,
+    },
+    {
+      id: "references",
+      label: "References",
+      shown: true,
+      helpKey: "profile.references",
+      icon: <ShieldCheck className="h-4 w-4" />,
+    },
+    {
+      id: "posted-jobs",
+      label: "My Jobs",
+      shown: true,
+      helpKey: "dashboard.tab.freelancerPostedJobs",
+    },
+  ];
+
   return (
     <div className="container mx-auto min-w-0 max-w-full px-1 py-4 sm:px-6 sm:py-6">
       <div className="mb-4 px-3 sm:px-0">
@@ -897,36 +943,23 @@ export default function SimplifiedFreelancerDashboard() {
             </SelectContent>
           </Select>
         </div>
-        <TabsList className="hidden w-full grid-cols-4 sm:grid md:grid-cols-6">
-          {booksAccess.state !== "unavailable" && (
-            <TabsTrigger value="books" data-help="dashboard.tab.books">
-              Books
-            </TabsTrigger>
-          )}
-          <TabsTrigger value="profile">Edit Profile</TabsTrigger>
-          <TabsTrigger
-            value="jobs"
-            className="gap-2"
-            data-help="dashboard.tab.freelancerApplications"
-          >
-            My Applications
-            <TabBadge count={roleSpecificCounts.applications || 0} />
-          </TabsTrigger>
-          <TabsTrigger value="messages" className="gap-2">
-            Messages
-            <TabBadge count={roleSpecificCounts.messages || 0} />
-          </TabsTrigger>
-          <TabsTrigger value="bookings" className="gap-2" data-help="dashboard.tab.pendingRatings">
-            Bookings
-            <TabBadge count={roleSpecificCounts.ratings || 0} />
-          </TabsTrigger>
-          <TabsTrigger value="references" className="gap-2" data-help="profile.references">
-            <ShieldCheck className="h-4 w-4" />
-            References
-          </TabsTrigger>
-          <TabsTrigger value="posted-jobs" data-help="dashboard.tab.freelancerPostedJobs">
-            My Jobs
-          </TabsTrigger>
+        {/* sm and up: content-sized rounded buttons in a wrapping row. Still Radix
+            tabs underneath, so arrow keys, role="tab" and roving focus remain. */}
+        <TabsList className="hidden h-auto flex-wrap gap-2 overflow-visible rounded-none bg-transparent p-0 sm:flex">
+          {accountTabs
+            .filter((t) => t.shown)
+            .map((t) => (
+              <TabsTrigger
+                key={t.id}
+                value={t.id}
+                data-help={t.helpKey}
+                className="gap-2 rounded-lg border border-border bg-background px-4 py-2 text-foreground shadow-sm hover:bg-secondary data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow"
+              >
+                {t.icon}
+                {t.label}
+                {t.badge !== undefined && <TabBadge count={t.badge} />}
+              </TabsTrigger>
+            ))}
         </TabsList>
 
         {/* Profile Tab */}
