@@ -5,11 +5,30 @@ import "react-big-calendar/lib/css/react-big-calendar.css";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { Loader2 } from "lucide-react";
+import { Check, ChevronDown, Loader2, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import CalendarSyncPanel from "./CalendarSyncPanel";
 import { CalendarEventWrapper } from "./CalendarEventWrapper";
 import { EventDetailPanel } from "./EventDetailPanel";
 import { CancelBookingConfirmModal } from "./CancelBookingConfirmModal";
+
+// Distinct colours for crew overlay events (cycling if more than array length)
+const CREW_COLOURS = [
+  "#7C3AED", // violet
+  "#0891B2", // cyan
+  "#D97706", // amber
+  "#BE185D", // pink
+  "#059669", // emerald
+  "#DC2626", // red
+  "#1D4ED8", // blue
+  "#92400E", // brown
+];
 
 const locales = { "en-GB": enGB };
 const localizer = dateFnsLocalizer({ format, parse, startOfWeek, getDay, locales });
@@ -41,11 +60,29 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   const [detailOpen, setDetailOpen] = useState(false);
   const [cancelBooking, setCancelBooking] = useState<any>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [selectedCrewIds, setSelectedCrewIds] = useState<number[]>([]);
 
   const { data: calendarData = [], isLoading } = useQuery({
     queryKey: ["/api/bookings/calendar"],
     queryFn: () => apiRequest("/api/bookings/calendar"),
   });
+
+  const { data: crewList = [] } = useQuery<any[]>({
+    queryKey: ["/api/my-crew"],
+    queryFn: () => apiRequest("/api/my-crew"),
+  });
+
+  const { data: crewAvailability = [] } = useQuery<any[]>({
+    queryKey: ["/api/availability/crew"],
+    queryFn: () => apiRequest("/api/availability/crew"),
+    enabled: selectedCrewIds.length > 0,
+  });
+
+  const toggleCrewMember = (id: number) => {
+    setSelectedCrewIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
 
   // Listen for context menu custom events
   useEffect(() => {
@@ -65,7 +102,7 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
     };
   }, []);
 
-  const events = (calendarData as any[]).map((item) => {
+  const bookingEvents = (calendarData as any[]).map((item) => {
     if (item.calendarType === "job") {
       const dateStr = item.eventDate || item.event_date;
       return {
@@ -79,7 +116,6 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
         colour: JOB_COLOUR,
       };
     }
-    // booking
     return {
       id: `booking-${item.id}`,
       title: item.freelancerName || "Unnamed",
@@ -93,16 +129,51 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
     };
   });
 
+  // Build a stable colour map so each selected crew member keeps their colour
+  const crewColourMap = Object.fromEntries(
+    selectedCrewIds.map((id, i) => [id, CREW_COLOURS[i % CREW_COLOURS.length]])
+  );
+
+  const crewOverlayEvents =
+    selectedCrewIds.length > 0
+      ? (crewAvailability as any[])
+          .filter((row) => selectedCrewIds.includes(row.freelancerId ?? row.freelancer_id))
+          .map((row) => {
+            const fid = row.freelancerId ?? row.freelancer_id;
+            const member = (crewList as any[]).find((m) => m.id === fid);
+            const name = member
+              ? `${member.firstName ?? member.first_name ?? ""} ${member.lastName ?? member.last_name ?? ""}`.trim()
+              : `Crew #${fid}`;
+            return {
+              id: `crew-${fid}-${row.date}`,
+              title: `${name} — available`,
+              start: new Date(row.date),
+              end: new Date(row.date),
+              allDay: true,
+              resource: row,
+              calendarType: "crew",
+              colour: crewColourMap[fid] ?? "#7C3AED",
+            };
+          })
+      : [];
+
+  const events = [...bookingEvents, ...crewOverlayEvents];
+
   const eventStyleGetter = (event: any) => ({
     style: {
       backgroundColor: event.colour,
       borderRadius: "4px",
-      border: event.calendarType === "job" ? "2px dashed rgba(255,255,255,0.5)" : "none",
+      border:
+        event.calendarType === "job"
+          ? "2px dashed rgba(255,255,255,0.5)"
+          : event.calendarType === "crew"
+            ? "2px dotted rgba(255,255,255,0.7)"
+            : "none",
       color: "#ffffff",
       fontSize: "12px",
       padding: "2px 6px",
-      cursor: "pointer",
-      opacity: event.status === "cancelled" ? 0.5 : 1,
+      cursor: event.calendarType === "crew" ? "default" : "pointer",
+      opacity: event.status === "cancelled" ? 0.5 : event.calendarType === "crew" ? 0.75 : 1,
     },
   });
 
@@ -130,8 +201,73 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
     <div className="p-4">
       <CalendarSyncPanel />
       <div className="h-[700px]">
-        {/* Colour legend */}
-        <div className="mb-4 flex flex-wrap gap-3">
+        {/* Toolbar: crew overlay dropdown + colour legend */}
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          {/* Crew overlay selector */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="gap-2 text-xs">
+                <Users className="h-3.5 w-3.5" />
+                Overlay crew
+                {selectedCrewIds.length > 0 && (
+                  <span className="ml-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                    {selectedCrewIds.length}
+                  </span>
+                )}
+                <ChevronDown className="h-3 w-3 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-h-64 w-56 overflow-y-auto">
+              {(crewList as any[]).length === 0 ? (
+                <div className="px-3 py-2 text-xs text-muted-foreground">No crew members yet</div>
+              ) : (
+                (crewList as any[]).map((member: any) => {
+                  const id = member.id as number;
+                  const name =
+                    `${member.firstName ?? member.first_name ?? ""} ${member.lastName ?? member.last_name ?? ""}`.trim() ||
+                    `#${id}`;
+                  const selected = selectedCrewIds.includes(id);
+                  return (
+                    <DropdownMenuItem
+                      key={id}
+                      onSelect={(e) => {
+                        e.preventDefault();
+                        toggleCrewMember(id);
+                      }}
+                      className="gap-2"
+                    >
+                      <div
+                        className="h-3 w-3 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: selected
+                            ? (crewColourMap[id] ??
+                              CREW_COLOURS[selectedCrewIds.indexOf(id) % CREW_COLOURS.length])
+                            : "#d1d5db",
+                        }}
+                      />
+                      <span className="flex-1 truncate text-xs">{name}</span>
+                      {selected && <Check className="h-3 w-3 shrink-0 text-primary" />}
+                    </DropdownMenuItem>
+                  );
+                })
+              )}
+              {selectedCrewIds.length > 0 && (
+                <>
+                  <div className="my-1 border-t" />
+                  <DropdownMenuItem
+                    onSelect={(e) => {
+                      e.preventDefault();
+                      setSelectedCrewIds([]);
+                    }}
+                    className="text-xs text-muted-foreground"
+                  >
+                    Clear all
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
           <div className="flex items-center gap-1.5">
             <div
               className="h-3 w-3 rounded-sm border border-white/30"
@@ -177,7 +313,9 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
             tooltipAccessor={(event: any) =>
               event.calendarType === "job"
                 ? `Job: ${event.title}`
-                : `${event.title} — ${event.status}`
+                : event.calendarType === "crew"
+                  ? event.title
+                  : `${event.title} — ${event.status}`
             }
           />
         )}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { SiGoogle } from "react-icons/si";
-import { CalendarCheck, CalendarX, Mail, RefreshCw, Unplug } from "lucide-react";
+import { CalendarCheck, CalendarX, RefreshCw, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -22,7 +22,7 @@ import { PaywallModal } from "./PaywallModal";
 
 interface CalendarStatus {
   connected: boolean;
-  provider: "google" | "outlook" | null;
+  provider: "google" | null;
   connectedAt: string | null;
 }
 
@@ -60,12 +60,6 @@ export default function CalendarSyncPanel() {
       toast({
         title: "Google Calendar connected!",
         description: "Your Google Calendar is now linked to EventLink.",
-      });
-      queryClient.invalidateQueries({ queryKey: ["/api/calendar/status"] });
-    } else if (connected === "outlook") {
-      toast({
-        title: "Outlook Calendar connected!",
-        description: "Your Outlook Calendar is now linked to EventLink.",
       });
       queryClient.invalidateQueries({ queryKey: ["/api/calendar/status"] });
     } else if (error === "connect_failed") {
@@ -133,7 +127,7 @@ export default function CalendarSyncPanel() {
     );
   }
 
-  const providerLabel = status?.provider === "google" ? "Google Calendar" : "Outlook Calendar";
+  const providerLabel = "Google Calendar";
 
   return (
     <div className="mb-5 rounded-xl border border-gray-200 bg-white p-5">
@@ -229,7 +223,7 @@ export default function CalendarSyncPanel() {
             <div>
               <p className="text-sm font-semibold text-gray-900">Sync bookings to your calendar</p>
               <p className="text-xs text-gray-500">
-                Connect Google Calendar or Outlook to keep your schedule in sync.
+                Connect Google Calendar to keep your schedule in sync.
               </p>
             </div>
           </div>
@@ -262,21 +256,6 @@ export default function CalendarSyncPanel() {
             >
               <SiGoogle className="h-4 w-4 text-[#4285F4]" />
               Connect Google Calendar
-            </Button>
-            <Button
-              variant="outline"
-              className="gap-2 border-gray-300 text-sm hover:border-gray-400"
-              onClick={async () => {
-                if (!isSubscribed) {
-                  setPaywallOpen(true);
-                  return;
-                }
-                const data = await apiRequest("/api/calendar/outlook/connect");
-                if (data?.url) window.location.href = data.url;
-              }}
-            >
-              <Mail className="h-4 w-4 text-[#0078D4]" />
-              Connect Outlook Calendar
             </Button>
           </div>
         </div>
