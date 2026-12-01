@@ -82,6 +82,21 @@ import { KitTab } from "./KitTab";
 import { InvoicesTab, type InvoicePrefill, type InvoicePrefillLineItem } from "./InvoicesTab";
 import { CalendarTab } from "./CalendarTab";
 import { JobDetailDialog } from "./JobDetailDialog";
+import { BOOKS_SECTIONS, isBooksSection, type BooksSection } from "@/lib/books-nav";
+
+// Today's pill order, kept until the rail replaces the pill row.
+const PILL_ORDER: BooksSection[] = [
+  "overview",
+  "earnings",
+  "expenses",
+  "mileage",
+  "time",
+  "kit",
+  "calendar",
+  "invoices",
+  "clients",
+  "import",
+];
 import { ClientsTab } from "./ClientsTab";
 import { ImportWizard } from "./ImportWizard";
 import { RecentlyRemoved } from "./RecentlyRemoved";
@@ -4461,53 +4476,20 @@ export function BooksTab({ isUk = true }: { isUk?: boolean }) {
 
 function BooksTabInner() {
   const isUk = useBooksIsUk();
-  const initialSection = (() => {
+  const initialSection: BooksSection = (() => {
     const p = new URLSearchParams(window.location.search).get("section");
-    const valid = [
-      "overview",
-      "earnings",
-      "expenses",
-      "mileage",
-      "time",
-      "kit",
-      "calendar",
-      "invoices",
-      "clients",
-      "import",
-    ];
-    if (valid.includes(p ?? "")) return p as (typeof valid)[number];
+    if (isBooksSection(p)) return p;
     try {
       const saved = sessionStorage.getItem("booksTab.section");
-      if (saved && valid.includes(saved)) return saved as (typeof valid)[number];
+      if (isBooksSection(saved)) return saved;
     } catch {
       /* sessionStorage unavailable */
     }
-    return "overview" as (typeof valid)[number];
-  })() as
-    | "overview"
-    | "earnings"
-    | "expenses"
-    | "mileage"
-    | "time"
-    | "kit"
-    | "calendar"
-    | "invoices"
-    | "clients"
-    | "import";
+    return "overview";
+  })();
 
-  const [section, setSectionRaw] = useState<
-    | "overview"
-    | "earnings"
-    | "expenses"
-    | "mileage"
-    | "time"
-    | "kit"
-    | "calendar"
-    | "invoices"
-    | "clients"
-    | "import"
-  >(initialSection);
-  const setSection = (s: typeof section) => {
+  const [section, setSectionRaw] = useState<BooksSection>(initialSection);
+  const setSection = (s: BooksSection) => {
     try {
       sessionStorage.setItem("booksTab.section", s);
     } catch {
@@ -5226,76 +5208,19 @@ function BooksTabInner() {
   const sectionSwitcher = (
     <div className="flex items-center gap-2">
       <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-md border p-1 [&::-webkit-scrollbar]:hidden">
-        <button
-          data-help="books.section.overview"
-          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === "overview" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setSection("overview")}
-        >
-          Overview
-        </button>
-        <button
-          data-help="books.section.earnings"
-          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === "earnings" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setSection("earnings")}
-        >
-          Earnings
-        </button>
-        <button
-          data-help="books.section.expenses"
-          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === "expenses" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setSection("expenses")}
-        >
-          Expenses
-        </button>
-        <button
-          data-help="books.section.mileage"
-          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === "mileage" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setSection("mileage")}
-        >
-          Mileage
-        </button>
-        <button
-          data-help="books.section.time"
-          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === "time" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setSection("time")}
-        >
-          Time
-        </button>
-        <button
-          data-help="books.section.kit"
-          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === "kit" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setSection("kit")}
-        >
-          Kit register
-        </button>
-        <button
-          data-help="books.section.calendar"
-          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === "calendar" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setSection("calendar")}
-        >
-          Calendar
-        </button>
-        <button
-          data-help="books.section.invoices"
-          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === "invoices" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setSection("invoices")}
-        >
-          Invoices
-        </button>
-        <button
-          data-help="books.section.clients"
-          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === "clients" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setSection("clients")}
-        >
-          Clients
-        </button>
-        <button
-          data-help="books.section.import"
-          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === "import" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setSection("import")}
-        >
-          Import
-        </button>
+        {PILL_ORDER.map((id) => {
+          const def = BOOKS_SECTIONS.find((d) => d.id === id)!;
+          return (
+            <button
+              key={id}
+              data-help={def.help}
+              className={`rounded px-3 py-1 text-sm font-medium transition-colors ${section === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+              onClick={() => setSection(id)}
+            >
+              {def.label}
+            </button>
+          );
+        })}
       </div>
       <ManualToggle />
     </div>

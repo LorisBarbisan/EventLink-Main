@@ -726,7 +726,7 @@ export default function SimplifiedFreelancerDashboard() {
     id: string;
     label: string;
     shown: boolean;
-    helpKey?: string;
+    help?: string;
     badge?: number;
     icon?: ReactNode;
   }> = [
@@ -734,14 +734,14 @@ export default function SimplifiedFreelancerDashboard() {
       id: "books",
       label: "Books",
       shown: booksAccess.state !== "unavailable",
-      helpKey: "dashboard.tab.books",
+      help: "dashboard.tab.books",
     },
     { id: "profile", label: "Edit Profile", shown: true },
     {
       id: "jobs",
       label: "My Applications",
       shown: true,
-      helpKey: "dashboard.tab.freelancerApplications",
+      help: "dashboard.tab.freelancerApplications",
       badge: roleSpecificCounts.applications || 0,
     },
     { id: "messages", label: "Messages", shown: true, badge: roleSpecificCounts.messages || 0 },
@@ -749,21 +749,21 @@ export default function SimplifiedFreelancerDashboard() {
       id: "bookings",
       label: "Bookings",
       shown: true,
-      helpKey: "dashboard.tab.pendingRatings",
+      help: "dashboard.tab.pendingRatings",
       badge: roleSpecificCounts.ratings || 0,
     },
     {
       id: "references",
       label: "References",
       shown: true,
-      helpKey: "profile.references",
+      help: "profile.references",
       icon: <ShieldCheck className="h-4 w-4" />,
     },
     {
       id: "posted-jobs",
       label: "My Jobs",
       shown: true,
-      helpKey: "dashboard.tab.freelancerPostedJobs",
+      help: "dashboard.tab.freelancerPostedJobs",
     },
   ];
 
@@ -952,7 +952,7 @@ export default function SimplifiedFreelancerDashboard() {
               <TabsTrigger
                 key={t.id}
                 value={t.id}
-                data-help={t.helpKey}
+                data-help={t.help}
                 className="gap-2 rounded-lg border border-border bg-background px-4 py-2 text-foreground shadow-sm hover:bg-secondary data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow"
               >
                 {t.icon}
