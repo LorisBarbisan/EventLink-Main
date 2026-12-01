@@ -52,12 +52,20 @@ const patterns = [
   /<Help\b[^>]*?\bk="([^"]+)"/g,
   /useHelp\(\s*"([^"]+)"\s*\)/g,
 ];
+// Keys declared as data — { help: "…" } — and applied as data-help={x.help}.
+// Same rule as client/src/lib/help-coverage.test.ts: counted only from a file
+// that renders data-help from a .help property, or from the Books nav model
+// that BooksTab renders that way.
+const dataHelp = /\bhelp:\s*"([^"]+)"/g;
+const rendersDataHelp = (text, file) =>
+  /data-help=\{[A-Za-z_$][\w$]*\.help\}/.test(text) || file.endsWith("books-nav.ts");
 
 const missing = [];
 const usedKeys = new Set();
 for (const file of walk(CLIENT_SRC)) {
   const text = readFileSync(file, "utf8");
-  for (const re of patterns) {
+  const filePatterns = rendersDataHelp(text, file) ? [...patterns, dataHelp] : patterns;
+  for (const re of filePatterns) {
     for (const m of text.matchAll(re)) {
       const key = m[1];
       // Skip non-literal matches: template expressions (`${key}`) and doc
@@ -74,7 +82,12 @@ for (const file of walk(CLIENT_SRC)) {
 
 // 3. Report orphan registry entries (informational, non-fatal).
 const orphans = [...registryKeys].filter(
-  (k) => !usedKeys.has(k) && !k.startsWith("form.") && !k.startsWith("dashboard.") && !k.startsWith("jobs.") && !k.startsWith("profile.")
+  (k) =>
+    !usedKeys.has(k) &&
+    !k.startsWith("form.") &&
+    !k.startsWith("dashboard.") &&
+    !k.startsWith("jobs.") &&
+    !k.startsWith("profile.")
 );
 
 if (missing.length > 0) {
@@ -84,8 +97,12 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-console.log(`✅ help-key-check: ${usedKeys.size} referenced key(s) all resolve. ${registryKeys.size} in registry.`);
+console.log(
+  `✅ help-key-check: ${usedKeys.size} referenced key(s) all resolve. ${registryKeys.size} in registry.`
+);
 if (orphans.length > 0) {
-  console.log(`ℹ️  ${orphans.length} registry key(s) not referenced by an explicit wrapper (may be form/discovery keys).`);
+  console.log(
+    `ℹ️  ${orphans.length} registry key(s) not referenced by an explicit wrapper (may be form/discovery keys).`
+  );
 }
 process.exit(0);

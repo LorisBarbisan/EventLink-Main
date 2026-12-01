@@ -328,6 +328,18 @@ const entries: HelpEntry[] = [
     version: 1,
   },
   {
+    key: "books.section.business",
+    scope: "feature",
+    title: "My Business",
+    body: "Everything that sets your business up in one place: your details, your tax position and how your invoices look.",
+    audience: ["freelancer"],
+    priority: 7,
+    oncePerUser: true,
+    minVisits: 1,
+    maxVisits: 8,
+    version: 1,
+  },
+  {
     key: "books.section.import",
     scope: "feature",
     title: "Import",
