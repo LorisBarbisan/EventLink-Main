@@ -1378,7 +1378,11 @@ export function InvoicesTab({
     },
     onError: (err: any) => {
       const msg: string = err?.message ?? "";
-      if (msg.includes("billing profile") || msg.includes("NO_BILLING_PROFILE")) {
+      if (
+        msg.includes("My Business") ||
+        msg.includes("billing profile") ||
+        msg.includes("NO_BILLING_PROFILE")
+      ) {
         askForBusinessDetails();
       } else {
         toast({ title: "Could not create invoice", variant: "destructive" });
