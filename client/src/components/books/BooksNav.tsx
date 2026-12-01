@@ -31,15 +31,40 @@ const ITEM_HINT: Partial<Record<BooksSection, string>> = {
  * URL changes on activation. Up/Down move between items, Home/End jump to the
  * ends; group headings are skipped because only the buttons take focus.
  */
+/** Two looks for the same list: the navy rail, and the light phone sheet. */
+const TONES = {
+  navy: {
+    group: "border-white/10",
+    heading: "text-orange-300",
+    rule: "bg-white/15",
+    nested: "ml-3 border-l border-white/15 pl-2",
+    item: "text-white/90 hover:bg-white/10 hover:text-white",
+    hint: "text-white/55",
+    ring: "focus-visible:ring-white focus-visible:ring-offset-[#192743]",
+  },
+  light: {
+    group: "border-border",
+    heading: "text-primary",
+    rule: "bg-border",
+    nested: "ml-3 border-l border-border pl-2",
+    item: "text-foreground hover:bg-secondary",
+    hint: "text-muted-foreground",
+    ring: "focus-visible:ring-ring focus-visible:ring-offset-background",
+  },
+} as const;
+
 function SectionList({
   section,
   onSelect,
   idPrefix,
+  tone = "light",
 }: {
   section: BooksSection;
   onSelect: (id: BooksSection) => void;
   idPrefix: string;
+  tone?: keyof typeof TONES;
 }) {
+  const t = TONES[tone];
   const listRef = useRef<HTMLDivElement>(null);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -63,23 +88,31 @@ function SectionList({
     // The handler only moves focus between the buttons inside; the buttons are
     // the interactive elements.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div ref={listRef} className="space-y-4" onKeyDown={onKeyDown}>
+    <div ref={listRef} className="space-y-3" onKeyDown={onKeyDown}>
       {BOOKS_GROUPS.map((group) => {
         const items = sectionsInGroup(group.id);
         if (items.length === 0) return null;
         const headingId = `${idPrefix}-group-${group.id}`;
         const isUtility = group.id === "utility";
+        const grouped = !!group.heading;
         return (
-          <div key={group.id} className={isUtility ? "border-t pt-3" : undefined}>
-            {group.heading && (
-              <h3
-                id={headingId}
-                className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
-              >
-                {group.heading}
-              </h3>
+          <div key={group.id} className={isUtility ? `border-t pt-3 ${t.group}` : undefined}>
+            {grouped && (
+              // A section label, not a page: small, accent-coloured, with a rule
+              <div className="mb-1 flex items-center gap-2 px-3 pt-1">
+                <h3
+                  id={headingId}
+                  className={`shrink-0 text-[10.5px] font-bold uppercase tracking-[0.14em] ${t.heading}`}
+                >
+                  {group.heading}
+                </h3>
+                <span aria-hidden="true" className={`h-px flex-1 ${t.rule}`} />
+              </div>
             )}
-            <ul className="space-y-0.5" aria-labelledby={group.heading ? headingId : undefined}>
+            <ul
+              className={`space-y-0.5 ${grouped ? t.nested : ""}`}
+              aria-labelledby={grouped ? headingId : undefined}
+            >
               {items.map((item) => {
                 const active = item.id === section;
                 const hint = ITEM_HINT[item.id];
@@ -91,17 +124,15 @@ function SectionList({
                       data-help={item.help}
                       aria-current={active ? "page" : undefined}
                       onClick={() => onSelect(item.id)}
-                      className={`w-full rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
-                        active
-                          ? "bg-primary text-primary-foreground shadow-sm"
-                          : "text-foreground hover:bg-secondary"
+                      className={`w-full rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${t.ring} ${
+                        active ? "bg-primary text-primary-foreground shadow-sm" : t.item
                       }`}
                     >
-                      <span className="block">{item.label}</span>
+                      <span className="block leading-5">{item.label}</span>
                       {hint && (
                         <span
-                          className={`block text-[11px] font-normal ${
-                            active ? "text-primary-foreground/85" : "text-muted-foreground"
+                          className={`block text-[11px] font-normal leading-4 ${
+                            active ? "text-primary-foreground/85" : t.hint
                           }`}
                         >
                           {hint}
@@ -119,7 +150,11 @@ function SectionList({
   );
 }
 
-/** The rail beside the content, lg and up. Scrolls with the page. */
+/**
+ * The rail beside the content, lg and up: a rounded navy panel in the header's
+ * colour. Tips and How to sit just below it, where their light controls read
+ * clearly. Scrolls with the page.
+ */
 export function BooksRail({
   section,
   onSelect,
@@ -128,12 +163,20 @@ export function BooksRail({
   onSelect: (id: BooksSection) => void;
 }) {
   return (
-    <nav aria-label="Books sections" className="space-y-4">
-      <SectionList section={section} onSelect={onSelect} idPrefix="books-rail" />
-      <div className="border-t px-1 pt-3">
+    <div className="space-y-3">
+      <nav
+        aria-label="Books sections"
+        className="rounded-2xl bg-[#192743] p-3 shadow-lg ring-1 ring-black/5 dark:ring-white/10"
+      >
+        <p className="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-[0.14em] text-white/60">
+          Books
+        </p>
+        <SectionList section={section} onSelect={onSelect} idPrefix="books-rail" tone="navy" />
+      </nav>
+      <div className="px-1">
         <ManualToggle />
       </div>
-    </nav>
+    </div>
   );
 }
 
