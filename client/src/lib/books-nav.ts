@@ -40,7 +40,8 @@ export const BOOKS_GROUPS: ReadonlyArray<{ id: BooksGroup; heading: string | nul
   { id: "in", heading: "Money in" },
   { id: "out", heading: "Money out" },
   { id: "records", heading: "Records" },
-  { id: "business", heading: "My Business" },
+  // One item, labelled "My Business" — a heading of the same name would repeat it
+  { id: "business", heading: null },
   { id: "utility", heading: null },
 ];
 
