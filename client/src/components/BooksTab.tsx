@@ -4474,6 +4474,27 @@ export function BooksTab({ isUk = true }: { isUk?: boolean }) {
   );
 }
 
+/**
+ * The one shell every Books section renders inside: the section navigation and
+ * the section's content. Layout changes to the navigation happen here only.
+ */
+function BooksLayout({
+  nav,
+  className = "space-y-4",
+  children,
+}: {
+  nav: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={className}>
+      {nav}
+      {children}
+    </div>
+  );
+}
+
 function BooksTabInner() {
   const isUk = useBooksIsUk();
   const initialSection: BooksSection = (() => {
@@ -5228,8 +5249,7 @@ function BooksTabInner() {
 
   if (section === "overview") {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         <OverviewSection
           onShowOtherCurrency={(kind) => {
             if (kind === "earnings") {
@@ -5241,43 +5261,39 @@ function BooksTabInner() {
             }
           }}
         />
-      </div>
+      </BooksLayout>
     );
   }
 
   if (section === "expenses") {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         <ExpensesSection key={expensesCurrency} initialCurrency={expensesCurrency} />
-      </div>
+      </BooksLayout>
     );
   }
 
   if (section === "mileage") {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         <MileageSection />
-      </div>
+      </BooksLayout>
     );
   }
 
   if (section === "time") {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         <TimeSection />
-      </div>
+      </BooksLayout>
     );
   }
 
   if (section === "kit") {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         <KitTab />
-      </div>
+      </BooksLayout>
     );
   }
 
@@ -5359,37 +5375,33 @@ function BooksTabInner() {
 
   if (section === "calendar") {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         <CalendarTab onJobDetail={(entryId) => setJobDetailEntryId(entryId)} />
         {jobDialogs}
-      </div>
+      </BooksLayout>
     );
   }
 
   if (section === "clients") {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         <ClientsTab />
-      </div>
+      </BooksLayout>
     );
   }
 
   if (section === "import") {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         <ImportWizard />
         <StartAgainCard />
-      </div>
+      </BooksLayout>
     );
   }
 
   if (section === "invoices") {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         <InvoicesTab
           prefillBooking={invoicePrefill}
           key={
@@ -5398,35 +5410,33 @@ function BooksTabInner() {
               : "invoices"
           }
         />
-      </div>
+      </BooksLayout>
     );
   }
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         {[1, 2, 3].map((i) => (
           <div key={i} className="animate-pulse rounded-lg border p-4">
             <div className="mb-2 h-4 w-1/3 rounded bg-muted" />
             <div className="h-3 w-1/2 rounded bg-muted" />
           </div>
         ))}
-      </div>
+      </BooksLayout>
     );
   }
 
   if (isError || !data) {
     return (
-      <div className="space-y-4">
-        {sectionSwitcher}
+      <BooksLayout nav={sectionSwitcher}>
         <Card>
           <CardContent className="py-8 text-center">
             <AlertCircle className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">Could not load earnings data.</p>
           </CardContent>
         </Card>
-      </div>
+      </BooksLayout>
     );
   }
 
@@ -5434,9 +5444,7 @@ function BooksTabInner() {
   const netPence = summary.total_pence - summary.deductions_pence;
 
   return (
-    <div className="space-y-6">
-      {sectionSwitcher}
-
+    <BooksLayout nav={sectionSwitcher} className="space-y-6">
       {/* ── Section 1: This tax year ── */}
       <Card className="overflow-hidden">
         <div className="bg-blue-600 px-5 py-3 dark:bg-blue-800">
@@ -6195,6 +6203,6 @@ function BooksTabInner() {
         </DialogContent>
       </Dialog>
       <RecentlyRemoved table="earnings" />
-    </div>
+    </BooksLayout>
   );
 }
