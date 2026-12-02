@@ -616,9 +616,9 @@ function FreelancerProfileView({ profile }: { profile: FreelancerProfile }) {
         </div>
       </div>
       <Separator />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-muted-foreground" />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span>{[profile.location, profile.country].filter(Boolean).join(", ")}</span>
         </div>
       </div>
