@@ -9,10 +9,40 @@ export const stripe = new Stripe(stripeKey ?? "sk_test_disabled", {
   apiVersion: "2026-08-26.dahlia",
 });
 
-const PRICE_IDS = {
-  pro: process.env.STRIPE_PRO_PRICE_ID ?? "",
-  teams: process.env.STRIPE_TEAMS_PRICE_ID ?? "",
-};
+export type FmsTier = "pro" | "teams";
+export type BillingInterval = "month" | "year";
+
+export const FMS_TIERS: FmsTier[] = ["pro", "teams"];
+export const BILLING_INTERVALS: BillingInterval[] = ["month", "year"];
+
+/** First non-empty environment variable from the names given. */
+function envPrice(...names: string[]): string {
+  for (const name of names) {
+    const value = process.env[name];
+    if (value && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+/**
+ * Stripe price ids, by tier and billing interval.
+ *
+ * The monthly ids fall back to the original single-interval variable names so
+ * that an environment configured before yearly billing existed keeps working.
+ * Read on each call rather than at module load so tests can set the variables.
+ */
+function priceIds(): Record<FmsTier, Record<BillingInterval, string>> {
+  return {
+    pro: {
+      month: envPrice("STRIPE_PRO_PRICE_ID_MONTHLY", "STRIPE_PRO_PRICE_ID"),
+      year: envPrice("STRIPE_PRO_PRICE_ID_YEARLY"),
+    },
+    teams: {
+      month: envPrice("STRIPE_TEAMS_PRICE_ID_MONTHLY", "STRIPE_TEAMS_PRICE_ID"),
+      year: envPrice("STRIPE_TEAMS_PRICE_ID_YEARLY"),
+    },
+  };
+}
 
 export async function getOrCreateStripeCustomer(
   employerId: number,
@@ -34,11 +64,14 @@ export async function createCheckoutSession(
   employerId: number,
   email: string,
   name: string,
-  tier: "pro" | "teams"
+  tier: FmsTier,
+  interval: BillingInterval = "month"
 ): Promise<string> {
   const customerId = await getOrCreateStripeCustomer(employerId, email, name);
-  const priceId = PRICE_IDS[tier];
-  if (!priceId) throw new Error(`Price ID not configured for tier: ${tier}`);
+  const priceId = priceIds()[tier][interval];
+  if (!priceId) {
+    throw new Error(`Price ID not configured for ${tier} billed by ${interval}`);
+  }
   const session = await stripe.checkout.sessions.create({
     customer: customerId,
     mode: "subscription",
@@ -46,11 +79,11 @@ export async function createCheckoutSession(
     line_items: [{ price: priceId, quantity: 1 }],
     subscription_data: {
       trial_period_days: 14,
-      metadata: { employerId: String(employerId), tier },
+      metadata: { employerId: String(employerId), tier, interval },
     },
     success_url: `${process.env.APP_URL}/dashboard?tab=billing&subscribed=true`,
     cancel_url: `${process.env.APP_URL}/pricing?cancelled=true`,
-    metadata: { employerId: String(employerId), tier },
+    metadata: { employerId: String(employerId), tier, interval },
   });
   if (!session.url) throw new Error("No checkout URL returned from Stripe");
   return session.url;
@@ -64,7 +97,25 @@ export async function createPortalSession(stripeCustomerId: string): Promise<str
   return session.url;
 }
 
-export function getTierFromPriceId(priceId: string): "pro" | "teams" {
-  if (priceId === PRICE_IDS.teams) return "teams";
-  return "pro";
+/**
+ * Resolve a Stripe price id to the tier and interval it represents.
+ *
+ * Returns null when the id matches nothing configured. Callers must treat null
+ * as "unknown" and fall back to the least generous plan — never guess upward.
+ * Only non-empty, configured ids can match, so an unset environment variable
+ * can no longer be matched by an empty price id.
+ */
+export function resolvePlan(
+  priceId: string | null | undefined
+): { tier: FmsTier; interval: BillingInterval } | null {
+  const id = (priceId ?? "").trim();
+  if (!id) return null;
+  const ids = priceIds();
+  for (const tier of FMS_TIERS) {
+    for (const interval of BILLING_INTERVALS) {
+      const configured = ids[tier][interval];
+      if (configured && configured === id) return { tier, interval };
+    }
+  }
+  return null;
 }

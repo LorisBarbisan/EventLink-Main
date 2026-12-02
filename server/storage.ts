@@ -146,20 +146,20 @@ import {
   briefs,
   brief_attachments,
   brief_templates,
-  fms_invoices,
-  fms_invoice_line_items,
-  type FmsInvoice,
-  type FmsInvoiceLineItem,
-  quotes,
-  quote_line_items,
-  type QuoteLineItem,
+  fms_invoices as _fms_invoices,
+  fms_invoice_line_items as _fms_invoice_line_items,
+  type FmsInvoice as _FmsInvoice,
+  type FmsInvoiceLineItem as _FmsInvoiceLineItem,
+  quotes as _quotes,
+  quote_line_items as _quote_line_items,
+  type QuoteLineItem as _QuoteLineItem,
   team_delegate_access,
   type TeamDelegateAccess,
   subscriptions,
   team_accounts,
   type TeamAccount,
   bookingStatusHistory,
-  type BookingStatusHistory,
+  type BookingStatusHistory as _BookingStatusHistory,
   freelancer_date_availability,
   type FreelancerDateAvailability,
 } from "@shared/schema";
@@ -9166,29 +9166,37 @@ export class DatabaseStorage implements IStorage {
     stripeCustomerId: string;
     stripeSubscriptionId?: string;
     tier?: "pro" | "teams";
+    interval?: "month" | "year";
     status: "trialing" | "active" | "past_due" | "canceled" | "incomplete";
     trialEndsAt?: Date | null;
     currentPeriodEnd?: Date | null;
     cancelAtPeriodEnd?: boolean;
   }) {
+    // Only overwrite the plan when the caller actually knows it. The
+    // cancellation path does not pass tier or interval, and must not silently
+    // rewrite a Teams-yearly subscriber as Pro-monthly on the way out.
+    const set: Record<string, unknown> = {
+      stripeCustomerId: data.stripeCustomerId,
+      stripeSubscriptionId: data.stripeSubscriptionId ?? null,
+      status: data.status,
+      trialEndsAt: data.trialEndsAt ?? null,
+      currentPeriodEnd: data.currentPeriodEnd ?? null,
+      cancelAtPeriodEnd: data.cancelAtPeriodEnd ?? false,
+      updatedAt: new Date(),
+    };
+    if (data.tier) set.tier = data.tier;
+    if (data.interval) set.interval = data.interval;
+
     await db
       .insert(subscriptions)
       .values({
         ...data,
         tier: data.tier ?? "pro",
+        interval: data.interval ?? "month",
       })
       .onConflictDoUpdate({
         target: subscriptions.employerId,
-        set: {
-          stripeCustomerId: data.stripeCustomerId,
-          stripeSubscriptionId: data.stripeSubscriptionId ?? null,
-          tier: data.tier ?? "pro",
-          status: data.status,
-          trialEndsAt: data.trialEndsAt ?? null,
-          currentPeriodEnd: data.currentPeriodEnd ?? null,
-          cancelAtPeriodEnd: data.cancelAtPeriodEnd ?? false,
-          updatedAt: new Date(),
-        },
+        set,
       });
   }
 
