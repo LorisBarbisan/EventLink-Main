@@ -71,6 +71,7 @@ export const getSubscriptionStatus = async (req: Request, res: Response) => {
       trialEndsAt: sub.trialEndsAt,
       currentPeriodEnd: sub.currentPeriodEnd,
       cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+      pastDueSince: sub.pastDueSince,
     });
   } catch (err: any) {
     console.error("getSubscriptionStatus error:", err.message);
@@ -157,6 +158,8 @@ export const handleWebhook = async (req: Request, res: Response) => {
             employerId: existing.employerId,
             stripeCustomerId: customerId,
             status: "past_due",
+            // Only stamp the time on the first failure; don't reset the clock on retries
+            pastDueSince: existing.pastDueSince ?? new Date(),
           });
         }
         break;
@@ -170,6 +173,7 @@ export const handleWebhook = async (req: Request, res: Response) => {
             employerId: existing.employerId,
             stripeCustomerId: customerId,
             status: "active",
+            pastDueSince: null,
           });
         }
         break;

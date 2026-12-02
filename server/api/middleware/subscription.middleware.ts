@@ -14,7 +14,13 @@ export const requireFmsAccess =
       const sub = await storage.getSubscription(employerId);
       const isActive = sub?.status === "active" || sub?.status === "trialing";
 
-      if (!isActive) {
+      // Allow past_due subscribers a 14-day grace window before cutting access
+      const inGrace =
+        sub?.status === "past_due" &&
+        sub.pastDueSince != null &&
+        Date.now() - new Date(sub.pastDueSince).getTime() < 14 * 24 * 60 * 60 * 1000;
+
+      if (!isActive && !inGrace) {
         return res.status(403).json({
           error: "FMS_ACCESS_REQUIRED",
           message: "An active EventLink Pro or Teams subscription is required.",
