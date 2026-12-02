@@ -15,6 +15,8 @@ import {
   Loader2,
   FileText,
   ExternalLink,
+  ArrowRightLeft,
+  Ban,
 } from "lucide-react";
 import { planName, planPrice, intervalLabel } from "@/lib/fms-plans";
 
@@ -42,7 +44,7 @@ interface StripeInvoice {
 function formatDate(iso: string | number | null | undefined): string {
   if (!iso) return "";
   const d = typeof iso === "number" ? new Date(iso * 1000) : new Date(iso);
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 }
 
 function daysUntil(iso: string | null | undefined): number | null {
@@ -94,55 +96,51 @@ export function BillingPanel() {
     }
   }, [sub]);
 
-  const ManageButton = ({ label = "Manage Subscription" }: { label?: string }) => (
-    <Button
-      onClick={() => portalMutation.mutate()}
-      disabled={portalMutation.isPending}
-      variant="outline"
-    >
-      {portalMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-      {label}
-    </Button>
-  );
+  const openPortal = () => portalMutation.mutate();
+  const isPortalPending = portalMutation.isPending;
 
   const InvoiceHistory = () => {
     const invoices = invoiceData?.invoices ?? [];
     if (!invoices.length) return null;
     return (
       <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium">Payment History</CardTitle>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold text-foreground">Payment History</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2 pt-0">
-          {invoices.map((inv) => (
-            <div key={inv.id} className="flex items-center justify-between gap-2 text-sm">
-              <span className="text-muted-foreground">{formatDate(inv.date)}</span>
-              <span className="font-medium">{formatAmount(inv.amountPaid, inv.currency)}</span>
-              <span
-                className={
-                  inv.status === "paid"
-                    ? "text-green-600"
-                    : inv.status === "open"
-                      ? "text-amber-600"
-                      : "text-muted-foreground"
-                }
-              >
-                {inv.status ?? "—"}
-              </span>
-              {(inv.pdfUrl || inv.hostedUrl) && (
-                <a
-                  href={inv.pdfUrl ?? inv.hostedUrl ?? "#"}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ml-auto flex items-center gap-1 text-xs text-orange-500 hover:underline"
+        <CardContent className="pt-0">
+          <div className="divide-y divide-border">
+            {invoices.map((inv) => (
+              <div key={inv.id} className="flex items-center gap-3 py-3 text-sm">
+                <span className="w-28 shrink-0 text-muted-foreground">{formatDate(inv.date)}</span>
+                <span className="flex-1 font-medium">
+                  {formatAmount(inv.amountPaid, inv.currency)}
+                </span>
+                <span
+                  className={`text-xs font-medium capitalize ${
+                    inv.status === "paid"
+                      ? "text-green-600"
+                      : inv.status === "open"
+                        ? "text-amber-600"
+                        : "text-muted-foreground"
+                  }`}
                 >
-                  <FileText className="h-3 w-3" />
-                  PDF
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
-            </div>
-          ))}
+                  {inv.status ?? "—"}
+                </span>
+                {(inv.pdfUrl || inv.hostedUrl) && (
+                  <a
+                    href={inv.pdfUrl ?? inv.hostedUrl ?? "#"}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-1 text-xs text-orange-500 hover:underline"
+                  >
+                    <FileText className="h-3 w-3" />
+                    PDF
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
     );
@@ -150,136 +148,42 @@ export function BillingPanel() {
 
   if (isLoading) {
     return (
-      <Card>
-        <CardContent className="space-y-3 p-6">
-          <Skeleton className="h-6 w-48" />
-          <Skeleton className="h-4 w-72" />
-          <Skeleton className="h-9 w-40" />
-        </CardContent>
-      </Card>
+      <div className="space-y-4">
+        <Card>
+          <CardContent className="space-y-4 p-6">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-8 w-48" />
+            <Skeleton className="h-4 w-64" />
+            <div className="flex gap-2 pt-2">
+              <Skeleton className="h-9 w-36" />
+              <Skeleton className="h-9 w-36" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 
   // NOT SUBSCRIBED
   if (!sub || (!sub.subscribed && sub.status !== "past_due" && sub.status !== "canceled")) {
     return (
-      <Card>
-        <CardContent className="space-y-4 p-6 text-center">
-          <CreditCard className="mx-auto h-12 w-12 text-muted-foreground" />
-          <div>
-            <p className="text-lg font-semibold">
-              You&apos;re not currently subscribed to EventLink FMS
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Start your 14-day free trial to unlock all crew management features.
-            </p>
+      <Card className="overflow-hidden">
+        <div className="bg-gradient-to-br from-orange-50 to-amber-50 p-8 text-center dark:from-orange-950/20 dark:to-amber-950/20">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 dark:bg-orange-900/40">
+            <CreditCard className="h-7 w-7 text-orange-500" />
           </div>
+          <h3 className="text-lg font-semibold">No active subscription</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Start your 14-day free trial — no card required until the trial ends.
+          </p>
           <Button
             onClick={() => setLocation("/fms-pricing")}
-            className="bg-orange-500 hover:bg-orange-600"
+            className="mt-5 bg-orange-500 hover:bg-orange-600"
           >
-            Start Free Trial
+            View Plans &amp; Start Free Trial
           </Button>
-        </CardContent>
+        </div>
       </Card>
-    );
-  }
-
-  // TRIALING
-  if (sub.status === "trialing") {
-    const trialDays = daysUntil(sub.trialEndsAt);
-    const daysLabel =
-      trialDays === null
-        ? ""
-        : trialDays === 0
-          ? "ends today"
-          : `${trialDays} day${trialDays === 1 ? "" : "s"} left`;
-    return (
-      <div className="space-y-4">
-        <Card>
-          <CardContent className="space-y-4 p-6">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-green-600" />
-              <Badge className="border-0 bg-green-100 text-green-700">Free Trial Active</Badge>
-              {trialDays !== null && (
-                <Badge className="border-0 bg-blue-100 text-blue-700">{daysLabel}</Badge>
-              )}
-            </div>
-            <div>
-              <p className="font-semibold">
-                {planName(sub.tier)} trial — ends {formatDate(sub.trialEndsAt)}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                After this date your card will be charged {planPrice(sub.tier, sub.interval)}{" "}
-                {intervalLabel(sub.interval)}.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <ManageButton />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => portalMutation.mutate()}
-                disabled={portalMutation.isPending}
-              >
-                Change plan
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-        <InvoiceHistory />
-      </div>
-    );
-  }
-
-  // ACTIVE
-  if (sub.status === "active") {
-    return (
-      <div className="space-y-4">
-        <Card>
-          <CardContent className="space-y-4 p-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-green-600" />
-              <Badge className="border-0 bg-green-100 text-green-700">
-                {planName(sub.tier)} — {planPrice(sub.tier, sub.interval)}{" "}
-                {intervalLabel(sub.interval)}
-              </Badge>
-              {sub.cancelAtPeriodEnd && (
-                <Badge className="border-0 bg-amber-100 text-amber-700">
-                  Cancels {formatDate(sub.currentPeriodEnd)}
-                </Badge>
-              )}
-            </div>
-            {sub.cancelAtPeriodEnd ? (
-              <p className="text-sm text-muted-foreground">
-                Your subscription will not renew. You have full access until{" "}
-                {formatDate(sub.currentPeriodEnd)}.
-              </p>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Next billing date:{" "}
-                {sub.currentPeriodEnd ? (
-                  <strong>{formatDate(sub.currentPeriodEnd)}</strong>
-                ) : (
-                  <span className="italic">shown after next billing event</span>
-                )}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <ManageButton />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => portalMutation.mutate()}
-                disabled={portalMutation.isPending}
-              >
-                Change plan
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-        <InvoiceHistory />
-      </div>
     );
   }
 
@@ -292,36 +196,30 @@ export function BillingPanel() {
     );
     return (
       <div className="space-y-4">
-        <Card className="border-red-200">
-          <CardContent className="space-y-4 p-6">
+        <Card className="overflow-hidden border-red-200 dark:border-red-800">
+          <div className="bg-red-50 px-6 py-4 dark:bg-red-950/20">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-red-600" />
-              <Badge className="border-0 bg-red-100 text-red-700">Payment Failed</Badge>
+              <span className="font-semibold text-red-700 dark:text-red-400">Payment failed</span>
               {graceDays !== null && graceDays > 0 && (
-                <Badge className="border-0 bg-amber-100 text-amber-700">
-                  Access ends in {graceDays} day{graceDays === 1 ? "" : "s"}
+                <Badge className="ml-auto border-0 bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">
+                  {graceDays} day{graceDays === 1 ? "" : "s"} of access remaining
                 </Badge>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">
-              Your last payment failed. Please update your payment method to maintain access.
-              {graceDays !== null && graceDays > 0 && (
-                <>
-                  {" "}
-                  You still have{" "}
-                  <strong>
-                    {graceDays} day{graceDays === 1 ? "" : "s"}
-                  </strong>{" "}
-                  of access while we retry.
-                </>
-              )}
+            <p className="mt-1 text-sm text-red-600 dark:text-red-400">
+              Your last payment could not be processed. Update your payment method to keep your
+              subscription active.
             </p>
+          </div>
+          <CardContent className="p-6">
             <Button
-              onClick={() => portalMutation.mutate()}
-              disabled={portalMutation.isPending}
+              onClick={openPortal}
+              disabled={isPortalPending}
               className="bg-red-600 hover:bg-red-700"
             >
-              {portalMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isPortalPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              <CreditCard className="mr-2 h-4 w-4" />
               Update Payment Method
             </Button>
           </CardContent>
@@ -332,25 +230,167 @@ export function BillingPanel() {
   }
 
   // CANCELED
+  if (sub.status === "canceled") {
+    return (
+      <div className="space-y-4">
+        <Card className="overflow-hidden">
+          <div className="bg-muted/40 px-6 py-4">
+            <div className="flex items-center gap-2">
+              <XCircle className="h-5 w-5 text-muted-foreground" />
+              <span className="font-semibold">Subscription cancelled</span>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Your access has ended. Resubscribe any time to regain full FMS access.
+            </p>
+          </div>
+          <CardContent className="p-6">
+            <Button
+              onClick={() => setLocation("/fms-pricing")}
+              className="bg-orange-500 hover:bg-orange-600"
+            >
+              Resubscribe
+            </Button>
+          </CardContent>
+        </Card>
+        <InvoiceHistory />
+      </div>
+    );
+  }
+
+  // TRIALING or ACTIVE
+  const isTrialing = sub.status === "trialing";
+  const trialDays = isTrialing ? daysUntil(sub.trialEndsAt) : null;
+
   return (
     <div className="space-y-4">
-      <Card>
-        <CardContent className="space-y-4 p-6">
-          <div className="flex items-center gap-2">
-            <XCircle className="h-5 w-5 text-gray-400" />
-            <Badge variant="secondary">Subscription Cancelled</Badge>
+      {/* Plan overview card */}
+      <Card className="overflow-hidden">
+        <div className="flex items-start justify-between gap-4 bg-gradient-to-br from-slate-50 to-gray-50 px-6 py-5 dark:from-slate-900/40 dark:to-gray-900/40">
+          <div>
+            {isTrialing ? (
+              <div className="flex items-center gap-2">
+                <Badge className="border-0 bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">
+                  Free Trial
+                </Badge>
+                {trialDays !== null && (
+                  <Badge className="border-0 bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+                    {trialDays === 0
+                      ? "Ends today"
+                      : `${trialDays} day${trialDays === 1 ? "" : "s"} left`}
+                  </Badge>
+                )}
+              </div>
+            ) : sub.cancelAtPeriodEnd ? (
+              <Badge className="border-0 bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                Cancels {formatDate(sub.currentPeriodEnd)}
+              </Badge>
+            ) : (
+              <div className="flex items-center gap-1.5 text-sm text-green-600 dark:text-green-400">
+                <CheckCircle2 className="h-4 w-4" />
+                <span className="font-medium">Active</span>
+              </div>
+            )}
+            <p className="mt-2 text-2xl font-bold tracking-tight">
+              EventLink FMS {planName(sub.tier)}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {planPrice(sub.tier, sub.interval)} {intervalLabel(sub.interval)}
+            </p>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Your subscription has ended. Resubscribe to regain FMS access.
-          </p>
-          <Button
-            onClick={() => setLocation("/fms-pricing")}
-            className="bg-orange-500 hover:bg-orange-600"
-          >
-            Resubscribe
-          </Button>
+        </div>
+
+        <CardContent className="divide-y divide-border p-0">
+          {/* Billing date row */}
+          <div className="flex items-center justify-between px-6 py-4 text-sm">
+            <span className="text-muted-foreground">
+              {isTrialing
+                ? "Trial ends"
+                : sub.cancelAtPeriodEnd
+                  ? "Access until"
+                  : "Next billing date"}
+            </span>
+            <span className="font-medium">
+              {isTrialing ? (
+                formatDate(sub.trialEndsAt) || "—"
+              ) : sub.currentPeriodEnd ? (
+                formatDate(sub.currentPeriodEnd)
+              ) : (
+                <span className="italic text-muted-foreground">shown after first charge</span>
+              )}
+            </span>
+          </div>
+
+          {isTrialing && (
+            <div className="flex items-center justify-between px-6 py-4 text-sm">
+              <span className="text-muted-foreground">Charges after trial</span>
+              <span className="font-medium">
+                {planPrice(sub.tier, sub.interval)} {intervalLabel(sub.interval)}
+              </span>
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      {/* Actions card */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold text-foreground">
+            Manage Subscription
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 pt-0 sm:grid-cols-2 lg:grid-cols-3">
+          <button
+            onClick={openPortal}
+            disabled={isPortalPending}
+            className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:bg-muted/50 disabled:opacity-50"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-900/30">
+              <ArrowRightLeft className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            </div>
+            <div>
+              <p className="text-sm font-medium">Change plan</p>
+              <p className="text-xs text-muted-foreground">
+                Upgrade, downgrade or switch billing cycle
+              </p>
+            </div>
+          </button>
+
+          <button
+            onClick={openPortal}
+            disabled={isPortalPending}
+            className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:bg-muted/50 disabled:opacity-50"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-50 dark:bg-orange-900/30">
+              <CreditCard className="h-4 w-4 text-orange-500" />
+            </div>
+            <div>
+              <p className="text-sm font-medium">Payment method</p>
+              <p className="text-xs text-muted-foreground">Add or update your card details</p>
+            </div>
+          </button>
+
+          <button
+            onClick={openPortal}
+            disabled={isPortalPending}
+            className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:bg-muted/50 disabled:opacity-50"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted">
+              <Ban className="h-4 w-4 text-muted-foreground" />
+            </div>
+            <div>
+              <p className="text-sm font-medium">Cancel subscription</p>
+              <p className="text-xs text-muted-foreground">Cancel at end of current period</p>
+            </div>
+          </button>
+        </CardContent>
+        {isPortalPending && (
+          <div className="flex items-center gap-2 border-t border-border px-6 py-3 text-sm text-muted-foreground">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            Opening billing portal…
+          </div>
+        )}
+      </Card>
+
       <InvoiceHistory />
     </div>
   );
