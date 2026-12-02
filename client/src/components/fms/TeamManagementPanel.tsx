@@ -254,7 +254,7 @@ export function TeamManagementPanel() {
       {/* Members table */}
       <div className="space-y-3">
         <h4 className="font-semibold text-gray-800">Team Members</h4>
-        <div className="overflow-hidden rounded-lg border">
+        <div className="overflow-x-auto rounded-lg border">
           <table className="min-w-full text-sm">
             <thead>
               <tr className="border-b bg-gray-50">
@@ -372,7 +372,7 @@ export function TeamManagementPanel() {
           </div>
 
           {delegateAccess.length > 0 && (
-            <div className="overflow-hidden rounded-lg border">
+            <div className="overflow-x-auto rounded-lg border">
               <table className="min-w-full text-sm">
                 <thead>
                   <tr className="border-b bg-gray-50">

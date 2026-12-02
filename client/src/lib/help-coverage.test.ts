@@ -12,6 +12,8 @@ import dashboard from "../help/registry/dashboard";
 import bookings from "../help/registry/bookings";
 import books from "../help/registry/books";
 import tax from "../help/registry/tax";
+import fms from "../help/registry/fms";
+import { EMPLOYER_HELP_KEYS } from "./employer-nav";
 
 const CLIENT = join(__dirname, "..");
 
@@ -36,6 +38,11 @@ const fieldTableMarkers = new Set(
     .flatMap((text) => [...text.matchAll(/\bhelp:\s*["'`]([A-Za-z0-9_.]+)["'`]/g)].map((m) => m[1]))
 );
 
+// Keys exported from nav-module files (e.g. employer-nav.ts). RecruiterDashboard
+// renders each one as data-help={dest.help}, so they are live references even
+// though the declaration and the render site are in different files.
+const navModuleMarkers = new Set<string>(EMPLOYER_HELP_KEYS);
+
 const literalMarkers = new Set(
   [...source.matchAll(/(?:data-help|helpKey|\bk)=\{?["'`]([A-Za-z0-9_.]+)["'`]/g)].map((m) => m[1])
 );
@@ -57,13 +64,22 @@ const NOT_YET: Record<string, string> = {
     "the estimate never applies the £1,000 allowance; showing it needs it offered as an option",
   "form.profile.day_rate": "decision pending: the profile form has no day rate field",
   "jobs.filter.radius": "decision pending: job search has no distance filter",
+  // FMS field tips — data-help markers will be wired to FMS components in a follow-up
+  "fms.booking.rate": "FMS field tip: booking rate column needs data-help marker",
+  "fms.booking.status": "FMS field tip: booking status column needs data-help marker",
+  "fms.booking.brief": "FMS field tip: send brief action needs data-help marker",
+  "fms.ir35.status": "FMS field tip: IR35 status selector needs data-help marker",
+  "fms.availability.enquiry": "FMS field tip: send enquiry button needs data-help marker",
 };
 
 describe("help coverage", () => {
-  const keys = [...jobs, ...profile, ...dashboard, ...bookings, ...books, ...tax].map((e) => e.key);
+  const keys = [...jobs, ...profile, ...dashboard, ...bookings, ...books, ...tax, ...fms].map(
+    (e) => e.key
+  );
   const reachable = (k: string) =>
     literalMarkers.has(k) ||
     fieldTableMarkers.has(k) ||
+    navModuleMarkers.has(k) ||
     computedPrefixes.some((p) => k.startsWith(p));
 
   it("every registry entry has a marker in the client", () => {

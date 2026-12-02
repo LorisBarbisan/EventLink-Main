@@ -33,6 +33,8 @@ import { BookingCalendar } from "./fms/BookingCalendar";
 import { CompanyProfilePanel } from "./fms/CompanyProfilePanel";
 import { CrewAvailabilityPanel } from "./fms/CrewAvailabilityPanel";
 import { ExportButton } from "./fms/ExportButton";
+import { ManualToggle } from "@/help/ManualPane";
+import { manualStore } from "@/help/manualStore";
 import { SendEnquiryModal } from "./fms/SendEnquiryModal";
 import { FreelancerHistoryPool } from "./fms/FreelancerHistoryPool";
 import { useToast } from "@/hooks/use-toast";
@@ -425,6 +427,18 @@ export default function SimplifiedRecruiterDashboard() {
       setCalendarDefaulted(true);
     }
   }, [isSubscribed, calendarDefaulted]);
+
+  // Sync the manual pane section with the active tab / FMS section.
+  // FMS sections use the "fms" namespace so the manual draws from fms.section.*
+  // entries; non-FMS tabs clear the pane (no employer manual content yet).
+  useEffect(() => {
+    if (activeTab === "fms") {
+      manualStore.setSection(activeFmsSection, "fms");
+    } else {
+      manualStore.setSection(null);
+    }
+  }, [activeTab, activeFmsSection]);
+  useEffect(() => () => manualStore.setSection(null), []);
 
   // Fetch unread message count with optimized polling
   const { data: _unreadCount } = useQuery({
@@ -845,7 +859,9 @@ export default function SimplifiedRecruiterDashboard() {
               {isSubscribed ? "FMS Dashboard" : "Employer Dashboard"}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Manage your company profile, job postings, and applications
+              {isSubscribed
+                ? "Manage your crew bookings, availability, and IR35 records"
+                : "Manage your company profile, job postings, and applications"}
             </p>
             {!isSubscribed && (
               <a
@@ -856,7 +872,10 @@ export default function SimplifiedRecruiterDashboard() {
               </a>
             )}
           </div>
-          <ExportButton />
+          <div className="flex shrink-0 items-center gap-2">
+            <ManualToggle />
+            <ExportButton />
+          </div>
         </div>
 
         {/* Accounting details incomplete banner */}
@@ -973,7 +992,7 @@ export default function SimplifiedRecruiterDashboard() {
               )}
 
               {/* My Crew Tab */}
-              <TabsContent value="crew" className="space-y-6" data-help="dashboard.tab.crew">
+              <TabsContent value="crew" className="space-y-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <h2 className="text-2xl font-bold">My Crew</h2>
@@ -1623,11 +1642,7 @@ export default function SimplifiedRecruiterDashboard() {
               </TabsContent>
 
               {/* Applications Tab */}
-              <TabsContent
-                value="applications"
-                className="space-y-6"
-                data-help="dashboard.tab.applications"
-              >
+              <TabsContent value="applications" className="space-y-6">
                 <div>
                   <h2 className="text-2xl font-bold">Applications</h2>
                   <p className="text-muted-foreground">Review and manage job applications</p>
@@ -1894,7 +1909,7 @@ export default function SimplifiedRecruiterDashboard() {
                         />
                       )}
                       {activeFmsSection === "bookings" && (
-                        <div className="space-y-6" data-help="dashboard.tab.bookings">
+                        <div className="space-y-6">
                           <h2 className="text-2xl font-bold">Bookings</h2>
                           <MyBookings />
                         </div>

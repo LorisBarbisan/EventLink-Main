@@ -1,12 +1,18 @@
 import { useSyncExternalStore } from "react";
 
-// Shared state for the Books manual pane. The pane lives in Layout, the open
-// button and the current section live in BooksTab, and the hovered key comes
-// from the help provider's delegated listener — a module store joins the three.
+// Shared state for the manual pane. The pane lives in Layout; each feature
+// area (Books, FMS, …) calls setSection to claim it. The hovered key comes
+// from the help provider's delegated listener.
 
 interface ManualState {
   open: boolean;
-  /** Current Books section, or null when Books is not on screen. */
+  /**
+   * Namespace prefix for the active section, e.g. "books" or "fms".
+   * ManualPane derives the heading key as `${namespace}.section.${section}`
+   * and lists all entries whose key starts with `${namespace}.${section}.`.
+   */
+  namespace: string;
+  /** Current section name, or null when no feature area is on screen. */
   section: string | null;
   /** Key of the annotated element under the pointer, after the hover delay. */
   hoverKey: string | null;
@@ -22,7 +28,7 @@ function readOpen(): boolean {
   }
 }
 
-let state: ManualState = { open: readOpen(), section: null, hoverKey: null };
+let state: ManualState = { open: readOpen(), namespace: "books", section: null, hoverKey: null };
 const listeners = new Set<() => void>();
 
 function update(patch: Partial<ManualState>) {
@@ -39,8 +45,11 @@ export const manualStore = {
     }
     update({ open });
   },
-  setSection(section: string | null) {
-    if (section !== state.section) update({ section, hoverKey: null });
+  /** Pass namespace="books" (default) for Books, "fms" for the FMS dashboard, etc. */
+  setSection(section: string | null, namespace = "books") {
+    if (section !== state.section || namespace !== state.namespace) {
+      update({ section, namespace, hoverKey: null });
+    }
   },
   setHoverKey(hoverKey: string | null) {
     if (hoverKey !== state.hoverKey) update({ hoverKey });
