@@ -203,6 +203,11 @@ export const handleWebhook = async (req: Request, res: Response) => {
             })
           );
         }
+        // Keep users.subscription_tier in sync so JWT reflects current access
+        await storage.updateSubscriptionTier(
+          employerId,
+          sub.status === "active" || sub.status === "trialing" ? "pro" : "free"
+        );
         console.log(`Subscription ${event.type} for employer ${employerId}`);
         break;
       }
@@ -220,6 +225,7 @@ export const handleWebhook = async (req: Request, res: Response) => {
           status: "canceled",
           cancelAtPeriodEnd: false,
         });
+        await storage.updateSubscriptionTier(employerId, "free");
         trySendBillingEmail(employerId, (name) =>
           fmsSubscriptionCancelledEmail({
             recipientName: name,
@@ -288,6 +294,7 @@ export const handleWebhook = async (req: Request, res: Response) => {
             status: "active",
             pastDueSince: null,
           });
+          await storage.updateSubscriptionTier(existing.employerId, "pro");
         }
         // Send payment received email for all successful charges (not just recovery)
         if (existing && invoice.amount_paid > 0) {
