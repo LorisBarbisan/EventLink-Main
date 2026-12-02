@@ -83,7 +83,15 @@ export const getSubscriptionStatus = async (req: Request, res: Response) => {
       .split(",")
       .map((e) => e.trim())
       .filter(Boolean);
+    // Force specific emails to appear as free/unsubscribed (useful for test accounts)
+    const alwaysFree = (process.env.FMS_ALWAYS_FREE_EMAILS ?? "")
+      .split(",")
+      .map((e) => e.trim())
+      .filter(Boolean);
     const user = await storage.getUser(employerId);
+    if (user?.email && alwaysFree.includes(user.email)) {
+      return res.json({ subscribed: false, tier: null, interval: null, status: null });
+    }
     if (user?.email && alwaysPro.includes(user.email)) {
       return res.json({ subscribed: true, tier: "pro", interval: "month", status: "active" });
     }
