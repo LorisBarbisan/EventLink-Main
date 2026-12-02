@@ -405,10 +405,10 @@ export default function SimplifiedRecruiterDashboard() {
   const isTeamsTier = subData?.tier === "teams";
   const isSubscribed = !subLoading && subData?.subscribed === true;
 
-  // If not subscribed and on an FMS-only tab/section, reset to jobs
+  // If not subscribed and on a gated FMS section (but NOT the fms tab itself), reset to jobs
   useEffect(() => {
     if (!isSubscribed && !subLoading) {
-      if (activeTab === "fms" || FMS_GATED_SECTIONS.includes(activeTab)) {
+      if (FMS_GATED_SECTIONS.includes(activeTab)) {
         setActiveTab("jobs");
       }
     }
@@ -866,12 +866,13 @@ export default function SimplifiedRecruiterDashboard() {
                 : "Manage your company profile, job postings, and applications"}
             </p>
             {!isSubscribed && (
-              <a
-                href="/fms-pricing"
-                className="mt-2 inline-flex items-center gap-1 rounded-full border border-blue-300 px-3 py-0.5 text-xs font-medium text-blue-600 hover:bg-blue-50"
+              <Button
+                size="sm"
+                className="mt-2 bg-orange-500 hover:bg-orange-600"
+                onClick={() => setActiveTab("fms")}
               >
-                <Zap className="h-3 w-3" /> Upgrade to FMS
-              </a>
+                <Zap className="mr-1.5 h-3.5 w-3.5" /> Upgrade to FMS
+              </Button>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -1975,6 +1976,34 @@ export default function SimplifiedRecruiterDashboard() {
                         </div>
                       )}
                     </div>
+                  </div>
+                </TabsContent>
+              )}
+
+              {/* ── FMS upgrade prompt for non-subscribers ── */}
+              {!isSubscribed && (
+                <TabsContent value="fms">
+                  <div className="flex flex-col items-center gap-6 py-16 text-center">
+                    <div className="rounded-full bg-orange-100 p-5">
+                      <Zap className="h-10 w-10 text-orange-500" />
+                    </div>
+                    <div className="max-w-sm">
+                      <h2 className="text-2xl font-bold">Unlock EventLink FMS</h2>
+                      <p className="mt-2 text-muted-foreground">
+                        Manage crew bookings, rotas, availability, IR35 records and more — all in
+                        one place. Start your 14-day free trial today.
+                      </p>
+                    </div>
+                    <Button
+                      size="lg"
+                      className="bg-orange-500 hover:bg-orange-600"
+                      onClick={() => setLocation("/pricing")}
+                    >
+                      Start Free Trial
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      No credit card required to start
+                    </p>
                   </div>
                 </TabsContent>
               )}
