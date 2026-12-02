@@ -90,13 +90,35 @@ export const getSubscriptionStatus = async (req: Request, res: Response) => {
 
     const sub = await storage.getSubscription(employerId);
     if (!sub) return res.json({ subscribed: false, tier: null, interval: null, status: null });
+
+    // If currentPeriodEnd is missing (subscriptions created before the webhook populated it),
+    // fetch it live from Stripe and backfill the DB row.
+    let currentPeriodEnd = sub.currentPeriodEnd;
+    if (!currentPeriodEnd && sub.stripeSubscriptionId) {
+      try {
+        const stripeSub = await stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
+        const periodEnd = (stripeSub as any).current_period_end;
+        if (periodEnd) {
+          currentPeriodEnd = new Date(periodEnd * 1000);
+          await storage.upsertSubscription({
+            employerId,
+            stripeCustomerId: sub.stripeCustomerId,
+            currentPeriodEnd,
+            status: sub.status,
+          });
+        }
+      } catch {
+        // non-fatal — just show the fallback text
+      }
+    }
+
     return res.json({
       subscribed: sub.status === "active" || sub.status === "trialing",
       tier: sub.tier,
       interval: sub.interval,
       status: sub.status,
       trialEndsAt: sub.trialEndsAt,
-      currentPeriodEnd: sub.currentPeriodEnd,
+      currentPeriodEnd,
       cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
       pastDueSince: sub.pastDueSince,
     });

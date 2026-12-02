@@ -175,7 +175,7 @@ export function BillingPanel() {
             </p>
           </div>
           <Button
-            onClick={() => setLocation("/pricing")}
+            onClick={() => setLocation("/fms-pricing")}
             className="bg-orange-500 hover:bg-orange-600"
           >
             Start Free Trial
@@ -217,7 +217,7 @@ export function BillingPanel() {
             <div className="flex flex-wrap gap-2">
               <ManageButton />
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={() => portalMutation.mutate()}
                 disabled={portalMutation.isPending}
@@ -257,13 +257,18 @@ export function BillingPanel() {
               </p>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Next billing date: <strong>{formatDate(sub.currentPeriodEnd)}</strong>
+                Next billing date:{" "}
+                {sub.currentPeriodEnd ? (
+                  <strong>{formatDate(sub.currentPeriodEnd)}</strong>
+                ) : (
+                  <span className="italic">shown after next billing event</span>
+                )}
               </p>
             )}
             <div className="flex flex-wrap gap-2">
               <ManageButton />
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={() => portalMutation.mutate()}
                 disabled={portalMutation.isPending}
@@ -339,7 +344,7 @@ export function BillingPanel() {
             Your subscription has ended. Resubscribe to regain FMS access.
           </p>
           <Button
-            onClick={() => setLocation("/pricing")}
+            onClick={() => setLocation("/fms-pricing")}
             className="bg-orange-500 hover:bg-orange-600"
           >
             Resubscribe
