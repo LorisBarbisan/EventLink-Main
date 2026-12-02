@@ -4,7 +4,7 @@ import {
   stripe,
   createCheckoutSession,
   createPortalSession,
-  getTierFromPriceId,
+  resolvePlan,
 } from "../services/stripe.service.js";
 import { storage } from "../../storage.js";
 
@@ -16,8 +16,9 @@ export const createCheckout = async (req: Request, res: Response) => {
     const profile = await storage.getRecruiterProfile(employerId);
     if (!user) return res.status(404).json({ error: "User not found" });
     const tier = req.body.tier === "teams" ? "teams" : "pro";
+    const interval = req.body.interval === "year" ? "year" : "month";
     const name = (profile as any)?.company_name ?? user.first_name ?? "Employer";
-    const url = await createCheckoutSession(employerId, user.email, name, tier);
+    const url = await createCheckoutSession(employerId, user.email, name, tier, interval);
     return res.json({ url });
   } catch (err: any) {
     console.error("createCheckout error:", err.message);
@@ -47,21 +48,25 @@ export const getSubscriptionStatus = async (req: Request, res: Response) => {
     // When Stripe is not configured, treat all employers as subscribed so
     // FMS features are accessible (dev / self-hosted without payment setup)
     if (!process.env.STRIPE_SECRET_KEY) {
-      return res.json({ subscribed: true, tier: "pro", status: "active" });
+      return res.json({ subscribed: true, tier: "pro", interval: "month", status: "active" });
     }
 
     // Allow specific emails to bypass Stripe (comma-separated env var)
-    const alwaysPro = (process.env.FMS_ALWAYS_PRO_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean);
+    const alwaysPro = (process.env.FMS_ALWAYS_PRO_EMAILS ?? "")
+      .split(",")
+      .map((e) => e.trim())
+      .filter(Boolean);
     const user = await storage.getUser(employerId);
     if (user?.email && alwaysPro.includes(user.email)) {
-      return res.json({ subscribed: true, tier: "pro", status: "active" });
+      return res.json({ subscribed: true, tier: "pro", interval: "month", status: "active" });
     }
 
     const sub = await storage.getSubscription(employerId);
-    if (!sub) return res.json({ subscribed: false, tier: null, status: null });
+    if (!sub) return res.json({ subscribed: false, tier: null, interval: null, status: null });
     return res.json({
       subscribed: sub.status === "active" || sub.status === "trialing",
       tier: sub.tier,
+      interval: sub.interval,
       status: sub.status,
       trialEndsAt: sub.trialEndsAt,
       currentPeriodEnd: sub.currentPeriodEnd,
@@ -75,7 +80,11 @@ export const getSubscriptionStatus = async (req: Request, res: Response) => {
 
 export const handleWebhook = async (req: Request, res: Response) => {
   const sig = req.headers["stripe-signature"] as string;
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!;
+  // Each Stripe endpoint has its own signing secret. This handler is mounted at
+  // /api/subscription/webhook, separately from /api/stripe/webhook, so it needs
+  // its own. The fallback keeps environments configured before the split working.
+  const webhookSecret =
+    process.env.STRIPE_SUBSCRIPTION_WEBHOOK_SECRET ?? process.env.STRIPE_WEBHOOK_SECRET!;
   let event: Stripe.Event;
   try {
     event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
@@ -91,12 +100,20 @@ export const handleWebhook = async (req: Request, res: Response) => {
         const employerId = parseInt(sub.metadata?.employerId ?? "0");
         if (!employerId) break;
         const priceId = sub.items.data[0]?.price?.id ?? "";
-        const tier = getTierFromPriceId(priceId);
+        const plan = resolvePlan(priceId);
+        if (!plan) {
+          console.error(
+            `Unrecognised Stripe price "${priceId}" on subscription ${sub.id} for employer ${employerId} — recording as pro/month. Check the STRIPE_*_PRICE_ID_* variables.`
+          );
+        }
+        const tier = plan?.tier ?? "pro";
+        const interval = plan?.interval ?? "month";
         await storage.upsertSubscription({
           employerId,
           stripeCustomerId: sub.customer as string,
           stripeSubscriptionId: sub.id,
           tier,
+          interval,
           status: sub.status as any,
           trialEndsAt: sub.trial_end ? new Date(sub.trial_end * 1000) : null,
           currentPeriodEnd: (sub as any).current_period_end

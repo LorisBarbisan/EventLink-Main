@@ -2424,6 +2424,7 @@ export const subscriptions = pgTable("subscriptions", {
   stripeCustomerId: text("stripe_customer_id").notNull().unique(),
   stripeSubscriptionId: text("stripe_subscription_id").unique(),
   tier: text("tier").$type<"pro" | "teams">().notNull().default("pro"),
+  interval: text("interval").$type<"month" | "year">().notNull().default("month"),
   status: text("status")
     .notNull()
     .default("trialing")

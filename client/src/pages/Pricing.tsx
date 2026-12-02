@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -12,6 +13,7 @@ import {
 } from "@/components/ui/accordion";
 import { CheckCircle2, Loader2, ArrowRight } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { FMS_PLANS, monthsSavedYearly, type BillingInterval, type FmsTier } from "@/lib/fms-plans";
 
 const PRO_FEATURES = [
   "Availability enquiry system",
@@ -50,6 +52,10 @@ const FAQ = [
     q: "Do freelancers need to subscribe?",
     a: "No. Freelancers always use EventLink for free.",
   },
+  {
+    q: "Can I switch between monthly and yearly?",
+    a: "Yes. Change your billing period at any time from Manage Subscription in My Company.",
+  },
 ];
 
 export default function Pricing() {
@@ -57,11 +63,13 @@ export default function Pricing() {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
 
+  const [billingInterval, setBillingInterval] = useState<BillingInterval>("month");
+
   const checkoutMutation = useMutation({
-    mutationFn: (tier: "pro" | "teams") =>
+    mutationFn: (vars: { tier: FmsTier; interval: BillingInterval }) =>
       apiRequest("/api/subscription/checkout", {
         method: "POST",
-        body: JSON.stringify({ tier }),
+        body: JSON.stringify(vars),
       }),
     onSuccess: (data: any) => {
       if (data?.url) window.location.href = data.url;
@@ -69,13 +77,16 @@ export default function Pricing() {
     onError: () => toast({ title: "Could not start checkout", variant: "destructive" }),
   });
 
-  const handleCta = (tier: "pro" | "teams") => {
+  const handleCta = (tier: FmsTier) => {
     if (!user) {
-      setLocation("/auth?redirect=/pricing");
+      setLocation(`/auth?redirect=/pricing`);
       return;
     }
-    checkoutMutation.mutate(tier);
+    checkoutMutation.mutate({ tier, interval: billingInterval });
   };
+
+  const perLabel = billingInterval === "year" ? "/year" : "/month";
+  const proSaving = monthsSavedYearly("pro");
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -111,6 +122,53 @@ export default function Pricing() {
           </p>
         </div>
 
+        {/* Billing period */}
+        <div className="mb-10 flex justify-center">
+          <div
+            role="radiogroup"
+            aria-label="Billing period"
+            className="inline-flex items-center gap-1 rounded-xl border bg-white p-1 shadow-sm"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={billingInterval === "month"}
+              onClick={() => setBillingInterval("month")}
+              className={`rounded-lg px-5 py-2 text-sm font-medium transition-colors ${
+                billingInterval === "month"
+                  ? "bg-orange-500 text-white shadow-sm"
+                  : "text-[#1E3A5F] hover:bg-orange-50"
+              }`}
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={billingInterval === "year"}
+              onClick={() => setBillingInterval("year")}
+              className={`flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-medium transition-colors ${
+                billingInterval === "year"
+                  ? "bg-orange-500 text-white shadow-sm"
+                  : "text-[#1E3A5F] hover:bg-orange-50"
+              }`}
+            >
+              Yearly
+              {proSaving > 0 && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    billingInterval === "year"
+                      ? "bg-white/20 text-white"
+                      : "bg-green-100 text-green-700"
+                  }`}
+                >
+                  {proSaving} months free
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
         {/* Pricing Cards */}
         <div className="mb-16 grid gap-8 md:grid-cols-2">
           {/* Pro Card */}
@@ -127,8 +185,15 @@ export default function Pricing() {
               </Badge>
             </div>
             <div className="mb-6">
-              <span className="text-4xl font-bold">£49</span>
-              <span className="text-muted-foreground">/month</span>
+              <span className="text-4xl font-bold">
+                {FMS_PLANS.pro.price[billingInterval].display}
+              </span>
+              <span className="text-muted-foreground">{perLabel}</span>
+              {billingInterval === "year" && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {FMS_PLANS.pro.price.month.display} per month, billed yearly
+                </p>
+              )}
             </div>
             <ul className="mb-8 flex-1 space-y-3">
               {PRO_FEATURES.map((f) => (
@@ -169,8 +234,15 @@ export default function Pricing() {
               </Badge>
             </div>
             <div className="mb-6">
-              <span className="text-4xl font-bold">£99</span>
-              <span className="text-muted-foreground">/month</span>
+              <span className="text-4xl font-bold">
+                {FMS_PLANS.teams.price[billingInterval].display}
+              </span>
+              <span className="text-muted-foreground">{perLabel}</span>
+              {billingInterval === "year" && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {FMS_PLANS.teams.price.month.display} per month, billed yearly
+                </p>
+              )}
             </div>
             <ul className="mb-8 flex-1 space-y-3">
               {TEAMS_FEATURES.map((f) => (

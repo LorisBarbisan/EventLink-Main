@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 interface SubStatus {
   subscribed: boolean;
   tier: "pro" | "teams" | null;
+  interval: "month" | "year" | null;
   status: "trialing" | "active" | "past_due" | "canceled" | "incomplete" | null;
 }
 
@@ -22,6 +23,7 @@ export function useFmsSubscription() {
     isSubscribed: isRecruiter && !isLoading && data?.subscribed === true,
     isLoading,
     tier: data?.tier ?? null,
+    interval: data?.interval ?? null,
     status: data?.status ?? null,
   };
 }

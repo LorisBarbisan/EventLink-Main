@@ -8,10 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CheckCircle2, AlertTriangle, XCircle, CreditCard, Loader2 } from "lucide-react";
+import { planName, planPrice, intervalLabel } from "@/lib/fms-plans";
 
 interface SubStatus {
   subscribed: boolean;
   tier: "pro" | "teams" | null;
+  interval: "month" | "year" | null;
   status: "trialing" | "active" | "past_due" | "canceled" | "incomplete" | null;
   trialEndsAt: string | null;
   currentPeriodEnd: string | null;
@@ -25,15 +27,6 @@ function formatDate(iso: string | null | undefined): string {
     month: "2-digit",
     year: "numeric",
   });
-}
-
-function tierLabel(tier: string | null): string {
-  if (tier === "teams") return "Teams";
-  return "Pro";
-}
-
-function tierPrice(tier: string | null): string {
-  return tier === "teams" ? "£99" : "£49";
 }
 
 export function BillingPanel() {
@@ -58,7 +51,7 @@ export function BillingPanel() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("subscribed") === "true") {
       toast({
-        title: `Welcome to EventLink ${sub?.tier === "teams" ? "Teams" : "Pro"}!`,
+        title: `Welcome to EventLink ${planName(sub?.tier ?? null)}!`,
         description: "Your 14-day free trial has started.",
       });
       const url = new URL(window.location.href);
@@ -115,10 +108,11 @@ export function BillingPanel() {
           </div>
           <div>
             <p className="font-semibold">
-              Your {tierLabel(sub.tier)} trial ends on {formatDate(sub.trialEndsAt)}.
+              Your {planName(sub.tier)} trial ends on {formatDate(sub.trialEndsAt)}.
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              After this date your card will be charged {tierPrice(sub.tier)} per month.
+              After this date your card will be charged {planPrice(sub.tier, sub.interval)}{" "}
+              {intervalLabel(sub.interval)}.
             </p>
           </div>
           <Button
@@ -142,7 +136,8 @@ export function BillingPanel() {
           <div className="flex flex-wrap items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-green-600" />
             <Badge className="border-0 bg-green-100 text-green-700">
-              {tierLabel(sub.tier)} — Active
+              {planName(sub.tier)} — {planPrice(sub.tier, sub.interval)}{" "}
+              {intervalLabel(sub.interval)}
             </Badge>
             {sub.cancelAtPeriodEnd && (
               <Badge className="border-0 bg-amber-100 text-amber-700">
