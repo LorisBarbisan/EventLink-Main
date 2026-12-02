@@ -59,6 +59,7 @@ import {
   Star,
   User,
   Users,
+  X,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useEffect, useState } from "react";
@@ -75,6 +76,7 @@ export default function SimplifiedRecruiterDashboard() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [_location, setLocation] = useLocation();
+  const [profileBannerDismissed, setProfileBannerDismissed] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(() => {
     try {
       return sessionStorage.getItem("recruiter_active_tab") || "jobs";
@@ -403,10 +405,10 @@ export default function SimplifiedRecruiterDashboard() {
   const isTeamsTier = subData?.tier === "teams";
   const isSubscribed = !subLoading && subData?.subscribed === true;
 
-  // If not subscribed and on an FMS-only tab/section, reset to jobs
+  // If not subscribed and on a gated FMS section (but NOT the fms tab itself), reset to jobs
   useEffect(() => {
     if (!isSubscribed && !subLoading) {
-      if (activeTab === "fms" || FMS_GATED_SECTIONS.includes(activeTab)) {
+      if (FMS_GATED_SECTIONS.includes(activeTab)) {
         setActiveTab("jobs");
       }
     }
@@ -864,12 +866,13 @@ export default function SimplifiedRecruiterDashboard() {
                 : "Manage your company profile, job postings, and applications"}
             </p>
             {!isSubscribed && (
-              <a
-                href="/fms-pricing"
-                className="mt-2 inline-flex items-center gap-1 rounded-full border border-blue-300 px-3 py-0.5 text-xs font-medium text-blue-600 hover:bg-blue-50"
+              <Button
+                size="sm"
+                className="mt-2 bg-orange-500 hover:bg-orange-600"
+                onClick={() => setActiveTab("fms")}
               >
-                <Zap className="h-3 w-3" /> Upgrade to FMS
-              </a>
+                <Zap className="mr-1.5 h-3.5 w-3.5" /> Upgrade to FMS
+              </Button>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -879,24 +882,33 @@ export default function SimplifiedRecruiterDashboard() {
         </div>
 
         {/* Accounting details incomplete banner */}
-        {profile &&
+        {!profileBannerDismissed &&
+          profile &&
           (!(profile as any).address_line1 || !(profile as any).company_registration_number) && (
             <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" />
               <div className="flex-1">
-                <p className="font-medium">Complete your company details</p>
+                <p className="font-medium">Add your legal details</p>
                 <p className="mt-0.5 text-amber-700">
-                  Your registered address and company registration number are required for invoicing
-                  and accounting. Please complete your{" "}
+                  Your registered address and company registration number are needed for invoicing
+                  and accounting. Add them in your{" "}
                   <button
                     className="font-semibold underline underline-offset-2 hover:text-amber-900"
                     onClick={() => setActiveTab("company")}
                   >
                     company profile
-                  </button>
-                  .
+                  </button>{" "}
+                  when you&apos;re ready.
                 </p>
               </div>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={() => setProfileBannerDismissed(true)}
+                className="ml-2 flex-shrink-0 rounded p-0.5 text-amber-500 hover:bg-amber-100 hover:text-amber-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
           )}
         {(() => {
@@ -1964,6 +1976,34 @@ export default function SimplifiedRecruiterDashboard() {
                         </div>
                       )}
                     </div>
+                  </div>
+                </TabsContent>
+              )}
+
+              {/* ── FMS upgrade prompt for non-subscribers ── */}
+              {!isSubscribed && (
+                <TabsContent value="fms">
+                  <div className="flex flex-col items-center gap-6 py-16 text-center">
+                    <div className="rounded-full bg-orange-100 p-5">
+                      <Zap className="h-10 w-10 text-orange-500" />
+                    </div>
+                    <div className="max-w-sm">
+                      <h2 className="text-2xl font-bold">Unlock EventLink FMS</h2>
+                      <p className="mt-2 text-muted-foreground">
+                        Manage crew bookings, rotas, availability, IR35 records and more — all in
+                        one place. Start your 14-day free trial today.
+                      </p>
+                    </div>
+                    <Button
+                      size="lg"
+                      className="bg-orange-500 hover:bg-orange-600"
+                      onClick={() => setLocation("/pricing")}
+                    >
+                      Start Free Trial
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      No credit card required to start
+                    </p>
                   </div>
                 </TabsContent>
               )}

@@ -9171,6 +9171,7 @@ export class DatabaseStorage implements IStorage {
     trialEndsAt?: Date | null;
     currentPeriodEnd?: Date | null;
     cancelAtPeriodEnd?: boolean;
+    pastDueSince?: Date | null;
   }) {
     // Only overwrite the plan when the caller actually knows it. The
     // cancellation path does not pass tier or interval, and must not silently
@@ -9186,6 +9187,7 @@ export class DatabaseStorage implements IStorage {
     };
     if (data.tier) set.tier = data.tier;
     if (data.interval) set.interval = data.interval;
+    if ("pastDueSince" in data) set.pastDueSince = data.pastDueSince ?? null;
 
     await db
       .insert(subscriptions)

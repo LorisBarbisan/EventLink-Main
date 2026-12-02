@@ -252,7 +252,8 @@ export function CompanyProfilePanel() {
   const queryClient = useQueryClient();
 
   const { data: profile, isLoading } = useQuery<any>({
-    queryKey: [`/api/profiles/recruiter/${user?.id}`],
+    queryKey: ["/api/recruiter", user?.id],
+    queryFn: () => apiRequest(`/api/recruiter/${user?.id}`),
     enabled: !!user?.id,
   });
 
@@ -316,7 +317,7 @@ export function CompanyProfilePanel() {
 
   const updateMutation = useMutation({
     mutationFn: () =>
-      apiRequest(`/api/profiles/recruiter/${user?.id}`, {
+      apiRequest(`/api/recruiter/${user?.id}`, {
         method: "PUT",
         body: JSON.stringify({
           ...form,
@@ -326,7 +327,7 @@ export function CompanyProfilePanel() {
         }),
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/profiles/recruiter/${user?.id}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/recruiter", user?.id] });
       setIsEditing(false);
       toast({ title: "Company profile saved" });
     },
