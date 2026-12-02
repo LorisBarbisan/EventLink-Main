@@ -59,6 +59,7 @@ import {
   Star,
   User,
   Users,
+  X,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useEffect, useState } from "react";
@@ -75,6 +76,7 @@ export default function SimplifiedRecruiterDashboard() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [_location, setLocation] = useLocation();
+  const [profileBannerDismissed, setProfileBannerDismissed] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(() => {
     try {
       return sessionStorage.getItem("recruiter_active_tab") || "jobs";
@@ -879,24 +881,33 @@ export default function SimplifiedRecruiterDashboard() {
         </div>
 
         {/* Accounting details incomplete banner */}
-        {profile &&
+        {!profileBannerDismissed &&
+          profile &&
           (!(profile as any).address_line1 || !(profile as any).company_registration_number) && (
             <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" />
               <div className="flex-1">
-                <p className="font-medium">Complete your company details</p>
+                <p className="font-medium">Add your legal details</p>
                 <p className="mt-0.5 text-amber-700">
-                  Your registered address and company registration number are required for invoicing
-                  and accounting. Please complete your{" "}
+                  Your registered address and company registration number are needed for invoicing
+                  and accounting. Add them in your{" "}
                   <button
                     className="font-semibold underline underline-offset-2 hover:text-amber-900"
                     onClick={() => setActiveTab("company")}
                   >
                     company profile
-                  </button>
-                  .
+                  </button>{" "}
+                  when you&apos;re ready.
                 </p>
               </div>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={() => setProfileBannerDismissed(true)}
+                className="ml-2 flex-shrink-0 rounded p-0.5 text-amber-500 hover:bg-amber-100 hover:text-amber-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
           )}
         {(() => {
