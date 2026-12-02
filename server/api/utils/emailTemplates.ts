@@ -1233,3 +1233,129 @@ export function generateBriefEmail(data: {
   `;
   return masterTemplate(content);
 }
+
+// ── FMS Billing Emails ────────────────────────────────────────────────────────
+
+export function fmsTrialStartedEmail(data: {
+  recipientName: string;
+  recipientEmail: string;
+  tier: string;
+  trialEndsAt: Date;
+  billingUrl: string;
+}): { subject: string; html: string } {
+  const ends = data.trialEndsAt.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const content = `
+    <h2>Your FMS free trial has started</h2>
+    <p>Hi ${data.recipientName},</p>
+    <p>Your <strong>EventLink FMS ${data.tier}</strong> free trial is now active. You have full access until <strong>${ends}</strong>.</p>
+    <p>After your trial, you'll be charged automatically unless you cancel before that date.</p>
+    <p><a href="${data.billingUrl}" class="button">View billing details</a></p>
+    <p style="color:#666;font-size:13px;">Questions? Reply to this email and we'll help.</p>
+  `;
+  return {
+    subject: `Your EventLink FMS trial has started`,
+    html: masterTemplate(content),
+  };
+}
+
+export function fmsTrialEndingSoonEmail(data: {
+  recipientName: string;
+  recipientEmail: string;
+  tier: string;
+  trialEndsAt: Date;
+  billingUrl: string;
+}): { subject: string; html: string } {
+  const ends = data.trialEndsAt.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const content = `
+    <h2>Your FMS trial ends in 3 days</h2>
+    <p>Hi ${data.recipientName},</p>
+    <p>Your <strong>EventLink FMS ${data.tier}</strong> trial ends on <strong>${ends}</strong>.</p>
+    <p>After that date your card will be charged automatically and you'll keep full access.</p>
+    <p>Want to cancel before you're charged? You can do that from your billing page.</p>
+    <p><a href="${data.billingUrl}" class="button">Manage subscription</a></p>
+  `;
+  return {
+    subject: `Your EventLink FMS trial ends in 3 days`,
+    html: masterTemplate(content),
+  };
+}
+
+export function fmsPaymentReceivedEmail(data: {
+  recipientName: string;
+  recipientEmail: string;
+  amountFormatted: string;
+  invoiceUrl?: string;
+  billingUrl: string;
+}): { subject: string; html: string } {
+  const invoiceLine = data.invoiceUrl
+    ? `<p><a href="${data.invoiceUrl}" class="button">Download invoice</a></p>`
+    : "";
+  const content = `
+    <h2>Payment received</h2>
+    <p>Hi ${data.recipientName},</p>
+    <p>We've received your payment of <strong>${data.amountFormatted}</strong> for EventLink FMS. Thank you.</p>
+    ${invoiceLine}
+    <p><a href="${data.billingUrl}" style="color:#D8690E;">View billing history</a></p>
+  `;
+  return {
+    subject: `Payment received for EventLink FMS — ${data.amountFormatted}`,
+    html: masterTemplate(content),
+  };
+}
+
+export function fmsPaymentFailedEmail(data: {
+  recipientName: string;
+  recipientEmail: string;
+  gracePeriodEnds: Date;
+  billingUrl: string;
+}): { subject: string; html: string } {
+  const deadline = data.gracePeriodEnds.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const content = `
+    <h2>Payment failed — action required</h2>
+    <p>Hi ${data.recipientName},</p>
+    <p>We were unable to collect your EventLink FMS subscription payment.</p>
+    <p>Your access is still active while we retry, but <strong>if payment isn't resolved by ${deadline} your subscription will be suspended.</strong></p>
+    <p>Please update your payment method to avoid any interruption.</p>
+    <p><a href="${data.billingUrl}" class="button">Update payment method</a></p>
+    <p style="color:#666;font-size:13px;">If you believe this is an error, reply to this email and we'll look into it.</p>
+  `;
+  return {
+    subject: `Action required: EventLink FMS payment failed`,
+    html: masterTemplate(content),
+  };
+}
+
+export function fmsSubscriptionCancelledEmail(data: {
+  recipientName: string;
+  recipientEmail: string;
+  accessEndsAt?: Date | null;
+  billingUrl: string;
+}): { subject: string; html: string } {
+  const accessLine = data.accessEndsAt
+    ? `<p>You'll keep access until <strong>${data.accessEndsAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</strong>, after which FMS features will no longer be available.</p>`
+    : `<p>Your FMS access has now ended.</p>`;
+  const content = `
+    <h2>Your FMS subscription has been cancelled</h2>
+    <p>Hi ${data.recipientName},</p>
+    <p>Your EventLink FMS subscription has been cancelled.</p>
+    ${accessLine}
+    <p>You can resubscribe at any time from the FMS billing page.</p>
+    <p><a href="${data.billingUrl}" class="button">Resubscribe</a></p>
+  `;
+  return {
+    subject: `Your EventLink FMS subscription has been cancelled`,
+    html: masterTemplate(content),
+  };
+}
