@@ -859,7 +859,9 @@ export default function SimplifiedRecruiterDashboard() {
               {isSubscribed ? "FMS Dashboard" : "Employer Dashboard"}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Manage your company profile, job postings, and applications
+              {isSubscribed
+                ? "Manage your crew bookings, availability, and IR35 records"
+                : "Manage your company profile, job postings, and applications"}
             </p>
             {!isSubscribed && (
               <a

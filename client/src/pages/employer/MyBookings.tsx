@@ -181,7 +181,7 @@ function BookingCard({
           <p className="mt-0.5 text-sm text-gray-500">
             {job.location}
             {job.eventDate && (
-              <span className="ml-2 font-medium text-orange-600">
+              <span className="ml-2 whitespace-nowrap font-medium text-orange-600">
                 · {format(new Date(job.eventDate), "d MMM yyyy")}
               </span>
             )}

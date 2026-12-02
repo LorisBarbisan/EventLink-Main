@@ -56,6 +56,7 @@ interface BookingCalendarProps {
 }
 
 export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
+  const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [cancelBooking, setCancelBooking] = useState<any>(null);
@@ -200,7 +201,7 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   return (
     <div className="p-4">
       <CalendarSyncPanel />
-      <div className="h-[700px]">
+      <div className="h-[500px] sm:h-[700px]">
         {/* Toolbar: crew overlay dropdown + colour legend */}
         <div className="mb-4 flex flex-wrap items-center gap-3">
           {/* Crew overlay selector */}
@@ -294,7 +295,7 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
           <Calendar
             localizer={localizer}
             events={events}
-            defaultView={Views.MONTH}
+            defaultView={isMobile ? Views.AGENDA : Views.MONTH}
             views={[Views.MONTH, Views.WEEK, Views.AGENDA]}
             style={{ height: "100%" }}
             eventPropGetter={eventStyleGetter}
