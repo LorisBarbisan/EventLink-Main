@@ -609,17 +609,17 @@ export default function Jobs() {
                         <div className="space-y-4">
                           <p className="text-muted-foreground">{job.description}</p>
 
-                          <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 md:grid-cols-4">
-                            <div className="flex items-center gap-2">
-                              <MapPin className="h-4 w-4 text-muted-foreground" />
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
                               <span>
                                 {[(job as any).location, (job as any).country]
                                   .filter(Boolean)
                                   .join(", ")}
                               </span>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <Banknote className="h-4 w-4 text-muted-foreground" />
+                            <div className="flex min-w-0 items-center gap-2">
+                              <Banknote className="h-4 w-4 shrink-0 text-muted-foreground" />
                               <span>
                                 {(job as any).currency && (job as any).currency !== "GBP"
                                   ? `${(job as any).currency} `
@@ -628,8 +628,8 @@ export default function Jobs() {
                               </span>
                             </div>
                             {job.event_date && (
-                              <div className="flex items-center gap-2 font-medium text-primary">
-                                <CalendarIcon className="h-4 w-4 text-primary" />
+                              <div className="flex min-w-0 items-center gap-2 font-medium text-primary">
+                                <CalendarIcon className="h-4 w-4 shrink-0 text-primary" />
                                 <span>
                                   {new Date(job.event_date).toLocaleDateString("en-GB")}
                                   {job.end_date &&
@@ -638,8 +638,8 @@ export default function Jobs() {
                               </div>
                             )}
                             {(job.start_time || job.end_time) && (
-                              <div className="flex items-center gap-2">
-                                <Clock className="h-4 w-4 text-muted-foreground" />
+                              <div className="flex min-w-0 items-center gap-2">
+                                <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
                                 <span>
                                   {job.start_time && job.end_time
                                     ? `${job.start_time} - ${job.end_time}`
@@ -648,16 +648,16 @@ export default function Jobs() {
                               </div>
                             )}
                             {job.duration_type === "days" && job.days && (
-                              <div className="flex items-center gap-2">
-                                <Clock className="h-4 w-4 text-muted-foreground" />
+                              <div className="flex min-w-0 items-center gap-2">
+                                <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
                                 <span>
                                   {job.days} day{job.days !== 1 ? "s" : ""}
                                 </span>
                               </div>
                             )}
                             {job.duration_type === "hours" && job.hours && (
-                              <div className="flex items-center gap-2">
-                                <Clock className="h-4 w-4 text-muted-foreground" />
+                              <div className="flex min-w-0 items-center gap-2">
+                                <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
                                 <span>
                                   {job.hours} hour{job.hours !== 1 ? "s" : ""}
                                 </span>
@@ -669,14 +669,14 @@ export default function Jobs() {
                           {expandedJobId === job.id.toString() && (
                             <div className="space-y-4 border-t pt-4">
                               {job.contract_type && (
-                                <div className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
-                                  <div className="flex items-center gap-2">
-                                    <Clock className="h-4 w-4 text-muted-foreground" />
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                                  <div className="flex min-w-0 items-center gap-2">
+                                    <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
                                     <span>Contract Type: {job.contract_type}</span>
                                   </div>
                                   {job.duration && (
-                                    <div className="flex items-center gap-2">
-                                      <CalendarIcon className="h-4 w-4 text-muted-foreground" />
+                                    <div className="flex min-w-0 items-center gap-2">
+                                      <CalendarIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
                                       <span>Duration: {job.duration}</span>
                                     </div>
                                   )}
