@@ -1997,7 +1997,7 @@ export default function SimplifiedRecruiterDashboard() {
                     <Button
                       size="lg"
                       className="bg-orange-500 hover:bg-orange-600"
-                      onClick={() => setLocation("/pricing")}
+                      onClick={() => setLocation("/fms-pricing")}
                     >
                       Start Free Trial
                     </Button>
