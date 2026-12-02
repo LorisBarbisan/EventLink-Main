@@ -404,7 +404,7 @@ export function ApplicationCard({ application, userType, currentUserId }: Applic
               </p>
             )}
 
-            <div className="grid grid-cols-1 gap-4 text-sm text-muted-foreground md:grid-cols-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
               {userType === "recruiter" && application.freelancer_profile && (
                 <>
                   <div>
