@@ -106,6 +106,32 @@ export const getSubscriptionStatus = async (req: Request, res: Response) => {
   }
 };
 
+export const listInvoices = async (req: Request, res: Response) => {
+  try {
+    const employerId = req.user?.id;
+    if (!employerId) return res.status(401).json({ error: "Unauthorised" });
+    const sub = await storage.getSubscription(employerId);
+    if (!sub?.stripeCustomerId) return res.json({ invoices: [] });
+    const result = await stripe.invoices.list({
+      customer: sub.stripeCustomerId,
+      limit: 24,
+    });
+    const invoices = result.data.map((inv) => ({
+      id: inv.id,
+      date: inv.created,
+      amountPaid: inv.amount_paid,
+      currency: inv.currency,
+      status: inv.status,
+      pdfUrl: inv.invoice_pdf,
+      hostedUrl: inv.hosted_invoice_url,
+    }));
+    return res.json({ invoices });
+  } catch (err: any) {
+    console.error("listInvoices error:", err.message);
+    return res.status(500).json({ error: "Failed to fetch invoices" });
+  }
+};
+
 export const handleWebhook = async (req: Request, res: Response) => {
   const sig = req.headers["stripe-signature"] as string;
   // Each Stripe endpoint has its own signing secret. This handler is mounted at
