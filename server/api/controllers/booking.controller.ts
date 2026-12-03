@@ -645,15 +645,12 @@ export async function getCalendarBookings(req: Request, res: Response) {
     // Bookings for those jobs
     const rows = await db
       .select({
-        booking: bookings,
-        job: {
-          id: jobs.id,
-          eventDate: jobs.event_date,
-        },
-        freelancer: {
-          firstName: users.first_name,
-          lastName: users.last_name,
-        },
+        bookingId: bookings.id,
+        bookingStatus: bookings.status,
+        bookingCreatedAt: bookings.createdAt,
+        jobEventDate: jobs.event_date,
+        firstName: users.first_name,
+        lastName: users.last_name,
       })
       .from(bookings)
       .innerJoin(jobs, eq(bookings.jobId, jobs.id))
@@ -671,13 +668,13 @@ export async function getCalendarBookings(req: Request, res: Response) {
       description: job.description,
     }));
 
-    const bookingItems = rows.map(({ booking, job, freelancer }) => ({
+    const bookingItems = rows.map((row) => ({
       calendarType: "booking",
-      id: booking.id,
-      freelancerName: `${freelancer.firstName} ${freelancer.lastName}`,
-      eventDate: job.eventDate ? String(job.eventDate) : null,
-      createdAt: booking.createdAt,
-      status: booking.status,
+      id: row.bookingId,
+      freelancerName: `${row.firstName} ${row.lastName}`,
+      eventDate: row.jobEventDate ? String(row.jobEventDate) : null,
+      createdAt: row.bookingCreatedAt,
+      status: row.bookingStatus,
     }));
 
     return res.json([...jobItems, ...bookingItems]);
