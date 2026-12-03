@@ -33,7 +33,7 @@ router.get("/employer/summary", ...fms, getBookingsSummary);
 router.get("/job/:jobId", ...fms, getBookingsByJob);
 router.post("/", ...fms, createBooking);
 router.patch("/:id/details", ...fms, updateBookingDetails);
-router.get("/calendar", ...fms, getCalendarBookings);
+router.get("/calendar", requireRole("employer"), resolveCompanyId, getCalendarBookings);
 
 // ── Freelancer routes ─────────────────────────────────────
 router.get("/freelancer", requireRole("freelancer"), getFreelancerBookings);
