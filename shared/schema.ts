@@ -227,7 +227,18 @@ export const jobs = pgTable("jobs", {
   end_time: text("end_time"), // Optional end time (e.g., "17:00")
   days: integer("days"), // Number of days if duration_type = 'days'
   hours: integer("hours"), // Number of hours if duration_type = 'hours'
-  status: text("status").default("private").$type<"active" | "paused" | "closed" | "private">(),
+  status: text("status")
+    .default("enquiry_quote")
+    .$type<
+      | "enquiry_quote"
+      | "pencil"
+      | "provisional"
+      | "confirmed"
+      | "in_progress"
+      | "completed"
+      | "cancelled"
+    >(),
+  is_published: boolean("is_published").default(false).notNull(),
   // How many people the job needs. Filled is derived (hired applications), never stored.
   positions: integer("positions").notNull().default(1),
   // Job-level completion — the posting, not the bookings (those complete by date)

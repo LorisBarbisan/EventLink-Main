@@ -432,7 +432,7 @@ export async function registerRoutes(
         storage.getAllJobsSortedByDate(),
       ]);
 
-      const activeJobs = allJobs.filter((j) => j.status === "active");
+      const activeJobs = allJobs.filter((j) => j.is_published);
 
       const today = ukToday();
 

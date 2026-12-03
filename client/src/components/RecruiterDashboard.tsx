@@ -134,9 +134,9 @@ export default function SimplifiedRecruiterDashboard() {
   const [preselectedCrewIds, setPreselectedCrewIds] = useState<number[]>([]);
 
   const [jobSearch, setJobSearch] = useState("");
-  const [jobStatusFilter, setJobStatusFilter] = useState<"all" | "active" | "private" | "closed">(
-    "all"
-  );
+  const [jobStatusFilter, setJobStatusFilter] = useState<
+    "all" | "published" | "unpublished" | "closed"
+  >("all");
 
   const [appSearch, setAppSearch] = useState("");
   const [appStatusFilter, setAppStatusFilter] = useState<
@@ -469,7 +469,7 @@ export default function SimplifiedRecruiterDashboard() {
 
   // Create job mutation
   const createJobMutation = useMutation({
-    mutationFn: async (jobData: JobFormData & { status: "active" | "private" }) => {
+    mutationFn: async (jobData: JobFormData) => {
       // Remove empty string fields to prevent validation errors
       const processedData: any = { ...jobData };
 
@@ -522,7 +522,7 @@ export default function SimplifiedRecruiterDashboard() {
 
   // Update job mutation
   const updateJobMutation = useMutation({
-    mutationFn: async (jobData: JobFormData & { id: number; status?: "active" | "private" }) => {
+    mutationFn: async (jobData: JobFormData & { id: number }) => {
       // Remove empty string fields to prevent validation errors
       const processedData: any = { ...jobData };
 
@@ -540,14 +540,14 @@ export default function SimplifiedRecruiterDashboard() {
         headers: { "Content-Type": "application/json" },
       });
     },
-    onSuccess: (data, variables) => {
+    onSuccess: (_data, _variables) => {
       // Invalidate queries to ensure fresh data on next fetch
       queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", user?.id] });
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       setEditingJob(null);
       toast({
         title: "Success",
-        description: `Job ${variables.status === "private" ? "saved" : "updated"} successfully!`,
+        description: "Job updated successfully!",
       });
     },
     onError: (error: any) => {
@@ -597,7 +597,7 @@ export default function SimplifiedRecruiterDashboard() {
     mutationFn: async (jobId: number) => {
       return await apiRequest(`/api/jobs/${jobId}`, {
         method: "PUT",
-        body: JSON.stringify({ status: "active" }),
+        body: JSON.stringify({ is_published: true }),
         headers: { "Content-Type": "application/json" },
       });
     },
@@ -624,7 +624,7 @@ export default function SimplifiedRecruiterDashboard() {
     mutationFn: async (jobId: number) => {
       return await apiRequest(`/api/jobs/${jobId}`, {
         method: "PUT",
-        body: JSON.stringify({ status: "private" }),
+        body: JSON.stringify({ is_published: false }),
         headers: { "Content-Type": "application/json" },
       });
     },
@@ -767,9 +767,9 @@ export default function SimplifiedRecruiterDashboard() {
     return applications.filter((app: JobApplication) => app.job_id === jobId).length;
   };
 
-  const handleJobSubmit = (jobData: JobFormData, status: "active" | "private") => {
+  const handleJobSubmit = (jobData: JobFormData) => {
     if (editingJob) {
-      updateJobMutation.mutate({ ...jobData, id: editingJob.id, status });
+      updateJobMutation.mutate({ ...jobData, id: editingJob.id });
     } else {
       const companyName = (profile as any)?.company_name?.trim();
       if (!user?.id || !companyName) {
@@ -781,7 +781,7 @@ export default function SimplifiedRecruiterDashboard() {
         });
         return;
       }
-      createJobMutation.mutate({ ...jobData, status });
+      createJobMutation.mutate(jobData);
     }
   };
 
@@ -1254,7 +1254,7 @@ export default function SimplifiedRecruiterDashboard() {
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {(["all", "active", "private", "closed"] as const).map((s) => (
+                    {(["all", "published", "unpublished", "closed"] as const).map((s) => (
                       <Button
                         key={s}
                         variant={jobStatusFilter === s ? "default" : "outline"}
@@ -1264,9 +1264,9 @@ export default function SimplifiedRecruiterDashboard() {
                       >
                         {s === "all"
                           ? "All"
-                          : s === "active"
+                          : s === "published"
                             ? "Posted"
-                            : s === "private"
+                            : s === "unpublished"
                               ? "Unposted"
                               : "Closed"}
                       </Button>
@@ -1306,7 +1306,14 @@ export default function SimplifiedRecruiterDashboard() {
                           job.location.toLowerCase().includes(searchLower) ||
                           job.company.toLowerCase().includes(searchLower);
                         const matchesStatus =
-                          jobStatusFilter === "all" || job.status === jobStatusFilter;
+                          jobStatusFilter === "all" ||
+                          (jobStatusFilter === "published" && (job as any).is_published) ||
+                          (jobStatusFilter === "unpublished" &&
+                            !(job as any).is_published &&
+                            job.status !== "cancelled" &&
+                            job.status !== "completed") ||
+                          (jobStatusFilter === "closed" &&
+                            (job.status === "cancelled" || job.status === "completed"));
                         return matchesSearch && matchesStatus;
                       });
                       return filteredJobs.length > 0 ? (
@@ -1399,25 +1406,8 @@ export default function SimplifiedRecruiterDashboard() {
                         </div>
                         <div>
                           <p className="text-sm text-muted-foreground">Status</p>
-                          <Badge
-                            variant={
-                              jobDetailData.job.status === "active"
-                                ? "default"
-                                : jobDetailData.job.status === "closed"
-                                  ? "destructive"
-                                  : "outline"
-                            }
-                            className={
-                              jobDetailData.job.status === "active"
-                                ? "bg-green-600 hover:bg-green-700"
-                                : ""
-                            }
-                          >
-                            {jobDetailData.job.status === "active"
-                              ? "Posted"
-                              : jobDetailData.job.status === "private"
-                                ? "Unposted"
-                                : jobDetailData.job.status}
+                          <Badge variant="outline">
+                            {jobDetailData.job.status?.replace(/_/g, " ") ?? "—"}
                           </Badge>
                         </div>
                         <div>

@@ -615,7 +615,7 @@ const jobDefs = [
     description:
       "Seeking an experienced FOH engineer for a two-day corporate conference at Manchester Central. 1,200 delegates, full L-Acoustics system pre-rigged. Input list to follow.",
     event_date: pastDate(120),
-    status: "closed" as const,
+    status: "completed" as const,
   },
   {
     recruiter_id: r1.id,
@@ -627,7 +627,7 @@ const jobDefs = [
     description:
       "Lighting op required for a gala awards dinner at the Grosvenor House Hotel. grandMA3 on site. Pre-prog supplied, operator to run show.",
     event_date: pastDate(90),
-    status: "closed" as const,
+    status: "completed" as const,
   },
   {
     recruiter_id: r1.id,
@@ -639,7 +639,7 @@ const jobDefs = [
     description:
       "AV tech required for a three-day NHS leadership conference. Barco S3 image processor, 2x seamless LED walls. Resolume playback for animations.",
     event_date: pastDate(75),
-    status: "closed" as const,
+    status: "completed" as const,
   },
   {
     recruiter_id: r1.id,
@@ -651,7 +651,7 @@ const jobDefs = [
     description:
       "Tech required for build and strike of a hybrid conference. Two days of work. Extron matrix, Barco ClickShare, two confidence monitors and main PA.",
     event_date: pastDate(60),
-    status: "closed" as const,
+    status: "completed" as const,
   },
   {
     recruiter_id: r1.id,
@@ -663,7 +663,7 @@ const jobDefs = [
     description:
       "Stage manager needed for a two-day tech conference, 600 delegates. Keynote speakers, panel sessions, and evening networking. Full run-of-show supplied.",
     event_date: pastDate(45),
-    status: "closed" as const,
+    status: "completed" as const,
   },
   // ── Past closed jobs (Northern Lights / r2)
   {
@@ -676,7 +676,7 @@ const jobDefs = [
     description:
       "EFP camera operator required for Premier League OB coverage. Sony F800 cameras. Two-day contract including match day and pre-record.",
     event_date: pastDate(100),
-    status: "closed" as const,
+    status: "completed" as const,
   },
   {
     recruiter_id: r2.id,
@@ -688,7 +688,7 @@ const jobDefs = [
     description:
       "Vision mixer required for a live entertainment awards programme. Sony XVS system. Full dress rehearsal on the day prior. IMAG and TX mix.",
     event_date: pastDate(55),
-    status: "closed" as const,
+    status: "completed" as const,
   },
   // ── Past closed jobs (Peak Live / r3)
   {
@@ -701,7 +701,7 @@ const jobDefs = [
     description:
       "Three riggers required for main stage build of a 3,000-cap festival. Four-day contract: two build, one show day, one de-rig. IRATA required.",
     event_date: pastDate(80),
-    status: "closed" as const,
+    status: "completed" as const,
   },
   {
     recruiter_id: r3.id,
@@ -713,7 +713,7 @@ const jobDefs = [
     description:
       "Experienced monitor engineer required for a 12-date UK arena tour. DiGiCo SD5 provided. IEM-heavy show with complex RF setup.",
     event_date: pastDate(50),
-    status: "closed" as const,
+    status: "completed" as const,
   },
   {
     recruiter_id: r3.id,
@@ -725,7 +725,7 @@ const jobDefs = [
     description:
       "PM required for a complex five-day outdoor brand activation. Multi-discipline crew. Budget £180k. Supplier management and H&S lead.",
     event_date: pastDate(30),
-    status: "closed" as const,
+    status: "completed" as const,
   },
   // ── Active jobs (all companies)
   {
@@ -738,7 +738,8 @@ const jobDefs = [
     description:
       "FOH engineer for a two-day ITV advertiser presentation at the BFI IMAX. L-Acoustics Kiva II system. Primarily speech and playback.",
     event_date: daysFromNow(14),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r1.id,
@@ -750,7 +751,8 @@ const jobDefs = [
     description:
       "Pre-production and show day programming for a 500-pax gala dinner and awards at Edwardian Manchester. grandMA3 ultra-light + Node8.",
     event_date: daysFromNow(21),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r1.id,
@@ -762,7 +764,8 @@ const jobDefs = [
     description:
       "Stage manager required for a full-day corporate conference at the ICC Birmingham. 400 delegates, keynote + seven breakout sessions.",
     event_date: daysFromNow(7),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r2.id,
@@ -774,7 +777,8 @@ const jobDefs = [
     description:
       "Camera operator needed for a two-day ENG shoot for a Netflix documentary. Sony FX9, cinema glass. Self-shooting preferred.",
     event_date: daysFromNow(10),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r2.id,
@@ -786,7 +790,8 @@ const jobDefs = [
     description:
       "Vision mixer for a live studio entertainment pilot. GV Kayenne with DME. Two recording days. Full rehearsal schedule provided.",
     event_date: daysFromNow(18),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r3.id,
@@ -798,7 +803,8 @@ const jobDefs = [
     description:
       "Production manager required to lead delivery of an 8,000-cap outdoor festival. Five-day contract. Multi-stage, complex logistics.",
     event_date: daysFromNow(45),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r3.id,
@@ -810,7 +816,8 @@ const jobDefs = [
     description:
       "Rigger required for a two-day build at ExCeL London. Truss and motors for audio, lighting and video. IRATA required.",
     event_date: daysFromNow(12),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r3.id,
@@ -822,7 +829,8 @@ const jobDefs = [
     description:
       "Monitor engineer for a 10-date club tour starting in three weeks. DiGiCo SD11 in-house at most venues. IEM and wedge show.",
     event_date: daysFromNow(22),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   // ── Upcoming / future
   {
@@ -835,7 +843,8 @@ const jobDefs = [
     description:
       "AV tech needed for a three-day summit in Edinburgh. Barco laser projectors, confidence screens, audio DSP. Build day plus three show days.",
     event_date: daysFromNow(60),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r2.id,
@@ -847,7 +856,8 @@ const jobDefs = [
     description:
       "Camera operator required for OB coverage of a motorsport event at Birmingham Supertrack. Sony HDC-4800 on crane.",
     event_date: daysFromNow(35),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r3.id,
@@ -859,7 +869,8 @@ const jobDefs = [
     description:
       "Senior producer required for a confidential consumer brand launch. Budget £250k+. High-profile talent. Complex logistics and supplier chain.",
     event_date: daysFromNow(50),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r1.id,
@@ -871,7 +882,8 @@ const jobDefs = [
     description:
       "Experienced lighting tech required to operate a pre-programmed show for a charity gala at the Natural History Museum. grandMA2.",
     event_date: daysFromNow(28),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r1.id,
@@ -883,7 +895,8 @@ const jobDefs = [
     description:
       "FOH engineer for a 20-date UK university freshers' tour starting in six weeks. Funktion-One in-house at most venues. Heavy club sound.",
     event_date: daysFromNow(42),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
   {
     recruiter_id: r2.id,
@@ -895,7 +908,8 @@ const jobDefs = [
     description:
       "Broadcast engineer to commission a pop-up news studio for a regional election night broadcast. Calrec audio, Ross Carbonite switcher.",
     event_date: daysFromNow(30),
-    status: "active" as const,
+    status: "confirmed" as const,
+    is_published: true,
   },
 ];
 

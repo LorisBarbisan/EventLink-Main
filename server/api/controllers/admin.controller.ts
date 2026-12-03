@@ -284,7 +284,7 @@ export async function moderateGuestJob(req: Request, res: Response) {
     if (!existing) {
       return res.status(404).json({ error: "Job not found" });
     }
-    if (existing.status === "private") {
+    if (!existing.is_published) {
       return res.status(409).json({ error: "A private job cannot be moderated for publication." });
     }
     const moderatorId = (req as any).user?.id;
@@ -556,7 +556,7 @@ export async function retriggerJobAlerts(req: Request, res: Response) {
       return res.status(404).json({ error: "Job not found" });
     }
 
-    if (job.status !== "active") {
+    if (!job.is_published) {
       return res.status(400).json({ error: "Job must be active (published) to send alerts" });
     }
 
@@ -604,7 +604,7 @@ export async function getNotifyFreelancersPreview(req: Request, res: Response) {
 
     const job = await storage.getJobById(jobId);
     if (!job) return res.status(404).json({ error: "Job not found" });
-    if (job.status !== "active")
+    if (!job.is_published)
       return res.status(400).json({ error: "Job must be active to notify freelancers" });
 
     const matching = await storage.getFreelancersMatchingJob(job);
@@ -635,7 +635,7 @@ export async function notifyFreelancersForJob(req: Request, res: Response) {
 
     const job = await storage.getJobById(jobId);
     if (!job) return res.status(404).json({ error: "Job not found" });
-    if (job.status !== "active")
+    if (!job.is_published)
       return res.status(400).json({ error: "Job must be active to notify freelancers" });
 
     const lastNotifiedAt = (job as any).last_notified_at;

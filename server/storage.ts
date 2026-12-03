@@ -2297,14 +2297,26 @@ export class DatabaseStorage implements IStorage {
     }
 
     if (status && status !== "all") {
-      conditions.push(eq(jobs.status, status as "active" | "paused" | "closed" | "private"));
+      conditions.push(
+        eq(
+          jobs.status,
+          status as
+            | "enquiry_quote"
+            | "pencil"
+            | "provisional"
+            | "confirmed"
+            | "in_progress"
+            | "completed"
+            | "cancelled"
+        )
+      );
     }
 
     if (type && type !== "all") {
       if (type === "published") {
-        conditions.push(ne(jobs.status, "private"));
+        conditions.push(eq(jobs.is_published, true));
       } else if (type === "private") {
-        conditions.push(eq(jobs.status, "private" as "active" | "paused" | "closed" | "private"));
+        conditions.push(eq(jobs.is_published, false));
       } else if (type === "external") {
         conditions.push(isNotNull(jobs.external_source));
       } else if (type === "internal") {
@@ -2641,10 +2653,10 @@ export class DatabaseStorage implements IStorage {
     const today = ukToday();
     const result = await db
       .update(jobs)
-      .set({ status: "closed", updated_at: new Date() })
+      .set({ status: "completed", is_published: false, updated_at: new Date() })
       .where(
         and(
-          or(eq(jobs.status, "active"), isNull(jobs.status)),
+          or(eq(jobs.is_published, true), isNull(jobs.status)),
           sql`${jobs.event_date} IS NOT NULL AND ${jobs.event_date}::date <= ${today}::date`
         )
       )
@@ -2713,7 +2725,7 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(jobs)
       .where(
-        and(ilike(jobs.title, `%${role}%`), eq(jobs.status, "active"), isNull(jobs.deleted_at))
+        and(ilike(jobs.title, `%${role}%`), eq(jobs.is_published, true), isNull(jobs.deleted_at))
       )
       .orderBy(desc(jobs.created_at))
       .limit(limit);
@@ -2725,7 +2737,7 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(jobs)
       .where(
-        and(ilike(jobs.location, `%${city}%`), eq(jobs.status, "active"), isNull(jobs.deleted_at))
+        and(ilike(jobs.location, `%${city}%`), eq(jobs.is_published, true), isNull(jobs.deleted_at))
       )
       .orderBy(desc(jobs.created_at))
       .limit(limit);
@@ -2805,7 +2817,12 @@ export class DatabaseStorage implements IStorage {
   async softDeleteJob(jobId: number): Promise<void> {
     await db
       .update(jobs)
-      .set({ deleted_at: new Date(), status: "closed", updated_at: new Date() })
+      .set({
+        deleted_at: new Date(),
+        status: "cancelled",
+        is_published: false,
+        updated_at: new Date(),
+      })
       .where(eq(jobs.id, jobId));
 
     // Clear cached job and application lists
@@ -2901,18 +2918,14 @@ export class DatabaseStorage implements IStorage {
       // Never show soft-deleted jobs
       conditions.push(isNull(jobs.deleted_at));
 
-      // Show active jobs + jobs closed within the last 24 hours. The closed
-      // window is only for jobs that were actually posted to the board:
-      // moderation_status "approved". A private job (e.g. a direct offer) is
-      // left "pending" and flips straight to "closed" when its booking
-      // confirms — it was never listed, so it must not surface here.
+      // Show published jobs + jobs recently completed/cancelled (within 24h, approved only).
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       conditions.push(
         or(
-          eq(jobs.status, "active"),
+          eq(jobs.is_published, true),
           isNull(jobs.status),
           and(
-            eq(jobs.status, "closed"),
+            inArray(jobs.status, ["completed", "cancelled"] as const),
             eq(jobs.moderation_status, "approved"),
             sql`${jobs.updated_at} >= ${twentyFourHoursAgo}::timestamptz`
           )
@@ -3167,7 +3180,7 @@ export class DatabaseStorage implements IStorage {
     if (onlyHidden) {
       // Hidden applications belonging to live (active) jobs only
       conditions.push(eq(job_applications.recruiter_deleted, true));
-      conditions.push(eq(jobs.status, "active"));
+      conditions.push(eq(jobs.is_published, true));
     } else {
       conditions.push(eq(job_applications.recruiter_deleted, false));
     }
@@ -5126,7 +5139,7 @@ export class DatabaseStorage implements IStorage {
     const [activeJobs] = await db
       .select({ count: count() })
       .from(jobs)
-      .where(eq(jobs.status, "active"));
+      .where(eq(jobs.is_published, true));
 
     // 3. Pending Feedback (pending + in_review)
     const [pendingFeedback] = await db
@@ -5139,7 +5152,7 @@ export class DatabaseStorage implements IStorage {
       .select({ count: count() })
       .from(job_applications)
       .innerJoin(jobs, eq(job_applications.job_id, jobs.id))
-      .where(eq(jobs.status, "active"));
+      .where(eq(jobs.is_published, true));
 
     // Hired Applications
     const [hiredApplications] = await db
@@ -6096,7 +6109,7 @@ export class DatabaseStorage implements IStorage {
       .from(jobs)
       .where(
         and(
-          eq(jobs.status, "active"),
+          eq(jobs.is_published, true),
           isNull(jobs.deleted_at),
           eq(jobs.notification_batch_window as any, window),
           isNull(jobs.notification_sent_at as any),
@@ -6418,6 +6431,7 @@ export class DatabaseStorage implements IStorage {
           id: jobs.id,
           title: jobs.title,
           status: jobs.status,
+          is_published: jobs.is_published,
           created_at: jobs.created_at,
           recruiter_id: jobs.recruiter_id,
         })
@@ -6458,7 +6472,7 @@ export class DatabaseStorage implements IStorage {
         id: j.id,
         title: j.title,
         status: j.status,
-        is_published: j.status === "active",
+        is_published: j.is_published ?? false,
         created_at: j.created_at,
         application_count: app ? Number(app.total) : 0,
         hired_count: app ? Number(app.hired) : 0,
@@ -6468,8 +6482,12 @@ export class DatabaseStorage implements IStorage {
 
     const memberCount = memberRows.filter((m) => m.invite_accepted).length;
     const pendingCount = memberRows.filter((m) => !m.invite_accepted).length;
-    const activeJobs = jobRows.filter((j) => j.status === "active" || j.status === "paused").length;
-    const closedJobs = jobRows.filter((j) => j.status === "closed").length;
+    const activeJobs = jobRows.filter(
+      (j) => j.status !== "cancelled" && j.status !== "completed"
+    ).length;
+    const closedJobs = jobRows.filter(
+      (j) => j.status === "cancelled" || j.status === "completed"
+    ).length;
     const totalHired = jobRows.reduce((sum, j) => {
       const app = appMap.get(j.id);
       return sum + (app ? Number(app.hired) : 0);
@@ -6635,10 +6653,10 @@ export class DatabaseStorage implements IStorage {
     // private job (e.g. a direct offer) must never be moderated — approving
     // would publish it, rejecting would close a live private arrangement.
     const existing = await this.getJobById(jobId);
-    if (existing?.status === "private") {
-      throw new Error("A private job cannot be moderated for publication");
+    if (existing && !existing.is_published) {
+      throw new Error("An unpublished job cannot be moderated for publication");
     }
-    const newStatus = decision === "approved" ? "active" : "closed";
+    const isApproved = decision === "approved";
     const [updated] = await db
       .update(jobs)
       .set({
@@ -6646,7 +6664,8 @@ export class DatabaseStorage implements IStorage {
         moderated_at: new Date(),
         moderated_by_user_id: moderatorUserId,
         moderation_note: note ?? null,
-        status: newStatus as any,
+        is_published: isApproved,
+        ...(isApproved ? {} : { status: "cancelled" as const }),
       })
       .where(eq(jobs.id, jobId))
       .returning();
@@ -8879,7 +8898,7 @@ export class DatabaseStorage implements IStorage {
           memberIds.length === 1
             ? eq(jobs.recruiter_id, memberIds[0])
             : inArray(jobs.recruiter_id, memberIds),
-          ne(jobs.status, "closed")
+          ne(jobs.status, "cancelled")
         )
       );
 

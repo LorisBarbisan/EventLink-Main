@@ -48,7 +48,7 @@ export async function applyToJob(req: Request, res: Response) {
       return res.status(404).json({ error: "Job not found" });
     }
 
-    if (job.status === "closed") {
+    if (job.status === "cancelled" || job.status === "completed") {
       return res.status(400).json({ error: "This job is no longer accepting applications" });
     }
 
@@ -664,7 +664,7 @@ export async function inviteFreelancer(req: Request, res: Response) {
       return res.status(403).json({ error: "Not authorized to invite to this job" });
     }
 
-    if (job.status === "closed") {
+    if (job.status === "cancelled" || job.status === "completed") {
       return res
         .status(400)
         .json({ error: "This job is closed and no longer accepting invitations" });

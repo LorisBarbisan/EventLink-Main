@@ -237,10 +237,10 @@ export function JobCard({
     setShowRatingDialog(true);
   };
 
-  const isClosed = job.status === "closed";
-  const isCompleted = (job.status as string) === "completed";
-  const isPosted = job.status === "active";
-  const isUnposted = job.status === "private";
+  const isClosed = job.status === "cancelled";
+  const isCompleted = job.status === "completed";
+  const isPosted = (job as any).is_published === true;
+  const isUnposted = !(job as any).is_published;
 
   return (
     <Card>

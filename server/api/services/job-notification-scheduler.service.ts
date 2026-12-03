@@ -340,12 +340,12 @@ export function registerJobNotificationScheduler(): void {
         const expiredJobs = await db
           .select()
           .from(jobs)
-          .where(and(eq(jobs.status, "active"), sql`${jobs.event_date}::date < CURRENT_DATE`));
+          .where(and(eq(jobs.is_published, true), sql`${jobs.event_date}::date < CURRENT_DATE`));
 
         for (const job of expiredJobs) {
           await db
             .update(jobs)
-            .set({ status: "closed", updated_at: new Date() })
+            .set({ status: "completed", is_published: false, updated_at: new Date() })
             .where(eq(jobs.id, job.id));
 
           await sendJobClosureEmails(job.id).catch((err) =>

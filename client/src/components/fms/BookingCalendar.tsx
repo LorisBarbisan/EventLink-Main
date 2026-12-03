@@ -41,7 +41,25 @@ export const STATUS_COLOURS: Record<string, string> = {
   cancelled: "#EF4444",
 };
 
-const JOB_COLOUR = "#E8610A"; // EventLink orange for job events
+const JOB_STATUS_COLOURS: Record<string, string> = {
+  enquiry_quote: "#F59E0B", // amber
+  pencil: "#38BDF8", // sky
+  provisional: "#3B82F6", // blue
+  confirmed: "#16A34A", // green
+  in_progress: "#7C3AED", // purple
+  completed: "#6B7280", // gray
+  cancelled: "#EF4444", // red
+};
+const JOB_STATUS_LABELS: Record<string, string> = {
+  enquiry_quote: "Enquiry / Quote",
+  pencil: "Pencil",
+  provisional: "Provisional",
+  confirmed: "Confirmed",
+  in_progress: "In Progress",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+const JOB_DEFAULT_COLOUR = "#E8610A";
 
 const STATUS_LABELS: Record<string, string> = {
   enquired: "Enquired (booking)",
@@ -114,7 +132,7 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
         allDay: true,
         resource: item,
         calendarType: "job",
-        colour: JOB_COLOUR,
+        colour: JOB_STATUS_COLOURS[item.status] ?? JOB_DEFAULT_COLOUR,
       };
     }
     return {
@@ -280,13 +298,15 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <div className="flex items-center gap-1.5">
-          <div
-            className="h-3 w-3 rounded-sm border border-white/30"
-            style={{ backgroundColor: JOB_COLOUR, border: "2px dashed rgba(0,0,0,0.2)" }}
-          />
-          <span className="text-xs text-muted-foreground">Job Event</span>
-        </div>
+        {Object.entries(JOB_STATUS_COLOURS).map(([status, colour]) => (
+          <div key={`job-${status}`} className="flex items-center gap-1.5">
+            <div
+              className="h-3 w-3 rounded-sm"
+              style={{ backgroundColor: colour, border: "2px dashed rgba(0,0,0,0.2)" }}
+            />
+            <span className="text-xs text-muted-foreground">{JOB_STATUS_LABELS[status]}</span>
+          </div>
+        ))}
         {Object.entries(STATUS_COLOURS).map(([status, colour]) => (
           <div key={status} className="flex items-center gap-1.5">
             <div className="h-3 w-3 rounded-full" style={{ backgroundColor: colour }} />
