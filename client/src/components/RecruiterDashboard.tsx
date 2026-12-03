@@ -39,6 +39,7 @@ import { SendEnquiryModal } from "./fms/SendEnquiryModal";
 import { FreelancerHistoryPool } from "./fms/FreelancerHistoryPool";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { useFmsSubscription } from "@/hooks/useFmsSubscription";
 import { useBadgeCounts } from "@/hooks/useBadgeCounts";
 import { useProfile } from "@/hooks/useProfile";
 import {} from "@/lib/employerContext";
@@ -73,6 +74,7 @@ import { MessagingInterface } from "./MessagingInterface";
 
 export default function SimplifiedRecruiterDashboard() {
   const { user } = useAuth();
+  const { isSubscribed: hasFmsAccess } = useFmsSubscription();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [_location, setLocation] = useLocation();
@@ -694,6 +696,32 @@ export default function SimplifiedRecruiterDashboard() {
       });
     },
   });
+
+  const markCompleteJobMutation = useMutation({
+    mutationFn: async (jobId: number) => {
+      return await apiRequest(`/api/jobs/${jobId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "completed", is_published: false }),
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs/recruiter", user?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+      toast({ title: "Job marked as completed" });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to mark job as complete.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleMarkComplete = (jobId: number) => {
+    markCompleteJobMutation.mutate(jobId);
+  };
 
   const handleFmsSectionChange = (section: string) => {
     setActiveFmsSection(section);
@@ -1331,12 +1359,14 @@ export default function SimplifiedRecruiterDashboard() {
                             onInvite={handleJobInvite}
                             onClose={handleJobClose}
                             onReopen={handleJobReopen}
-                            onDuplicate={handleJobDuplicate}
+                            onDuplicate={hasFmsAccess ? handleJobDuplicate : undefined}
+                            onComplete={hasFmsAccess ? handleMarkComplete : undefined}
                             onViewDetail={setSelectedJobDetailId}
                             onViewInvited={handleViewInvited}
                             onExpandToggle={toggleJobExpansion}
                             isExpanded={expandedJobs.has(job.id)}
                             showHiredSection={true}
+                            showFmsFeatures={hasFmsAccess}
                             currentUserId={user?.id || 0}
                           />
                         ))

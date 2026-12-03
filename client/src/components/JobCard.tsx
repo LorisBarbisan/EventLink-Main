@@ -64,6 +64,7 @@ interface JobCardProps {
   onDuplicate?: (job: Job) => void;
   onViewDetail?: (jobId: number) => void;
   invitedCount?: number;
+  showFmsFeatures?: boolean;
 }
 
 export function JobCard({
@@ -86,6 +87,7 @@ export function JobCard({
   onDuplicate,
   onViewDetail,
   invitedCount = 0,
+  showFmsFeatures = false,
 }: JobCardProps) {
   const [messageModalOpen, setMessageModalOpen] = useState(false);
   const [selectedFreelancer, setSelectedFreelancer] = useState<{ id: number; name: string } | null>(
@@ -468,7 +470,7 @@ export function JobCard({
             )}
 
             {/* 3. Docs */}
-            {(onEdit || onDelete || onDuplicate) && (
+            {showFmsFeatures && (onEdit || onDelete || onDuplicate) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -488,10 +490,10 @@ export function JobCard({
             )}
 
             {/* 4. Share */}
-            {!isClosed && <ShareJobButton job={job} size="sm" />}
+            {showFmsFeatures && !isClosed && <ShareJobButton job={job} size="sm" />}
 
             {/* 5. Create similar */}
-            {onDuplicate && (
+            {showFmsFeatures && onDuplicate && (
               <Button
                 variant="outline"
                 size="sm"
@@ -504,7 +506,7 @@ export function JobCard({
                 Create similar
               </Button>
             )}
-            {onDuplicate && (
+            {showFmsFeatures && onDuplicate && (
               <Button
                 variant="outline"
                 size="sm"
@@ -529,7 +531,7 @@ export function JobCard({
             )}
 
             {/* 7. Mark as complete */}
-            {!isClosed && !isCompleted && onComplete && (
+            {showFmsFeatures && !isClosed && !isCompleted && onComplete && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button
