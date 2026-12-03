@@ -65,12 +65,12 @@ export default function ForgotPassword() {
 
   if (submitted) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
+      <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4">
         <div className="w-full max-w-md">
           <Card className="border-border/50 shadow-xl">
             <CardHeader className="text-center">
-              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-                <Mail className="h-8 w-8 text-primary" />
+              <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Mail className="w-8 h-8 text-primary" />
               </div>
               <CardTitle>Check Your Email</CardTitle>
               <CardDescription>
@@ -79,7 +79,7 @@ export default function ForgotPassword() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="text-center">
-                <p className="mb-4 text-sm text-muted-foreground">
+                <p className="text-sm text-muted-foreground mb-4">
                   The password reset link will expire in 1 hour for security.
                 </p>
                 <Button
@@ -98,24 +98,24 @@ export default function ForgotPassword() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
+    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <Card className="border-border/50 shadow-xl">
           <CardHeader>
-            <div className="mb-4 flex items-center gap-2">
+            <div className="flex items-center gap-2 mb-4">
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setLocation("/auth")}
                 data-testid="button-back"
               >
-                <ArrowLeft className="h-4 w-4" />
+                <ArrowLeft className="w-4 h-4" />
               </Button>
               <span className="text-sm text-muted-foreground">Back to Sign In</span>
             </div>
             <CardTitle>Reset Your Password</CardTitle>
             <CardDescription>
-              Enter your email address and we&apos;ll send you a link to reset your password.
+              Enter your email address and we'll send you a link to reset your password.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -127,7 +127,7 @@ export default function ForgotPassword() {
                   type="email"
                   placeholder="Enter your email address"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={e => setEmail(e.target.value)}
                   required
                   data-testid="input-reset-email"
                 />
@@ -136,7 +136,7 @@ export default function ForgotPassword() {
               <div className="flex gap-2 pt-4">
                 <Button
                   type="submit"
-                  className="bg-gradient-primary hover:bg-primary-hover flex-1"
+                  className="flex-1 bg-gradient-primary hover:bg-primary-hover"
                   disabled={loading}
                   data-testid="button-send-reset-link"
                 >

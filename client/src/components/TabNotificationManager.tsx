@@ -10,7 +10,7 @@ export function TabNotificationManager() {
   const { user, loading } = useAuth();
 
   // Use the tab notifications hook with the current user's ID
-  const { unreadCount: _unreadCount, hasNotifications: _hasNotifications } = useTabNotifications({
+  const { unreadCount, hasNotifications } = useTabNotifications({
     userId: user?.id,
     enabled: !!user?.id && !loading, // Only enable when user is logged in AND auth loading is complete
   });

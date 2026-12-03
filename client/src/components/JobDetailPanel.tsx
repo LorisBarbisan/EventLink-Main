@@ -1,12 +1,5 @@
 import { Badge } from "@/components/ui/badge";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
@@ -14,30 +7,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useMutation, useQuery } from "@tanstack/react-query";
-
-type JobStatus =
-  | "enquiry_quote"
-  | "pencil"
-  | "provisional"
-  | "confirmed"
-  | "in_progress"
-  | "completed"
-  | "cancelled";
-
-const JOB_STATUS_CONFIG: Record<JobStatus, { label: string; colour: string }> = {
-  enquiry_quote: {
-    label: "Enquiry / Quote",
-    colour: "bg-yellow-100 text-yellow-800 border-yellow-200",
-  },
-  pencil: { label: "Pencil", colour: "bg-sky-100 text-sky-800 border-sky-200" },
-  provisional: { label: "Provisional", colour: "bg-blue-100 text-blue-800 border-blue-200" },
-  confirmed: { label: "Confirmed", colour: "bg-green-100 text-green-800 border-green-200" },
-  in_progress: { label: "In Progress", colour: "bg-purple-100 text-purple-800 border-purple-200" },
-  completed: { label: "Completed", colour: "bg-gray-100 text-gray-600 border-gray-200" },
-  cancelled: { label: "Cancelled", colour: "bg-red-100 text-red-700 border-red-200" },
-};
+import { apiRequest } from "@/lib/queryClient";
+import { useQuery } from "@tanstack/react-query";
 
 export interface JobDetailResponse {
   job: {
@@ -47,8 +18,7 @@ export interface JobDetailResponse {
     location: string;
     rate: string;
     description: string;
-    status: JobStatus;
-    is_published: boolean;
+    status: string;
     event_date?: string;
     end_date?: string;
     start_time?: string;
@@ -83,15 +53,6 @@ export function JobDetailPanel({ jobId }: { jobId: number | null }) {
     enabled: jobId !== null,
   });
 
-  const statusMutation = useMutation({
-    mutationFn: (status: JobStatus) =>
-      apiRequest(`/api/jobs/${jobId}`, { method: "PATCH", body: JSON.stringify({ status }) }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "detail"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/bookings/calendar"] });
-    },
-  });
-
   if (jobDetailLoading) {
     return (
       <div className="flex items-center justify-center py-8">
@@ -120,32 +81,25 @@ export function JobDetailPanel({ jobId }: { jobId: number | null }) {
           <p className="font-medium">{jobDetailData.job.rate}</p>
         </div>
         <div>
-          <p className="mb-1 text-sm text-muted-foreground">Status</p>
-          <Select
-            value={jobDetailData.job.status}
-            onValueChange={(v) => statusMutation.mutate(v as JobStatus)}
-            disabled={statusMutation.isPending}
+          <p className="text-sm text-muted-foreground">Status</p>
+          <Badge
+            variant={
+              jobDetailData.job.status === "active"
+                ? "default"
+                : jobDetailData.job.status === "closed"
+                  ? "destructive"
+                  : "outline"
+            }
+            className={
+              jobDetailData.job.status === "active" ? "bg-green-600 hover:bg-green-700" : ""
+            }
           >
-            <SelectTrigger className="h-8 w-44 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(
-                Object.entries(JOB_STATUS_CONFIG) as [
-                  JobStatus,
-                  { label: string; colour: string },
-                ][]
-              ).map(([value, cfg]) => (
-                <SelectItem key={value} value={value} className="text-xs">
-                  <span
-                    className={`inline-block rounded border px-1.5 py-0.5 text-xs ${cfg.colour}`}
-                  >
-                    {cfg.label}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            {jobDetailData.job.status === "active"
+              ? "Posted"
+              : jobDetailData.job.status === "private"
+                ? "Unposted"
+                : jobDetailData.job.status}
+          </Badge>
         </div>
         <div>
           <p className="text-sm text-muted-foreground">Event Date</p>

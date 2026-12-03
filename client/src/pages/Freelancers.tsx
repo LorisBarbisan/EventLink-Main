@@ -506,7 +506,6 @@ export default function Freelancers() {
                             aria-label={isSaved ? "Remove from My Crew" : "Save to My Crew"}
                             variant="ghost"
                             size="icon"
-                            data-help="dashboard.saveFreelancer"
                             className={`ml-auto h-8 w-8 ${isSaved ? "text-orange-500" : "text-muted-foreground"}`}
                             onClick={() => {
                               if (isSaved) {

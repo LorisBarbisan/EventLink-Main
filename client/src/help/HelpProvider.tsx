@@ -247,9 +247,7 @@ export function HelpProvider({ children }: { children: React.ReactNode }) {
       const role = user?.role as HelpCtxData["role"] | undefined;
       if (base.audience && role && !base.audience.includes(role)) return null;
 
-      // Only hide pro-gated entries when tier is explicitly "free"; unknown values fail open
-      const rawTier = (user as any)?.subscription_tier;
-      const userTier = rawTier === "free" ? "free" : "pro";
+      const userTier = ((user as any)?.subscription_tier ?? "free") as "free" | "pro";
       if (base.tier === "pro" && userTier !== "pro") return null;
 
       if (

@@ -102,9 +102,9 @@ export function RatingDialog({
 
         <div className="space-y-6">
           <div>
-            <p className="mb-4 text-sm text-muted-foreground">
-              How would you rate {freelancerName}&apos;s performance on{" "}
-              <strong>&quot;{application.job_title}&quot;</strong>?
+            <p className="text-sm text-muted-foreground mb-4">
+              How would you rate {freelancerName}'s performance on{" "}
+              <strong>"{application.job_title}"</strong>?
             </p>
           </div>
 
@@ -117,7 +117,7 @@ export function RatingDialog({
             />
 
             {rating > 0 && (
-              <p className="text-center text-sm text-muted-foreground">
+              <p className="text-sm text-center text-muted-foreground">
                 {rating === 1 && "Poor - Did not meet expectations"}
                 {rating === 2 && "Below Average - Met some expectations"}
                 {rating === 3 && "Average - Met expectations"}
@@ -133,19 +133,19 @@ export function RatingDialog({
             </label>
             <textarea
               id="review"
-              className="flex min-h-[100px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 min-h-[100px]"
               placeholder="Share details about your experience working with this freelancer..."
               value={review}
-              onChange={(e) => setReview(e.target.value)}
+              onChange={e => setReview(e.target.value)}
               maxLength={500}
             />
-            <div className="text-right text-xs text-muted-foreground">
+            <div className="text-xs text-muted-foreground text-right">
               {review.length}/500 characters
             </div>
           </div>
 
           {application.freelancer_profile && (
-            <div className="rounded-lg bg-muted p-3 text-sm">
+            <div className="bg-muted p-3 rounded-lg text-sm">
               <p>
                 <strong>Freelancer:</strong> {freelancerName}
               </p>

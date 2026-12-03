@@ -70,7 +70,7 @@ function ManualButton() {
 }
 
 export function ManualPane() {
-  const { open, section, namespace, hoverKey } = useManual();
+  const { open, section, hoverKey } = useManual();
   const help = useContext(HelpCtx);
   const registry = help?.registry ?? null;
   const getEntry = help?.getEntry;
@@ -81,13 +81,13 @@ export function ManualPane() {
   const [currentKey, setCurrentKey] = useState<string | null>(null);
   const [flashKey, setFlashKey] = useState<string | null>(null);
 
-  const headingKey = section ? `${namespace}.section.${section}` : null;
+  const headingKey = section ? `books.section.${section}` : null;
 
   // A section's manual is its heading entry followed by every entry sharing the
   // section's key prefix, in manualOrder then registry order.
   const chapters = useMemo<HelpEntry[]>(() => {
     if (!registry || !getEntry || !section || !headingKey) return [];
-    const prefix = `${namespace}.${section}.`;
+    const prefix = `books.${section}.`;
     const rest = Array.from(registry.keys())
       .filter((k) => k.startsWith(prefix))
       .map((k) => getEntry(k))

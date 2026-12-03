@@ -30,13 +30,13 @@ export default function NotificationHeader({
               disabled={isMarkingAll}
               data-testid="button-mark-all-read"
             >
-              <CheckCheck className="mr-1 h-4 w-4" />
+              <CheckCheck className="w-4 h-4 mr-1" />
               Mark all read
             </Button>
           )}
 
           <Button variant="ghost" size="sm" onClick={onClose}>
-            <X className="h-4 w-4" />
+            <X className="w-4 h-4" />
           </Button>
         </div>
       </div>

@@ -76,24 +76,24 @@ export default function ContactUs() {
 
   return (
     <Layout>
-      <div className="container mx-auto max-w-3xl px-4 py-8">
+      <div className="container mx-auto px-4 py-8 max-w-3xl">
         {/* Header Section */}
-        <div className="mb-8 text-center">
-          <div className="mb-4 flex items-center justify-center">
+        <div className="text-center mb-8">
+          <div className="flex items-center justify-center mb-4">
             <Mail className="h-12 w-12 text-primary" />
           </div>
-          <h1 className="mb-3 text-4xl font-bold" data-testid="heading-contact-us">
+          <h1 className="text-4xl font-bold mb-3" data-testid="heading-contact-us">
             Contact EventLink Support
           </h1>
           <p className="text-lg text-muted-foreground">
-            Use the form below to reach our support team directly. We&apos;ll get back to you as
-            soon as possible.
+            Use the form below to reach our support team directly. We'll get back to you as soon as
+            possible.
           </p>
         </div>
 
         {/* Success Message */}
         {isSuccess && (
-          <Card className="mb-6 border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-950">
+          <Card className="mb-6 border-green-200 bg-green-50 dark:bg-green-950 dark:border-green-800">
             <CardContent className="pt-6">
               <div className="flex items-center gap-3">
                 <CheckCircle2 className="h-6 w-6 text-green-600 dark:text-green-400" />
@@ -115,7 +115,7 @@ export default function ContactUs() {
           <CardHeader>
             <CardTitle>Send us a message</CardTitle>
             <CardDescription>
-              Fill out the form below and we&apos;ll respond within 24-48 hours.
+              Fill out the form below and we'll respond within 24-48 hours.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -206,7 +206,7 @@ export default function ContactUs() {
                       <>Sending...</>
                     ) : (
                       <>
-                        <Send className="mr-2 h-4 w-4" />
+                        <Send className="h-4 w-4 mr-2" />
                         Send Message
                       </>
                     )}

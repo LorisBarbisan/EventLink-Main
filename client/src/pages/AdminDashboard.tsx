@@ -2677,7 +2677,7 @@ function AdminDashboardContent() {
                                             variant={
                                               app.status === "hired"
                                                 ? "default"
-                                                : app.status === "declined"
+                                                : app.status === "rejected"
                                                   ? "destructive"
                                                   : "secondary"
                                             }

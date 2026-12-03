@@ -43,7 +43,7 @@ export async function sendDueCloseReminders(daysAhead = 2): Promise<number> {
     .from(jobs)
     .where(
       and(
-        eq(jobs.is_published, true),
+        eq(jobs.status, "active"),
         sql`${jobs.event_date} IS NOT NULL AND ${jobs.event_date}::date = (CURRENT_DATE + ${daysAhead} * INTERVAL '1 day')::date`
       )
     );

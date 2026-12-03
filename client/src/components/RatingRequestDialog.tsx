@@ -1,10 +1,10 @@
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+    Dialog,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -83,7 +83,7 @@ export function RatingRequestDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Star className="h-5 w-5 text-yellow-500" />
+            <Star className="w-5 h-5 text-yellow-500" />
             Request Rating
           </DialogTitle>
         </DialogHeader>
@@ -95,7 +95,7 @@ export function RatingRequestDialog({
             </p>
           </div>
 
-          <div className="space-y-2 rounded-lg bg-muted p-3 text-sm">
+          <div className="bg-muted p-3 rounded-lg text-sm space-y-2">
             <p>
               <strong>Job:</strong> {application.job_title}
             </p>
@@ -107,7 +107,7 @@ export function RatingRequestDialog({
             </p>
           </div>
 
-          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm">
+          <div className="bg-blue-50 border border-blue-200 p-3 rounded-lg text-sm">
             <p className="text-blue-800">
               <strong>Note:</strong> Requesting a rating will send a notification to the employer.
               They can choose to provide a rating or decline the request.
@@ -133,7 +133,7 @@ export function RatingRequestDialog({
               "Sending..."
             ) : (
               <>
-                <Send className="mr-2 h-4 w-4" />
+                <Send className="w-4 h-4 mr-2" />
                 Send Request
               </>
             )}

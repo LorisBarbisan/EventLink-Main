@@ -35,7 +35,7 @@ class SimpleCache {
         keysToDelete.push(key);
       }
     });
-    keysToDelete.forEach((key) => this.cache.delete(key));
+    keysToDelete.forEach(key => this.cache.delete(key));
   }
 }
 

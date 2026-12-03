@@ -48,7 +48,7 @@ export async function applyToJob(req: Request, res: Response) {
       return res.status(404).json({ error: "Job not found" });
     }
 
-    if (job.status === "cancelled" || job.status === "completed") {
+    if (job.status === "closed") {
       return res.status(400).json({ error: "This job is no longer accepting applications" });
     }
 
@@ -416,7 +416,7 @@ export async function rejectApplication(req: Request, res: Response) {
       return res.status(403).json({ error: "Not authorized to reject this application" });
     }
 
-    await storage.updateApplicationStatus(applicationId, "declined", req.body.message);
+    await storage.updateApplicationStatus(applicationId, "rejected", req.body.message);
 
     // Remove any employer booking for this applicant from the pipeline
     await removeBookingFromPipeline({
@@ -437,7 +437,7 @@ export async function rejectApplication(req: Request, res: Response) {
       metadata: JSON.stringify({
         application_id: applicationId,
         job_id: job.id,
-        status: "declined",
+        status: "rejected",
         has_feedback: !!req.body.message,
       }),
     });
@@ -481,11 +481,11 @@ export async function rejectApplication(req: Request, res: Response) {
           job_title: job.title,
           company: job.company,
         },
-        status: "declined",
+        status: "rejected",
       });
     }
 
-    res.json({ message: "Application declined successfully" });
+    res.json({ message: "Application rejected successfully" });
   } catch (error) {
     console.error("Reject application error:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -664,7 +664,7 @@ export async function inviteFreelancer(req: Request, res: Response) {
       return res.status(403).json({ error: "Not authorized to invite to this job" });
     }
 
-    if (job.status === "cancelled" || job.status === "completed") {
+    if (job.status === "closed") {
       return res
         .status(400)
         .json({ error: "This job is closed and no longer accepting invitations" });

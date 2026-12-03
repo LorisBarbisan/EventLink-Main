@@ -64,7 +64,6 @@ interface JobCardProps {
   onDuplicate?: (job: Job) => void;
   onViewDetail?: (jobId: number) => void;
   invitedCount?: number;
-  showFmsFeatures?: boolean;
 }
 
 export function JobCard({
@@ -87,7 +86,6 @@ export function JobCard({
   onDuplicate,
   onViewDetail,
   invitedCount = 0,
-  showFmsFeatures = false,
 }: JobCardProps) {
   const [messageModalOpen, setMessageModalOpen] = useState(false);
   const [selectedFreelancer, setSelectedFreelancer] = useState<{ id: number; name: string } | null>(
@@ -239,10 +237,10 @@ export function JobCard({
     setShowRatingDialog(true);
   };
 
-  const isClosed = job.status === "cancelled";
-  const isCompleted = job.status === "completed";
-  const isPosted = (job as any).is_published === true;
-  const isUnposted = !(job as any).is_published;
+  const isClosed = job.status === "closed";
+  const isCompleted = (job.status as string) === "completed";
+  const isPosted = job.status === "active";
+  const isUnposted = job.status === "private";
 
   return (
     <Card>
@@ -470,7 +468,7 @@ export function JobCard({
             )}
 
             {/* 3. Docs */}
-            {showFmsFeatures && (onEdit || onDelete || onDuplicate) && (
+            {(onEdit || onDelete || onDuplicate) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -490,10 +488,10 @@ export function JobCard({
             )}
 
             {/* 4. Share */}
-            {showFmsFeatures && !isClosed && <ShareJobButton job={job} size="sm" />}
+            {!isClosed && <ShareJobButton job={job} size="sm" />}
 
             {/* 5. Create similar */}
-            {showFmsFeatures && onDuplicate && (
+            {onDuplicate && (
               <Button
                 variant="outline"
                 size="sm"
@@ -506,7 +504,7 @@ export function JobCard({
                 Create similar
               </Button>
             )}
-            {showFmsFeatures && onDuplicate && (
+            {onDuplicate && (
               <Button
                 variant="outline"
                 size="sm"
@@ -531,7 +529,7 @@ export function JobCard({
             )}
 
             {/* 7. Mark as complete */}
-            {showFmsFeatures && !isClosed && !isCompleted && onComplete && (
+            {!isClosed && !isCompleted && onComplete && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button

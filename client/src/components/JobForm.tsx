@@ -28,7 +28,7 @@ const CURRENCIES = [
 
 interface JobFormProps {
   initialData?: any;
-  onSubmit: (data: JobFormData) => void;
+  onSubmit: (data: JobFormData, status: "active" | "private") => void;
   onCancel: () => void;
   isSubmitting: boolean;
   isEditing?: boolean;
@@ -78,8 +78,8 @@ export function JobForm({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleSubmit = () => {
-    onSubmit(formData);
+  const handleSubmit = (status: "active" | "private") => {
+    onSubmit(formData, status);
     clearFormData();
   };
 
@@ -282,7 +282,7 @@ export function JobForm({
 
         <div className="flex gap-2">
           <Button
-            onClick={() => handleSubmit()}
+            onClick={() => handleSubmit("private")}
             disabled={isSubmitting || !isValid}
             data-testid="button-post-job"
             className={

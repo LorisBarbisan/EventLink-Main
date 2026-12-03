@@ -10,12 +10,7 @@ interface ShareProfileButtonProps {
   className?: string;
 }
 
-export function ShareProfileButton({
-  userId,
-  variant = "outline",
-  size = "sm",
-  className,
-}: ShareProfileButtonProps) {
+export function ShareProfileButton({ userId, variant = "outline", size = "sm", className }: ShareProfileButtonProps) {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
 
@@ -44,12 +39,12 @@ export function ShareProfileButton({
     <Button variant={variant} size={size} className={className} onClick={handleShare}>
       {copied ? (
         <>
-          <Check className="mr-1 h-4 w-4 text-green-600" />
+          <Check className="h-4 w-4 mr-1 text-green-600" />
           Copied!
         </>
       ) : (
         <>
-          <Share2 className="mr-1 h-4 w-4" />
+          <Share2 className="h-4 w-4 mr-1" />
           Share Profile
         </>
       )}

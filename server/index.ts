@@ -32,7 +32,6 @@ import { storage } from "./storage";
 import { log, serveStatic, setupVite } from "./vite";
 import { apiNotFound } from "./api/middleware/api-not-found";
 import { handleWebhook } from "./api/controllers/stripe.controller";
-import { handleWebhook as handleSubscriptionWebhook } from "./api/controllers/subscription.controller";
 import { flushErrors, initErrorReporting, reportError } from "./api/utils/error-reporting";
 import { sql } from "drizzle-orm";
 import { db } from "./api/config/db";
@@ -147,9 +146,8 @@ if (process.env.NODE_ENV === "production") {
   });
 }
 
-// Stripe webhooks must receive raw body — register BEFORE express.json()
+// Stripe webhook must receive raw body — register BEFORE express.json()
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), handleWebhook);
-app.post("/api/subscription/webhook", express.raw({ type: "application/json" }), handleSubscriptionWebhook);
 // SendGrid event webhook: signed over the raw body, so also before express.json()
 app.post(
   "/api/webhooks/sendgrid",

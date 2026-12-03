@@ -11,16 +11,11 @@ interface ShareJobButtonProps {
   className?: string;
 }
 
-export function ShareJobButton({
-  job,
-  variant = "outline",
-  size = "sm",
-  className,
-}: ShareJobButtonProps) {
+export function ShareJobButton({ job, variant = "outline", size = "sm", className }: ShareJobButtonProps) {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
 
-  if (job.status === "cancelled" || job.status === "completed") {
+  if (job.status !== "active" && job.status !== "private") {
     return null;
   }
 
@@ -54,12 +49,12 @@ export function ShareJobButton({
     <Button variant={variant} size={size} className={className} onClick={handleShare}>
       {copied ? (
         <>
-          <Check className="mr-1 h-4 w-4 text-green-600" />
+          <Check className="h-4 w-4 mr-1 text-green-600" />
           Copied!
         </>
       ) : (
         <>
-          <Share2 className="mr-1 h-4 w-4" />
+          <Share2 className="h-4 w-4 mr-1" />
           Share
         </>
       )}

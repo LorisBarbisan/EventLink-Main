@@ -15,7 +15,6 @@ async function build(): Promise<Map<string, HelpEntry>> {
     import("./bookings"),
     import("./books"),
     import("./tax"),
-    import("./fms"),
   ]);
   const map = new Map<string, HelpEntry>();
   for (const mod of areas) {

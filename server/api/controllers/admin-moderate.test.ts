@@ -35,7 +35,7 @@ describe("moderateGuestJob", () => {
   });
 
   it("refuses to moderate a private job (direct offer) with 409", async () => {
-    const res = await run({ id: 1, poster_type: "guest", is_published: false });
+    const res = await run({ id: 1, status: "private" });
     expect(res.status).toHaveBeenCalledWith(409);
     expect(moderateJob).not.toHaveBeenCalled();
   });
@@ -47,16 +47,13 @@ describe("moderateGuestJob", () => {
   });
 
   it("moderates a public guest post normally", async () => {
-    const res = await run({ id: 1, poster_type: "freelancer", is_published: false });
+    const res = await run({ id: 1, status: "pending_review" });
     expect(moderateJob).toHaveBeenCalledWith(1, "approved", 99, undefined);
     expect(res.json).toHaveBeenCalled();
   });
 
   it("rejects an invalid decision with 400 before touching the job", async () => {
-    const res = await run(
-      { id: 1, poster_type: "freelancer", is_published: false },
-      { decision: "nope" }
-    );
+    const res = await run({ id: 1, status: "pending_review" }, { decision: "nope" });
     expect(res.status).toHaveBeenCalledWith(400);
     expect(moderateJob).not.toHaveBeenCalled();
   });

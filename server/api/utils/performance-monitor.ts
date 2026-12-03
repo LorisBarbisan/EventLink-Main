@@ -49,7 +49,7 @@ export class PerformanceMonitor {
   middleware() {
     return (req: Request, res: Response, next: NextFunction) => {
       const startTime = performance.now();
-      const _startMemory = process.memoryUsage().heapUsed;
+      const startMemory = process.memoryUsage().heapUsed;
 
       // Override res.end to capture response data
       const originalEnd = res.end.bind(res);
@@ -113,7 +113,7 @@ export class PerformanceMonitor {
 
     // Error rate alert (check last 50 requests)
     const recentMetrics = this.metrics.slice(-50);
-    const errorCount = recentMetrics.filter((m) => m.statusCode >= 400).length;
+    const errorCount = recentMetrics.filter(m => m.statusCode >= 400).length;
     const errorRate = errorCount / recentMetrics.length;
 
     if (errorRate > this.alertThresholds.errorRate && recentMetrics.length >= 10) {
@@ -192,14 +192,14 @@ export class PerformanceMonitor {
     const recentMetrics = this.metrics.slice(-100); // Last 100 requests
     const avgResponseTime =
       recentMetrics.reduce((sum, m) => sum + m.responseTime, 0) / recentMetrics.length;
-    const errorCount = recentMetrics.filter((m) => m.statusCode >= 400).length;
+    const errorCount = recentMetrics.filter(m => m.statusCode >= 400).length;
     const errorRate = errorCount / recentMetrics.length;
     const memoryStats = memoryManager.getMemoryStats();
 
     const slowestEndpoints = recentMetrics
       .sort((a, b) => b.responseTime - a.responseTime)
       .slice(0, 5)
-      .map((m) => ({ endpoint: m.endpoint, time: Math.round(m.responseTime) }));
+      .map(m => ({ endpoint: m.endpoint, time: Math.round(m.responseTime) }));
 
     return {
       timestamp: new Date().toISOString(),
@@ -238,7 +238,7 @@ export class PerformanceMonitor {
   // Get performance analytics for dashboard
   getAnalytics(hours: number = 1) {
     const cutoffTime = Date.now() - hours * 60 * 60 * 1000;
-    const relevantMetrics = this.metrics.filter((m) => m.timestamp > cutoffTime);
+    const relevantMetrics = this.metrics.filter(m => m.timestamp > cutoffTime);
 
     if (relevantMetrics.length === 0) {
       return { message: "No data for specified time range" };

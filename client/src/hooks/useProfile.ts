@@ -93,7 +93,7 @@ export function useProfile({ userId, userType }: UseProfileProps) {
         headers: { "Content-Type": "application/json" },
       });
     },
-    onSuccess: (_newProfile) => {
+    onSuccess: (newProfile) => {
       // Invalidate and refetch to get the newly created profile
       queryClient.invalidateQueries({ queryKey: [`/api/${userType}`, userId] });
       queryClient.refetchQueries({ queryKey: [`/api/${userType}`, userId] });

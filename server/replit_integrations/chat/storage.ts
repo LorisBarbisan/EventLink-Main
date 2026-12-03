@@ -8,11 +8,7 @@ export interface IChatStorage {
   createConversation(title: string): Promise<typeof conversations.$inferSelect>;
   deleteConversation(id: number): Promise<void>;
   getMessagesByConversation(conversationId: number): Promise<(typeof messages.$inferSelect)[]>;
-  createMessage(
-    conversationId: number,
-    role: string,
-    content: string
-  ): Promise<typeof messages.$inferSelect>;
+  createMessage(conversationId: number, role: string, content: string): Promise<typeof messages.$inferSelect>;
 }
 
 export const chatStorage: IChatStorage = {
@@ -36,18 +32,12 @@ export const chatStorage: IChatStorage = {
   },
 
   async getMessagesByConversation(conversationId: number) {
-    return db
-      .select()
-      .from(messages)
-      .where(eq(messages.conversationId, conversationId))
-      .orderBy(messages.createdAt);
+    return db.select().from(messages).where(eq(messages.conversationId, conversationId)).orderBy(messages.createdAt);
   },
 
   async createMessage(conversationId: number, role: string, content: string) {
-    const [message] = await db
-      .insert(messages)
-      .values({ conversationId, role, content })
-      .returning();
+    const [message] = await db.insert(messages).values({ conversationId, role, content }).returning();
     return message;
   },
 };
+

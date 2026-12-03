@@ -1,4 +1,4 @@
-﻿import { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 
 // Custom error class for authentication errors
 export class AuthError extends Error {
@@ -19,11 +19,10 @@ export const queryClient = new QueryClient({
         const url = queryKey[0] as string;
         return apiRequest(url);
       },
-      // 30s stale window — data fetched recently won't re-fire on every mount.
-      // WebSocket invalidation keeps critical data fresh in real time.
-      staleTime: 30 * 1000,
+      staleTime: 0, // Disable caching globallly
       gcTime: 1000 * 60 * 30, // 30 minutes
       retry: (failureCount, error: any) => {
+        // Don't retry on 4xx errors except 408/429
         if (
           error?.message?.includes("401") ||
           error?.message?.includes("403") ||
@@ -31,26 +30,27 @@ export const queryClient = new QueryClient({
         ) {
           return false;
         }
-        return failureCount < 2;
+        return failureCount < 2; // Retry up to 2 times
       },
-      // WebSocket pushes real-time updates — no need to refetch on tab focus
-      refetchOnWindowFocus: false,
+      refetchOnWindowFocus: true,
       refetchOnMount: true,
-      refetchOnReconnect: true,
+      refetchOnReconnect: "always",
+      // Performance: Use network-only for critical data, cache-first for static
       networkMode: "online",
     },
   },
 });
 
-export async function apiRequest<T = any>(
+export async function apiRequest(
   url: string,
   options?: RequestInit & { skipAuthRedirect?: boolean }
-): Promise<T> {
+) {
   // Get JWT token from localStorage
   const token = localStorage.getItem("auth_token");
 
   const response = await fetch(url, {
     ...options,
+    cache: "no-store",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
@@ -119,8 +119,8 @@ export async function apiRequest<T = any>(
   // Handle empty responses gracefully
   const contentLength = response.headers.get("content-length");
   if (contentLength === "0") {
-    return { success: true } as T;
+    return { success: true };
   }
 
-  return response.json().catch(() => ({ success: true })) as Promise<T>;
+  return response.json().catch(() => ({ success: true }));
 }

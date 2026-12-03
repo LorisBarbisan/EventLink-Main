@@ -665,7 +665,7 @@ function JobCard({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {!(job as any).is_published && job.status !== "cancelled" && job.status !== "completed" && (
+        {job.status === "private" && (
           <Button
             size="sm"
             variant="outline"
@@ -676,7 +676,7 @@ function JobCard({
             Publish
           </Button>
         )}
-        {(job as any).is_published && (
+        {job.status === "active" && (
           <Button
             size="sm"
             variant="outline"
@@ -687,7 +687,7 @@ function JobCard({
             Unpublish
           </Button>
         )}
-        {job.status !== "cancelled" && job.status !== "completed" && (
+        {job.status !== "closed" && (
           <>
             <Button
               size="sm"
@@ -717,7 +717,7 @@ function JobCard({
             </Button>
           </>
         )}
-        {(job.status === "cancelled" || job.status === "completed") && (
+        {job.status === "closed" && (
           <Button
             size="sm"
             variant="outline"

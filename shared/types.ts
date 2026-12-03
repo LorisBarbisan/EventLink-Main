@@ -91,15 +91,7 @@ export interface Job {
   end_time?: string;
   days?: number;
   hours?: number;
-  status:
-    | "enquiry_quote"
-    | "pencil"
-    | "provisional"
-    | "confirmed"
-    | "in_progress"
-    | "completed"
-    | "cancelled";
-  is_published: boolean;
+  status: "active" | "paused" | "closed" | "private";
   external_id?: string;
   external_source?: string;
   external_url?: string;

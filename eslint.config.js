@@ -47,10 +47,7 @@ export default [
       "prettier/prettier": "error",
 
       // TypeScript rules
-      "@typescript-eslint/no-unused-vars": [
-        "error",
-        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
-      ],
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
       "@typescript-eslint/no-explicit-any": "warn",
 
       // React rules (jsx-runtime config already disables react-in-jsx-scope)

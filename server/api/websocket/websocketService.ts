@@ -181,7 +181,7 @@ export class WebSocketService {
   broadcastToUsers(userIds: number[], data: any) {
     try {
       if (this.broadcastToUser) {
-        userIds.forEach((userId) => {
+        userIds.forEach(userId => {
           this.broadcastToUser!(userId, data);
         });
       } else {
