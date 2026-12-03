@@ -144,8 +144,8 @@ export const freelancer_profiles = pgTable(
     cv_file_type: text("cv_file_type"),
     cv_file_size: integer("cv_file_size"),
     profile_is_public: boolean("profile_is_public").notNull().default(true),
-    // Opt-in: show the availability calendar on the profile and card
-    show_calendar_publicly: boolean("show_calendar_publicly").notNull().default(false),
+    // On by default: show the availability calendar on the profile and card
+    show_calendar_publicly: boolean("show_calendar_publicly").notNull().default(true),
     // On by default: accept direct job offers via the "Send me a job" link.
     // Off closes that inbox — the offer page 404s and the endpoint rejects.
     accepts_direct_offers: boolean("accepts_direct_offers").notNull().default(true),
@@ -166,6 +166,7 @@ export const freelancer_profiles = pgTable(
       accent?: string;
       font?: "inter" | "playfair" | "poppins" | "space-grotesk";
       section_order?: string[];
+      hidden_sections?: string[];
     }>(), // Pro: profile appearance customisation
     created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -227,7 +228,18 @@ export const jobs = pgTable("jobs", {
   end_time: text("end_time"), // Optional end time (e.g., "17:00")
   days: integer("days"), // Number of days if duration_type = 'days'
   hours: integer("hours"), // Number of hours if duration_type = 'hours'
-  status: text("status").default("private").$type<"active" | "paused" | "closed" | "private">(),
+  status: text("status")
+    .default("enquiry_quote")
+    .$type<
+      | "enquiry_quote"
+      | "pencil"
+      | "provisional"
+      | "confirmed"
+      | "in_progress"
+      | "completed"
+      | "cancelled"
+    >(),
+  is_published: boolean("is_published").default(false).notNull(),
   // How many people the job needs. Filled is derived (hired applications), never stored.
   positions: integer("positions").notNull().default(1),
   // Job-level completion — the posting, not the bookings (those complete by date)

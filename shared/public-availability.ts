@@ -72,6 +72,38 @@ export function datesBetween(start: string, end: string): string[] {
   return out;
 }
 
+/** Work states that mean the day is taken. Pencilled and cancelled don't. */
+export const BUSY_WORK_STATUSES = ["confirmed", "completed"] as const;
+
+/**
+ * The busy dates from jobs a freelancer keeps in Books, clipped to the window.
+ * Only their own jobs (no booking): an EventLink job's dates come from its
+ * booking, which is the record that knows when it's cancelled.
+ */
+export function jobBusyDates(
+  jobs: Array<{
+    work_date: string | null;
+    work_end_date: string | null;
+    work_status: string | null;
+    archived?: boolean | null;
+    booking_id?: number | null;
+  }>,
+  from: string,
+  to: string
+): string[] {
+  const out: string[] = [];
+  for (const j of jobs) {
+    if (j.archived || j.booking_id != null || !j.work_date) continue;
+    if (!(BUSY_WORK_STATUSES as readonly string[]).includes(j.work_status ?? "")) continue;
+    const start = String(j.work_date).slice(0, 10);
+    const endRaw = j.work_end_date ? String(j.work_end_date).slice(0, 10) : start;
+    const end = endRaw < start ? start : endRaw;
+    if (end < from || start > to) continue;
+    out.push(...datesBetween(start < from ? from : start, end > to ? to : end));
+  }
+  return out;
+}
+
 /**
  * The profile response: the public calendar is attached only when the
  * freelancer has switched it on — otherwise there is no key at all (not an

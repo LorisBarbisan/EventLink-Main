@@ -24,19 +24,40 @@ interface JobRow {
  * Returns { pence, needsReview } — needsReview is true when the string contains
  * more than one number (e.g. "£250-300") or when parsing fails.
  */
-function parseRatePence(agreedRate: string | null | undefined): {
+export function parseRatePence(agreedRate: string | null | undefined): {
   pence: number | null;
   needsReview: boolean;
 } {
   if (!agreedRate) return { pence: null, needsReview: false };
   // Normalise thousand-separator commas (e.g. "£1,450") before splitting on digits
   const normalised = agreedRate.replace(/(\d),(\d{3})/g, "$1$2");
-  // Ambiguous: two or more digit groups (e.g. "250-300", "£250 - £300")
   const digitGroups = normalised.match(/\d+(?:\.\d+)?/g) ?? [];
-  if (digitGroups.length > 1) return { pence: null, needsReview: true };
-  const n = parseFloat(digitGroups[0] ?? "");
-  if (isNaN(n)) return { pence: null, needsReview: true };
-  return { pence: Math.round(n * 100), needsReview: false };
+  if (digitGroups.length === 0) return { pence: null, needsReview: false };
+  if (digitGroups.length === 1) {
+    const n = parseFloat(digitGroups[0]);
+    return isNaN(n)
+      ? { pence: null, needsReview: true }
+      : { pence: Math.round(n * 100), needsReview: false };
+  }
+
+  // Two or more numbers. A range ("250-300", "£250 - £300", "250 to 300") is
+  // genuinely ambiguous, so leave it for review.
+  const isRange = /\d\s*(?:[-–—]|to|or)\s*£?\s*\d/i.test(normalised);
+
+  // But "a clear day rate and duration" is not: a rate like "£250/day for 3
+  // days" has two numbers only because the duration is written into the text.
+  // The day rate is the number attached to the day unit; the duration itself
+  // comes from the booking's event dates (daySpan), not from here. Pull that
+  // number out so the entry isn't left blank.
+  if (!isRange) {
+    const dayRate = normalised.match(/£?\s*(\d+(?:\.\d+)?)\s*(?:\/\s*|per\s+|a\s+)d(?:ay)?\b/i);
+    if (dayRate) {
+      const n = parseFloat(dayRate[1]);
+      if (!isNaN(n)) return { pence: Math.round(n * 100), needsReview: false };
+    }
+  }
+
+  return { pence: null, needsReview: true };
 }
 
 /** Number of calendar days in a date range (inclusive), minimum 1. */

@@ -91,7 +91,15 @@ export interface Job {
   end_time?: string;
   days?: number;
   hours?: number;
-  status: "active" | "paused" | "closed" | "private";
+  status:
+    | "enquiry_quote"
+    | "pencil"
+    | "provisional"
+    | "confirmed"
+    | "in_progress"
+    | "completed"
+    | "cancelled";
+  is_published: boolean;
   external_id?: string;
   external_source?: string;
   external_url?: string;
@@ -166,6 +174,7 @@ export interface FreelancerFormData {
     accent?: string;
     font?: "inter" | "playfair" | "poppins" | "space-grotesk";
     section_order?: string[];
+    hidden_sections?: string[];
   };
 }
 

@@ -20,7 +20,7 @@ export function ShareJobButton({
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
 
-  if (job.status !== "active" && job.status !== "private") {
+  if (job.status === "cancelled" || job.status === "completed") {
     return null;
   }
 

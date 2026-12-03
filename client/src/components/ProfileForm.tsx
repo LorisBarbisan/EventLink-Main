@@ -983,9 +983,12 @@ function CardLivePreview({
   formData,
   theme,
   calendarPublic,
+  offersOn = true,
 }: {
   formData: FreelancerFormData;
   calendarPublic: boolean;
+  /** Whether the "Send me a job" button shows on the card front. */
+  offersOn?: boolean;
   theme: {
     accent?: string;
     button_color?: string;
@@ -1164,6 +1167,27 @@ function CardLivePreview({
               </div>
               <div style={{ fontSize: 13, color: "#555", marginBottom: 12 }}>{title}</div>
               <div style={{ width: "100%", height: 1, background: "#f0f0f4", marginBottom: 10 }} />
+              {/* "Send me a job" — mirrors the real card front (FreelancerCard.tsx) */}
+              {offersOn && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 8,
+                    width: "100%",
+                    minHeight: 44,
+                    borderRadius: 12,
+                    marginBottom: 12,
+                    background: "hsl(258,70%,55%)",
+                    color: "#fff",
+                    fontWeight: 700,
+                    fontSize: 14,
+                  }}
+                >
+                  <span style={{ fontSize: 16 }}>📩</span> Send me a job
+                </div>
+              )}
               {/* Contact details — centred */}
               {(formData.phone || formData.contact_email) && (
                 <div

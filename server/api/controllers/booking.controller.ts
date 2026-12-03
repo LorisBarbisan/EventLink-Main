@@ -176,6 +176,7 @@ export async function getFreelancerBookings(req: Request, res: Response) {
           payRate: jobs.rate,
           posterType: jobs.poster_type,
           status: jobs.status,
+          is_published: jobs.is_published,
         },
         employer: {
           id: users.id,
@@ -226,7 +227,7 @@ export async function getFreelancerBookings(req: Request, res: Response) {
         job,
         // A direct offer ("Send me a job"): a private, guest-posted job. These
         // arrived with no application and the employer may have no password yet.
-        isDirectOffer: job.posterType === "guest" && job.status === "private",
+        isDirectOffer: job.posterType === "guest" && !job.is_published,
         employer: {
           id: employer.id,
           firstName: employer.firstName,

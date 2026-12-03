@@ -95,7 +95,9 @@ export function SendEnquiryModal({
     enabled: open && !!user?.id,
   });
 
-  const availableJobs = recruiterJobs.filter((j) => j.status !== "closed");
+  const availableJobs = recruiterJobs.filter(
+    (j) => j.status !== "cancelled" && j.status !== "completed"
+  );
 
   const { data: crew = [], isLoading: crewLoading } = useQuery<CrewFreelancer[]>({
     queryKey: ["/api/my-crew"],
@@ -236,16 +238,12 @@ export function SendEnquiryModal({
                       <Badge
                         variant="outline"
                         className={
-                          job.status === "active"
+                          (job as any).is_published
                             ? "shrink-0 border-green-300 bg-green-50 text-xs text-green-700 dark:bg-green-950/30"
                             : "shrink-0 text-xs"
                         }
                       >
-                        {job.status === "active"
-                          ? "Posted"
-                          : job.status === "private"
-                            ? "Unposted"
-                            : job.status}
+                        {(job as any).is_published ? "Published" : job.status?.replace(/_/g, " ")}
                       </Badge>
                     </div>
                   </button>
