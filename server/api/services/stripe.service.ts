@@ -51,7 +51,8 @@ export async function getOrCreateStripeCustomer(
 ): Promise<string> {
   const { storage } = await import("../../storage.js");
   const existing = await storage.getSubscription(employerId);
-  if (existing?.stripeCustomerId) return existing.stripeCustomerId;
+  if (existing?.stripeCustomerId && !existing.stripeCustomerId.startsWith("dev_bypass_"))
+    return existing.stripeCustomerId;
   const customer = await stripe.customers.create({
     email,
     name,

@@ -76,11 +76,26 @@ export default function SimplifiedRecruiterDashboard() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [_location, setLocation] = useLocation();
-  const [profileBannerDismissed, setProfileBannerDismissed] = useState(false);
+  const [profileBannerDismissed, setProfileBannerDismissed] = useState(() => {
+    try {
+      return localStorage.getItem("legal-banner-dismissed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const dismissProfileBanner = () => {
+    try {
+      localStorage.setItem("legal-banner-dismissed", "1");
+    } catch (e) {
+      void e;
+    }
+    setProfileBannerDismissed(true);
+  };
   const [activeTab, setActiveTab] = useState<string>(() => {
     try {
       return sessionStorage.getItem("recruiter_active_tab") || "jobs";
-    } catch {
+    } catch (e) {
+      void e;
       return "jobs";
     }
   });
@@ -88,7 +103,8 @@ export default function SimplifiedRecruiterDashboard() {
   const [activeFmsSection, setActiveFmsSection] = useState<string>(() => {
     try {
       return sessionStorage.getItem("recruiter_fms_section") || "calendar";
-    } catch {
+    } catch (e) {
+      void e;
       return "calendar";
     }
   });
@@ -857,23 +873,28 @@ export default function SimplifiedRecruiterDashboard() {
         {/* Dashboard header */}
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
+            <h1 className="flex items-center gap-2.5 text-2xl font-bold text-foreground sm:text-3xl">
               {isSubscribed ? "FMS Dashboard" : "Employer Dashboard"}
+              {!isSubscribed && (
+                <a
+                  href="/fms-pricing"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-green-700 no-underline transition-[filter] hover:brightness-105 dark:bg-green-950 dark:text-green-400"
+                  style={{ fontSize: "11px", letterSpacing: "0.06em" }}
+                >
+                  <span
+                    className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-green-500"
+                    style={{ animation: "fms-pulse 2s infinite" }}
+                  />
+                  Upgrade
+                  <style>{`@keyframes fms-pulse{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.4)}50%{box-shadow:0 0 0 4px rgba(34,197,94,.4)}}`}</style>
+                </a>
+              )}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {isSubscribed
                 ? "Manage your crew bookings, availability, and IR35 records"
                 : "Manage your company profile, job postings, and applications"}
             </p>
-            {!isSubscribed && (
-              <Button
-                size="sm"
-                className="mt-2 bg-orange-500 hover:bg-orange-600"
-                onClick={() => setActiveTab("fms")}
-              >
-                <Zap className="mr-1.5 h-3.5 w-3.5" /> Upgrade to FMS
-              </Button>
-            )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <ManualToggle />
@@ -896,7 +917,7 @@ export default function SimplifiedRecruiterDashboard() {
                     className="font-semibold underline underline-offset-2 hover:text-amber-900"
                     onClick={() => setActiveTab("company")}
                   >
-                    company profile
+                    account
                   </button>{" "}
                   when you&apos;re ready.
                 </p>
@@ -904,7 +925,7 @@ export default function SimplifiedRecruiterDashboard() {
               <button
                 type="button"
                 aria-label="Dismiss"
-                onClick={() => setProfileBannerDismissed(true)}
+                onClick={dismissProfileBanner}
                 className="ml-2 flex-shrink-0 rounded p-0.5 text-amber-500 hover:bg-amber-100 hover:text-amber-700"
               >
                 <X className="h-4 w-4" />

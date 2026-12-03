@@ -24,6 +24,8 @@ import {
   Globe,
   Linkedin,
   Instagram,
+  Twitter,
+  Facebook,
   Phone,
   MapPin,
   Shield,
@@ -272,20 +274,19 @@ export function CompanyProfilePanel() {
       company_registration_number: profile?.company_registration_number ?? "",
       vat_number: profile?.vat_number ?? "",
       description: profile?.description ?? "",
-      mission_statement: profile?.mission_statement ?? "",
       notable_clients: profile?.notable_clients ?? "",
       company_logo_url: profile?.company_logo_url ?? "",
-      cover_image_url: profile?.cover_image_url ?? "",
       // Contact
       phone: profile?.phone ?? "",
       address_line1: profile?.address_line1 ?? "",
       address_line2: profile?.address_line2 ?? "",
       city: profile?.city ?? "",
-      county: profile?.county ?? "",
+      country: (profile as any)?.country ?? "",
       postcode: profile?.postcode ?? "",
       website_url: profile?.website_url ?? "",
       linkedin_url: profile?.linkedin_url ?? "",
       instagram_url: profile?.instagram_url ?? "",
+      facebook_url: (profile as any)?.facebook_url ?? "",
       twitter_url: profile?.twitter_url ?? "",
       // Billing
       billing_same_as_company: profile?.billing_same_as_company ?? true,
@@ -479,18 +480,10 @@ export function CompanyProfilePanel() {
         </div>
 
         <div>
-          <Label htmlFor="mission_statement">Mission / Positioning Statement</Label>
-          <Textarea
-            id="mission_statement"
-            value={form.mission_statement}
-            onChange={(e) => set("mission_statement", e.target.value)}
-            placeholder="One or two sentences about what makes your company distinctive..."
-            rows={2}
-          />
-        </div>
-
-        <div>
-          <Label htmlFor="notable_clients">Notable Clients / Projects</Label>
+          <Label htmlFor="notable_clients">
+            Notable Clients / Projects{" "}
+            <span className="font-normal text-muted-foreground">(optional)</span>
+          </Label>
           <Textarea
             id="notable_clients"
             value={form.notable_clients}
@@ -500,18 +493,12 @@ export function CompanyProfilePanel() {
           />
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div>
           <ImageUpload
             label="Company Logo"
             value={form.company_logo_url}
             onChange={(url: string) => set("company_logo_url", url)}
             shape="circle"
-          />
-          <ImageUpload
-            label="Cover / Banner Image"
-            value={form.cover_image_url}
-            onChange={(url: string) => set("cover_image_url", url)}
-            shape="square"
           />
         </div>
       </Section>
@@ -575,12 +562,12 @@ export function CompanyProfilePanel() {
             />
           </div>
           <div>
-            <Label htmlFor="county">County</Label>
+            <Label htmlFor="country">Country</Label>
             <Input
-              id="county"
-              value={form.county}
-              onChange={(e) => set("county", e.target.value)}
-              placeholder="Greater London"
+              id="country"
+              value={form.country}
+              onChange={(e) => set("country", e.target.value)}
+              placeholder="United Kingdom"
             />
           </div>
           <div>
@@ -594,7 +581,7 @@ export function CompanyProfilePanel() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <Label htmlFor="linkedin_url">LinkedIn</Label>
             <Input
@@ -611,6 +598,15 @@ export function CompanyProfilePanel() {
               value={form.instagram_url}
               onChange={(e) => set("instagram_url", e.target.value)}
               placeholder="@yourcompany"
+            />
+          </div>
+          <div>
+            <Label htmlFor="facebook_url">Facebook</Label>
+            <Input
+              id="facebook_url"
+              value={form.facebook_url}
+              onChange={(e) => set("facebook_url", e.target.value)}
+              placeholder="facebook.com/yourcompany"
             />
           </div>
           <div>
@@ -919,11 +915,6 @@ function ProfileView({ profile, onEdit }: { profile: any; onEdit: () => void }) 
 
       {/* Header card */}
       <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
-        {profile?.cover_image_url && (
-          <div className="h-32 w-full overflow-hidden bg-muted">
-            <img src={profile.cover_image_url} alt="Cover" className="h-full w-full object-cover" />
-          </div>
-        )}
         <div className="p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start gap-4">
@@ -969,7 +960,9 @@ function ProfileView({ profile, onEdit }: { profile: any; onEdit: () => void }) 
             {hasAddress && (
               <span className="flex items-center gap-1">
                 <MapPin className="h-4 w-4" />
-                {[profile.address_line1, profile.city, profile.postcode].filter(Boolean).join(", ")}
+                {[profile.address_line1, profile.city, profile.postcode, (profile as any).country]
+                  .filter(Boolean)
+                  .join(", ")}
               </span>
             )}
             {profile?.phone && (
@@ -1020,23 +1013,46 @@ function ProfileView({ profile, onEdit }: { profile: any; onEdit: () => void }) 
                 <Instagram className="h-4 w-4" /> Instagram
               </a>
             )}
+            {(profile as any)?.facebook_url && (
+              <a
+                href={
+                  (profile as any).facebook_url.match(/^https?:\/\//)
+                    ? (profile as any).facebook_url
+                    : `https://${(profile as any).facebook_url}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1 text-primary hover:underline"
+              >
+                <Facebook className="h-4 w-4" /> Facebook
+              </a>
+            )}
+            {profile?.twitter_url && (
+              <a
+                href={
+                  profile.twitter_url.match(/^https?:\/\//)
+                    ? profile.twitter_url
+                    : `https://x.com/${profile.twitter_url.replace(/^@/, "")}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1 text-primary hover:underline"
+              >
+                <Twitter className="h-4 w-4" /> X
+              </a>
+            )}
           </div>
         </div>
       </div>
 
       {/* About */}
-      {(profile?.description || profile?.mission_statement) && (
+      {(profile?.description || profile?.notable_clients) && (
         <div className="space-y-3 rounded-xl border bg-card p-6 shadow-sm">
           <h3 className="flex items-center gap-2 font-semibold">
             <FileText className="h-4 w-4 text-primary" /> About
           </h3>
           {profile.description && (
             <p className="text-sm leading-relaxed text-muted-foreground">{profile.description}</p>
-          )}
-          {profile.mission_statement && (
-            <blockquote className="border-l-4 border-primary pl-4 text-sm italic text-muted-foreground">
-              {profile.mission_statement}
-            </blockquote>
           )}
           {profile.notable_clients && (
             <div>
