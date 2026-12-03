@@ -201,92 +201,92 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   return (
     <div className="p-4">
       <CalendarSyncPanel />
-      <div className="h-[500px] sm:h-[700px]">
-        {/* Toolbar: crew overlay dropdown + colour legend */}
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          {/* Crew overlay selector */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-2 text-xs">
-                <Users className="h-3.5 w-3.5" />
-                Overlay crew
-                {selectedCrewIds.length > 0 && (
-                  <span className="ml-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
-                    {selectedCrewIds.length}
-                  </span>
-                )}
-                <ChevronDown className="h-3 w-3 opacity-60" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-64 w-56 overflow-y-auto">
-              {(crewList as any[]).length === 0 ? (
-                <div className="px-3 py-2 text-xs text-muted-foreground">No crew members yet</div>
-              ) : (
-                (crewList as any[]).map((member: any) => {
-                  const id = member.id as number;
-                  const name =
-                    `${member.firstName ?? member.first_name ?? ""} ${member.lastName ?? member.last_name ?? ""}`.trim() ||
-                    `#${id}`;
-                  const selected = selectedCrewIds.includes(id);
-                  return (
-                    <DropdownMenuItem
-                      key={id}
-                      onSelect={(e) => {
-                        e.preventDefault();
-                        toggleCrewMember(id);
-                      }}
-                      className="gap-2"
-                    >
-                      <div
-                        className="h-3 w-3 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor: selected
-                            ? (crewColourMap[id] ??
-                              CREW_COLOURS[selectedCrewIds.indexOf(id) % CREW_COLOURS.length])
-                            : "#d1d5db",
-                        }}
-                      />
-                      <span className="flex-1 truncate text-xs">{name}</span>
-                      {selected && <Check className="h-3 w-3 shrink-0 text-primary" />}
-                    </DropdownMenuItem>
-                  );
-                })
-              )}
+      {/* Toolbar: crew overlay dropdown + colour legend */}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        {/* Crew overlay selector */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="gap-2 text-xs">
+              <Users className="h-3.5 w-3.5" />
+              Overlay crew
               {selectedCrewIds.length > 0 && (
-                <>
-                  <div className="my-1 border-t" />
+                <span className="ml-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                  {selectedCrewIds.length}
+                </span>
+              )}
+              <ChevronDown className="h-3 w-3 opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-h-64 w-56 overflow-y-auto">
+            {(crewList as any[]).length === 0 ? (
+              <div className="px-3 py-2 text-xs text-muted-foreground">No crew members yet</div>
+            ) : (
+              (crewList as any[]).map((member: any) => {
+                const id = member.id as number;
+                const name =
+                  `${member.firstName ?? member.first_name ?? ""} ${member.lastName ?? member.last_name ?? ""}`.trim() ||
+                  `#${id}`;
+                const selected = selectedCrewIds.includes(id);
+                return (
                   <DropdownMenuItem
+                    key={id}
                     onSelect={(e) => {
                       e.preventDefault();
-                      setSelectedCrewIds([]);
+                      toggleCrewMember(id);
                     }}
-                    className="text-xs text-muted-foreground"
+                    className="gap-2"
                   >
-                    Clear all
+                    <div
+                      className="h-3 w-3 shrink-0 rounded-full"
+                      style={{
+                        backgroundColor: selected
+                          ? (crewColourMap[id] ??
+                            CREW_COLOURS[selectedCrewIds.indexOf(id) % CREW_COLOURS.length])
+                          : "#d1d5db",
+                      }}
+                    />
+                    <span className="flex-1 truncate text-xs">{name}</span>
+                    {selected && <Check className="h-3 w-3 shrink-0 text-primary" />}
                   </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                );
+              })
+            )}
+            {selectedCrewIds.length > 0 && (
+              <>
+                <div className="my-1 border-t" />
+                <DropdownMenuItem
+                  onSelect={(e) => {
+                    e.preventDefault();
+                    setSelectedCrewIds([]);
+                  }}
+                  className="text-xs text-muted-foreground"
+                >
+                  Clear all
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
-          <div className="flex items-center gap-1.5">
-            <div
-              className="h-3 w-3 rounded-sm border border-white/30"
-              style={{ backgroundColor: JOB_COLOUR, border: "2px dashed rgba(0,0,0,0.2)" }}
-            />
-            <span className="text-xs text-muted-foreground">Job Event</span>
-          </div>
-          {Object.entries(STATUS_COLOURS).map(([status, colour]) => (
-            <div key={status} className="flex items-center gap-1.5">
-              <div className="h-3 w-3 rounded-full" style={{ backgroundColor: colour }} />
-              <span className="text-xs text-muted-foreground">{STATUS_LABELS[status]}</span>
-            </div>
-          ))}
-          <span className="ml-auto hidden text-xs text-muted-foreground sm:block">
-            Click empty day to create a job • Click event for details • Right-click for options
-          </span>
+        <div className="flex items-center gap-1.5">
+          <div
+            className="h-3 w-3 rounded-sm border border-white/30"
+            style={{ backgroundColor: JOB_COLOUR, border: "2px dashed rgba(0,0,0,0.2)" }}
+          />
+          <span className="text-xs text-muted-foreground">Job Event</span>
         </div>
+        {Object.entries(STATUS_COLOURS).map(([status, colour]) => (
+          <div key={status} className="flex items-center gap-1.5">
+            <div className="h-3 w-3 rounded-full" style={{ backgroundColor: colour }} />
+            <span className="text-xs text-muted-foreground">{STATUS_LABELS[status]}</span>
+          </div>
+        ))}
+        <span className="ml-auto hidden text-xs text-muted-foreground sm:block">
+          Click empty day to create a job • Click event for details • Right-click for options
+        </span>
+      </div>
 
+      <div className="h-[500px] sm:h-[700px]">
         {isLoading ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />

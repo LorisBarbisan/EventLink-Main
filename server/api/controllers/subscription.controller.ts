@@ -89,14 +89,21 @@ export const getSubscriptionStatus = async (req: Request, res: Response) => {
       .map((e) => e.trim())
       .filter(Boolean);
     const user = await storage.getUser(employerId);
-    if (user?.email && alwaysFree.includes(user.email)) {
-      return res.json({ subscribed: false, tier: null, interval: null, status: null });
-    }
     if (user?.email && alwaysPro.includes(user.email)) {
       return res.json({ subscribed: true, tier: "pro", interval: "month", status: "active" });
     }
 
     const sub = await storage.getSubscription(employerId);
+
+    // alwaysFree: only suppress when there is no real Stripe subscription. Once the
+    // user actually pays, a real subscription row exists and we show that instead.
+    if (user?.email && alwaysFree.includes(user.email)) {
+      const hasRealSub =
+        sub?.stripeSubscriptionId && !sub.stripeSubscriptionId.startsWith("dev_bypass_");
+      if (!hasRealSub) {
+        return res.json({ subscribed: false, tier: null, interval: null, status: null });
+      }
+    }
     if (!sub) return res.json({ subscribed: false, tier: null, interval: null, status: null });
 
     // If currentPeriodEnd is missing (subscriptions created before the webhook populated it),

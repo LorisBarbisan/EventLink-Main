@@ -16,7 +16,7 @@ import {
   type BookingStatus,
   bookingStatusValues,
 } from "../../../shared/schema";
-import { eq, and, desc, or } from "drizzle-orm";
+import { eq, and, desc, or, isNull } from "drizzle-orm";
 import { seedEntryFromBooking } from "../services/earnings.service";
 import { storage } from "../../storage";
 
@@ -628,12 +628,26 @@ export async function getCalendarBookings(req: Request, res: Response) {
   try {
     const employerId = req.companyId ?? req.user!.id;
 
+    // All jobs for this employer (including those with no bookings yet)
+    const allJobs = await db
+      .select({
+        id: jobs.id,
+        title: jobs.title,
+        eventDate: jobs.event_date,
+        status: jobs.status,
+        location: jobs.location,
+        rate: jobs.rate,
+        description: jobs.description,
+      })
+      .from(jobs)
+      .where(and(eq(jobs.recruiter_id, employerId), isNull(jobs.deleted_at)));
+
+    // Bookings for those jobs
     const rows = await db
       .select({
         booking: bookings,
         job: {
           id: jobs.id,
-          title: jobs.title,
           eventDate: jobs.event_date,
         },
         freelancer: {
@@ -646,29 +660,27 @@ export async function getCalendarBookings(req: Request, res: Response) {
       .innerJoin(users, eq(bookings.freelancerId, users.id))
       .where(eq(bookings.employerId, employerId));
 
-    const jobMap = new Map<number, object>();
-    const bookingItems: object[] = [];
+    const jobItems = allJobs.map((job) => ({
+      calendarType: "job",
+      id: job.id,
+      title: job.title,
+      eventDate: job.eventDate ? String(job.eventDate) : null,
+      status: job.status,
+      location: job.location,
+      rate: job.rate,
+      description: job.description,
+    }));
 
-    for (const { booking, job, freelancer } of rows) {
-      if (job.id && !jobMap.has(job.id)) {
-        jobMap.set(job.id, {
-          calendarType: "job",
-          id: job.id,
-          title: job.title,
-          eventDate: job.eventDate ? String(job.eventDate) : null,
-        });
-      }
-      bookingItems.push({
-        calendarType: "booking",
-        id: booking.id,
-        freelancerName: `${freelancer.firstName} ${freelancer.lastName}`,
-        eventDate: job.eventDate ? String(job.eventDate) : null,
-        createdAt: booking.createdAt,
-        status: booking.status,
-      });
-    }
+    const bookingItems = rows.map(({ booking, job, freelancer }) => ({
+      calendarType: "booking",
+      id: booking.id,
+      freelancerName: `${freelancer.firstName} ${freelancer.lastName}`,
+      eventDate: job.eventDate ? String(job.eventDate) : null,
+      createdAt: booking.createdAt,
+      status: booking.status,
+    }));
 
-    return res.json([...Array.from(jobMap.values()), ...bookingItems]);
+    return res.json([...jobItems, ...bookingItems]);
   } catch (error) {
     console.error("getCalendarBookings error:", error);
     return res.status(500).json({ error: "Failed to fetch calendar data" });

@@ -951,7 +951,7 @@ function ProfileView({ profile, onEdit }: { profile: any; onEdit: () => void }) 
               </div>
             </div>
             <Button onClick={onEdit} variant="outline" size="sm">
-              Edit Profile
+              Edit Details
             </Button>
           </div>
 
