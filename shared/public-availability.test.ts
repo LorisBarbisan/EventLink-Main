@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildPublicAvailability,
   datesBetween,
+  jobBusyDates,
   withPublicAvailability,
 } from "./public-availability";
 
@@ -86,5 +87,61 @@ describe("datesBetween", () => {
       "2026-11-30",
       "2026-12-01",
     ]);
+  });
+});
+
+describe("jobBusyDates", () => {
+  const from = "2026-12-03";
+  const to = "2027-03-03";
+  const job = (o: Record<string, unknown>) => ({
+    work_date: "2026-12-10",
+    work_end_date: null,
+    work_status: "confirmed",
+    archived: false,
+    booking_id: null,
+    ...o,
+  });
+
+  it("a confirmed one-day job blocks its day", () => {
+    expect(jobBusyDates([job({})], from, to)).toEqual(["2026-12-10"]);
+  });
+
+  it("a multi-day job blocks every day of it", () => {
+    expect(jobBusyDates([job({ work_end_date: "2026-12-12" })], from, to)).toEqual([
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12",
+    ]);
+  });
+
+  it("pencilled, cancelled, unscheduled and deleted jobs don't block anything", () => {
+    expect(
+      jobBusyDates(
+        [
+          job({ work_status: "pencilled" }),
+          job({ work_status: "cancelled" }),
+          job({ work_status: null }),
+          job({ archived: true }),
+        ],
+        from,
+        to
+      )
+    ).toEqual([]);
+  });
+
+  it("leaves EventLink jobs to their booking", () => {
+    expect(jobBusyDates([job({ booking_id: 7 })], from, to)).toEqual([]);
+  });
+
+  it("clips to the public window", () => {
+    expect(
+      jobBusyDates([job({ work_date: "2026-12-01", work_end_date: "2026-12-04" })], from, to)
+    ).toEqual(["2026-12-03", "2026-12-04"]);
+    expect(jobBusyDates([job({ work_date: "2026-11-01" })], from, to)).toEqual([]);
+    expect(jobBusyDates([job({ work_date: "2027-04-01" })], from, to)).toEqual([]);
+  });
+
+  it("an end date before the start counts as a one-day job", () => {
+    expect(jobBusyDates([job({ work_end_date: "2026-12-01" })], from, to)).toEqual(["2026-12-10"]);
   });
 });
