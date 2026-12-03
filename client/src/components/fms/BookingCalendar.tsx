@@ -179,11 +179,23 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   });
 
   const handleSelectEvent = (event: any) => {
+    if (event.calendarType === "job") {
+      window.dispatchEvent(
+        new CustomEvent("job:open-detail", { detail: { jobId: event.resource.id } })
+      );
+      return;
+    }
     setSelectedEvent(event.resource);
     setDetailOpen(true);
   };
 
   const handleDoubleClickEvent = (event: any) => {
+    if (event.calendarType === "job") {
+      window.dispatchEvent(
+        new CustomEvent("job:open-detail", { detail: { jobId: event.resource.id } })
+      );
+      return;
+    }
     setSelectedEvent(event.resource);
     setDetailOpen(true);
   };
