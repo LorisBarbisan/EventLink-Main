@@ -220,6 +220,7 @@ const STATEMENTS = [
   `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS interval text NOT NULL DEFAULT 'month'`,
   // FMS grace period (migration 0057)
   `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS past_due_since timestamptz`,
+  `ALTER TABLE recruiter_profiles ADD COLUMN IF NOT EXISTS facebook_url text`,
 ];
 
 export async function ensureAdditiveSchema(): Promise<void> {

@@ -191,6 +191,9 @@ export const recruiter_profiles = pgTable("recruiter_profiles", {
   description: text("description"),
   website_url: text("website_url"),
   linkedin_url: text("linkedin_url"),
+  instagram_url: text("instagram_url"),
+  twitter_url: text("twitter_url"),
+  facebook_url: text("facebook_url"),
   company_logo_url: text("company_logo_url"), // No character limit for base64 image data
   slug: text("slug"), // SEO-friendly URL slug e.g. live-nation
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
