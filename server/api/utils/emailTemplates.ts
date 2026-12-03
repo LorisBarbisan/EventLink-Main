@@ -502,7 +502,7 @@ export function freelancerWelcomeEmail(data: { firstName: string; unsubscribeUrl
   html: string;
 } {
   return {
-    subject: "Welcome to EventLink 👋",
+    subject: "Welcome to EventLink — everything you need to run your freelance business",
     html: `<!DOCTYPE html>
 <html>
 <head>
@@ -511,7 +511,7 @@ export function freelancerWelcomeEmail(data: { firstName: string; unsubscribeUrl
 </head>
 <body style="font-family: Arial, sans-serif; font-size: 15px; color: #1F2937; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 0;">
 
-  <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:transparent; height:0; width:0;">Your next event opportunity could start with your profile.</div>
+  <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:transparent; height:0; width:0;">Your jobs, expenses, invoices and tax estimate, free from today.</div>
 
   <div style="background-color:#1B2A4A; padding:28px 36px 20px 36px; border-bottom:4px solid #D8690E; border-radius:8px 8px 0 0;">
     <p style="margin:0; font-size:22px; font-weight:bold; color:#D8690E; letter-spacing:1px;">EventLink</p>
@@ -520,30 +520,39 @@ export function freelancerWelcomeEmail(data: { firstName: string; unsubscribeUrl
 
   <div style="padding: 28px 24px;">
 
-  <p>Welcome to EventLink ${data.firstName}! We're here to help you get discovered, showcase your experience and connect with people hiring across the events industry.</p>
+  <p>Welcome to EventLink, ${data.firstName}.</p>
 
-  <p><strong>Your first step? Create your EventLink profile.</strong></p>
+  <p>Most people join to find work. That part is here — but so is everything that comes after the booking, and you can start using it today.</p>
 
-  <p>Add your experience, skills and the kind of work you do so event companies can quickly understand who you are and what you bring to the table.</p>
+  <p><strong>EventLink Books</strong> is free bookkeeping built for freelance event crew.</p>
 
-  <p>With your profile in place, you can:</p>
   <ul style="padding-left:20px; line-height:1.8;">
-    <li>Showcase your experience in one place</li>
-    <li>Build your presence within the events community</li>
-    <li>Connect with event companies and industry professionals</li>
-    <li>Access opportunities and member benefits through EventLink</li>
+    <li>Record every job you work, whether you found it here or booked it directly with a client you've had for years.</li>
+    <li>Photograph receipts on site, log your mileage at the HMRC rate, and keep it all in one place.</li>
+    <li>Send invoices with your own details and logo.</li>
+    <li>See what you've earned, what you've spent, and roughly what to put aside for January.</li>
   </ul>
 
+  <p>For UK freelancers it also works out your tax estimate and the quarterly figures you'll need for HMRC — and when you talk to your accountant, one Excel file has everything they need.</p>
+
+  <p>No subscription, no monthly fee, no hidden charges.</p>
+
   <p style="margin: 24px 0;">
-    <a href="${SITE_URL}/dashboard" style="background-color:#4F46E5; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
-      Complete My Profile Now →
+    <a href="${SITE_URL}/dashboard?tab=books" style="background-color:#4F46E5; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
+      Open your Books →
     </a>
   </p>
 
-  <p>It only takes a few minutes to get started.</p>
+  <p><strong>Your profile is worth ten minutes too.</strong> It is how event companies find you, and it doubles as a digital business card you can send to a client as a link or a QR code — your experience, your CV, your references, and your certificates and insurance documents, all in one place.</p>
 
-  <p>See you on EventLink,<br>
-  <strong>The EventLink Team</strong></p>
+  <p style="margin: 20px 0;">
+    <a href="${SITE_URL}/dashboard?tab=profile" style="color:#4F46E5; font-weight:bold; text-decoration:underline;">Set up your profile</a>
+  </p>
+
+  <p>Have a look around, and tell me what you think. I read every reply.</p>
+
+  <p>Loris<br>
+  Founder, EventLink</p>
 
   <hr style="border:none; border-top:1px solid #E5E7EB; margin:24px 0;">
 
@@ -653,9 +662,15 @@ function profileNudgeEmail(opts: {
   preheader: string;
   bodyHtml: string;
   unsubscribeUrl: string;
+  /** CTA button label. Defaults to "Create your profile →". */
+  ctaText?: string;
+  /** CTA button target. Defaults to the dashboard. */
+  ctaHref?: string;
   /** Optional content between the CTA button and the unsubscribe footer. */
   footerHtml?: string;
 }): string {
+  const ctaText = opts.ctaText ?? "Create your profile →";
+  const ctaHref = opts.ctaHref ?? `${SITE_URL}/dashboard`;
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -676,8 +691,8 @@ function profileNudgeEmail(opts: {
   ${opts.bodyHtml}
 
   <p style="margin: 24px 0;">
-    <a href="${SITE_URL}/dashboard" style="background-color:#4F46E5; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
-      Create your profile →
+    <a href="${ctaHref}" style="background-color:#4F46E5; color:#ffffff; padding:12px 24px; text-decoration:none; border-radius:6px; font-weight:bold; display:inline-block;">
+      ${ctaText}
     </a>
   </p>
 
@@ -704,16 +719,25 @@ export function profileNudgeEmail1(data: { unsubscribeUrl: string }): {
   html: string;
 } {
   return {
-    subject: "Let's get you set up on EventLink",
+    subject: "The part of EventLink you can use today",
     html: profileNudgeEmail({
-      preheader: "Your EventLink profile is ready to set up.",
+      preheader: "Free bookkeeping for freelance event crew — no subscription.",
       unsubscribeUrl: data.unsubscribeUrl,
+      ctaText: "Open your Books →",
+      ctaHref: `${SITE_URL}/dashboard?tab=books`,
       bodyHtml: `
-  <p>Your EventLink profile is ready when you are.</p>
+  <p>You joined EventLink a week or so ago, and you might be waiting for the right job to come along before you do anything else.</p>
 
-  <p>Once you're set up, you'll have a place to show what you do, stay connected with the industry and make the most of what EventLink has to offer freelancers. Best of all, it only takes a few minutes to get started.</p>`,
-      footerHtml: `<p>See you on EventLink,<br>
-  <strong>The EventLink Team</strong></p>`,
+  <p>You don't have to wait. <strong>EventLink Books</strong> works from today, whether or not you've ever been booked through us.</p>
+
+  <ul style="padding-left:20px; line-height:1.8;">
+    <li>Log the jobs you're already doing, however you got them.</li>
+    <li>Keep receipts, mileage and expenses together instead of in a drawer.</li>
+    <li>Send invoices that look like they came from a business.</li>
+    <li>UK freelancers get a running tax estimate and the quarterly figures HMRC will want.</li>
+  </ul>
+
+  <p>It's free. There's no subscription and nothing to cancel.</p>`,
     }),
   };
 }
@@ -724,16 +748,19 @@ export function profileNudgeEmail2(data: { unsubscribeUrl: string }): {
   html: string;
 } {
   return {
-    subject: "Your EventLink profile comes with more 👀",
+    subject: "Your profile, and 55% off public liability cover",
     html: profileNudgeEmail({
-      preheader: "Create your free profile to access 55% off public liability cover with Ripe.",
+      preheader: "Create your free profile to unlock the Ripe offer.",
       unsubscribeUrl: data.unsubscribeUrl,
+      ctaText: "Create your profile →",
+      ctaHref: `${SITE_URL}/dashboard?tab=profile`,
       bodyHtml: `
-  <p>You can now get <strong>55% off public liability cover with Ripe</strong>.</p>
+  <p>Two things worth ten minutes this week.</p>
 
-  <p>Create your profile to unlock this offer. This is just one of the perks waiting for you on EventLink 😉</p>`,
-      footerHtml: `${RIPE_DISCLAIMER}
-  <p style="margin-top:8px;"><strong>The EventLink Team</strong></p>`,
+  <p><strong>Your profile.</strong> It's how event companies find you on EventLink, and it works as a digital business card — your experience, CV, references, certificates and insurance, shared with a client as a link or a QR code.</p>
+
+  <p><strong>Your insurance.</strong> EventLink members get <strong>55% off public liability cover with Ripe</strong>. Create your profile to unlock it.</p>`,
+      footerHtml: RIPE_DISCLAIMER,
     }),
   };
 }
@@ -744,18 +771,21 @@ export function profileNudgeEmail3(data: { unsubscribeUrl: string }): {
   html: string;
 } {
   return {
-    subject: "You didn't miss this, did you? 👀",
+    subject: "Let your clients send you jobs directly",
     html: profileNudgeEmail({
-      preheader:
-        "Create your free EventLink profile and get 55% off public liability cover with Ripe.",
+      preheader: "One link your clients can use — no account needed at their end.",
       unsubscribeUrl: data.unsubscribeUrl,
+      ctaText: "Create your profile →",
+      ctaHref: `${SITE_URL}/dashboard?tab=profile`,
       bodyHtml: `
-  <p>EventLink members can get <strong>55% off public liability cover with Ripe</strong>.</p>
+  <p>Here's the one most people don't expect.</p>
 
-  <p>If you haven't created your profile yet, now's a good time to do it. It only takes a few minutes to join, and this is just one of the benefits waiting for you.</p>`,
-      footerHtml: `<p style="margin-top:20px;">And yes, there's more to come 😉</p>
-  ${RIPE_DISCLAIMER}
-  <p style="margin-top:8px;"><strong>The EventLink Team</strong></p>`,
+  <p>You can send a client your own link, and they can send you a job straight through it — the dates, the location, the rate. It lands in your dashboard, and it feeds into your Books once the job is confirmed. They don't need an EventLink account to do it.</p>
+
+  <p>No more signing up to a different booking system for every company you work for.</p>
+
+  <p>You'll need a profile to get your link, which takes a few minutes — and it still unlocks <strong>55% off public liability cover with Ripe</strong> while you're there.</p>`,
+      footerHtml: RIPE_DISCLAIMER,
     }),
   };
 }

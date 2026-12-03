@@ -262,17 +262,17 @@ export default function JobDetail() {
           </CardHeader>
 
           <CardContent className="space-y-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="flex items-center gap-2 text-sm">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex min-w-0 items-center gap-2 text-sm">
                 <MapPin className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
                 <span>{job.location}</span>
               </div>
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex min-w-0 items-center gap-2 text-sm">
                 <Banknote className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
                 <span>{job.rate}</span>
               </div>
               {job.event_date && (
-                <div className="flex items-center gap-2 text-sm">
+                <div className="flex min-w-0 items-center gap-2 text-sm">
                   <Calendar className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
                   <span>
                     {job.event_date}

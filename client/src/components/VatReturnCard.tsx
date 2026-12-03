@@ -87,10 +87,9 @@ function refreshAfterSettings(queryClient: ReturnType<typeof useQueryClient>) {
  * otherwise. The figures are for the person's own MTD software: nothing is
  * submitted to HMRC from here.
  */
-export function VatReturnCard() {
+export function VatReturnCard({ onOpenSettings }: { onOpenSettings?: () => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [paying, setPaying] = useState<VatQuarterRow | null>(null);
 
   const { data } = useQuery<VatReturnResponse>({
@@ -124,22 +123,24 @@ export function VatReturnCard() {
             quarters end {VAT_STAGGER_LABELS[data.vat_stagger]}
           </p>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="shrink-0"
-          onClick={() => setSettingsOpen(true)}
-          aria-label="VAT return settings"
-        >
-          <Settings2 className="mr-1 h-3.5 w-3.5" />
-          Settings
-        </Button>
+        {onOpenSettings && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            onClick={onOpenSettings}
+            aria-label="VAT settings, in My Business"
+          >
+            <Settings2 className="mr-1 h-3.5 w-3.5" />
+            Settings
+          </Button>
+        )}
       </div>
 
       <CardContent className="space-y-3 p-0">
         {flatRateMissing && (
           <p className="mx-4 mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
-            Set your flat rate percentage in Settings to see what you owe.
+            Set your flat rate percentage in My Business → Tax settings to see what you owe.
           </p>
         )}
 
@@ -264,14 +265,6 @@ export function VatReturnCard() {
         </div>
       </CardContent>
 
-      <VatSettingsDialog
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        scheme={data.vat_scheme}
-        stagger={data.vat_stagger}
-        flatRateBp={data.vat_flat_rate_bp}
-        onSaved={() => refreshAfterSettings(queryClient)}
-      />
       <VatPaymentDialog
         quarter={paying}
         onClose={() => setPaying(null)}
@@ -281,33 +274,34 @@ export function VatReturnCard() {
   );
 }
 
-function VatSettingsDialog({
-  open,
-  onClose,
-  scheme,
-  stagger,
-  flatRateBp,
-  onSaved,
-}: {
-  open: boolean;
-  onClose: () => void;
-  scheme: VatScheme;
-  stagger: VatStagger;
-  flatRateBp: number | null;
-  onSaved: () => void;
-}) {
+/**
+ * VAT scheme, quarter pattern and flat rate, edited inline on My Business →
+ * Tax settings. Shown only to a VAT-registered freelancer; registration itself
+ * is set in Business details. Writes the same billing-profile fields as before.
+ */
+export function VatSchemeSettings() {
   const { toast } = useToast();
-  const [form, setForm] = useState({ scheme, stagger: String(stagger), rate: "" });
-  const [lastOpen, setLastOpen] = useState(false);
-  // Reset to the saved values each time the dialog opens
-  if (open !== lastOpen) {
-    setLastOpen(open);
-    if (open)
-      setForm({
-        scheme,
-        stagger: String(stagger),
-        rate: flatRateBp ? String(flatRateBp / 100) : "",
-      });
+  const queryClient = useQueryClient();
+  const { data } = useQuery<VatReturnResponse>({
+    queryKey: ["/api/books/vat-return"],
+    queryFn: () => apiRequest("/api/books/vat-return"),
+  });
+  const [form, setForm] = useState<{ scheme: VatScheme; stagger: string; rate: string }>({
+    scheme: "standard",
+    stagger: "1",
+    rate: "",
+  });
+  // Load the saved values once they arrive, and again after a save
+  const reg = data?.vat_registered ? data : null;
+  const savedKey = reg ? `${reg.vat_scheme}|${reg.vat_stagger}|${reg.vat_flat_rate_bp}` : "";
+  const [loadedKey, setLoadedKey] = useState("");
+  if (reg && savedKey !== loadedKey) {
+    setLoadedKey(savedKey);
+    setForm({
+      scheme: reg.vat_scheme,
+      stagger: String(reg.vat_stagger),
+      rate: reg.vat_flat_rate_bp ? String(reg.vat_flat_rate_bp / 100) : "",
+    });
   }
 
   const rateBp = Math.round(parseFloat(form.rate) * 100);
@@ -324,21 +318,27 @@ function VatSettingsDialog({
         }),
       }),
     onSuccess: () => {
-      onSaved();
+      refreshAfterSettings(queryClient);
       toast({ title: "VAT settings saved" });
-      onClose();
     },
     onError: (e: Error) =>
       toast({ title: "Couldn't save", description: e.message, variant: "destructive" }),
   });
 
+  if (!reg) return null;
+
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>VAT return settings</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4 py-2">
+    <Card className="overflow-hidden">
+      <div className="border-l-4 border-slate-500 bg-slate-50/50 px-5 py-3 dark:bg-slate-900/40">
+        <h3 className="font-semibold" data-help="books.business.vatScheme">
+          VAT scheme and quarters
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          How you account for VAT, for the VAT return figures on the Overview.
+        </p>
+      </div>
+      <CardContent className="space-y-4 py-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="vat-scheme">VAT scheme</Label>
             <Select
@@ -349,9 +349,9 @@ function VatSettingsDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {VAT_SCHEMES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {VAT_SCHEME_LABELS[s]}
+                {VAT_SCHEMES.map((sch) => (
+                  <SelectItem key={sch} value={sch}>
+                    {VAT_SCHEME_LABELS[sch]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -362,6 +362,28 @@ function VatSettingsDialog({
               {form.scheme === "cash" && "VAT is due when your client pays, not when you invoice."}
               {form.scheme === "flat_rate" &&
                 "You pay a fixed percentage of your VAT-inclusive turnover and can't reclaim VAT on costs, so your expenses count including VAT."}
+            </p>
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="vat-stagger">Your VAT quarters end in</Label>
+            <Select
+              value={form.stagger}
+              onValueChange={(v) => setForm((f) => ({ ...f, stagger: v }))}
+            >
+              <SelectTrigger id="vat-stagger">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {VAT_STAGGERS.map((st) => (
+                  <SelectItem key={st} value={String(st)}>
+                    {VAT_STAGGER_LABELS[st]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              On your VAT registration certificate, or in your HMRC online account.
             </p>
           </div>
 
@@ -384,42 +406,17 @@ function VatSettingsDialog({
               </p>
             </div>
           )}
-
-          <div className="space-y-1">
-            <Label htmlFor="vat-stagger">Your VAT quarters end in</Label>
-            <Select
-              value={form.stagger}
-              onValueChange={(v) => setForm((f) => ({ ...f, stagger: v }))}
-            >
-              <SelectTrigger id="vat-stagger">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {VAT_STAGGERS.map((s) => (
-                  <SelectItem key={s} value={String(s)}>
-                    {VAT_STAGGER_LABELS[s]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              On your VAT registration certificate, or in your HMRC online account.
-            </p>
-          </div>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+        <div className="flex justify-end">
           <Button
             onClick={() => save.mutate()}
             disabled={save.isPending || (form.scheme === "flat_rate" && !rateValid)}
           >
-            {save.isPending ? "Saving…" : "Save"}
+            {save.isPending ? "Saving…" : "Save VAT settings"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

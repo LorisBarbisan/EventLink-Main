@@ -7,6 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { TabBadge } from "@/components/ui/tab-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -35,7 +43,6 @@ import {
   Building2,
   Calendar,
   CheckCircle,
-  Check,
   Clock,
   Copy,
   Download,
@@ -46,13 +53,14 @@ import {
   PoundSterling,
   QrCode,
   Send,
+  Settings,
   ExternalLink,
   ShieldCheck,
   Star,
   X,
 } from "lucide-react";
 import QRCode from "qrcode";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 // Books is fetched only when it's about to be shown — behind the same
 // useBooksAccess gate as the tab — so nobody who can't open it downloads it.
@@ -403,7 +411,6 @@ export default function SimplifiedFreelancerDashboard() {
   // Get rating data for current user
   const { data: averageRating } = useFreelancerAverageRating(user?.id || 0);
 
-  const [linkCopied, setLinkCopied] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showUrlEditor, setShowUrlEditor] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
@@ -553,7 +560,7 @@ export default function SimplifiedFreelancerDashboard() {
   };
 
   // Opt-in public calendar (profile + card). Off by default.
-  const [showCalendar, setShowCalendar] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(true);
   const [togglingCalendar, setTogglingCalendar] = useState(false);
   useEffect(() => {
     const v = (profile as { show_calendar_publicly?: boolean } | undefined)?.show_calendar_publicly;
@@ -702,9 +709,7 @@ export default function SimplifiedFreelancerDashboard() {
   const handleShareProfile = async () => {
     try {
       await navigator.clipboard.writeText(getProfileUrl(true));
-      setLinkCopied(true);
       toast({ title: "Link copied!", description: "Your profile link is in the clipboard." });
-      setTimeout(() => setLinkCopied(false), 2000);
     } catch {
       toast({ title: "Copy failed", variant: "destructive" });
     }
@@ -716,15 +721,58 @@ export default function SimplifiedFreelancerDashboard() {
     sendJobSlug ? `${window.location.origin}/send-job/${sendJobSlug}` : "";
 
   // Simplified notification check
+  // The account tabs, as data: one place to add, hide, label or badge a tab.
+  const accountTabs: Array<{
+    id: string;
+    label: string;
+    shown: boolean;
+    help?: string;
+    badge?: number;
+    icon?: ReactNode;
+  }> = [
+    {
+      id: "books",
+      label: "Books",
+      shown: booksAccess.state !== "unavailable",
+      help: "dashboard.tab.books",
+    },
+    { id: "profile", label: "Edit Profile", shown: true },
+    {
+      id: "jobs",
+      label: "My Applications",
+      shown: true,
+      help: "dashboard.tab.freelancerApplications",
+      badge: roleSpecificCounts.applications || 0,
+    },
+    { id: "messages", label: "Messages", shown: true, badge: roleSpecificCounts.messages || 0 },
+    {
+      id: "bookings",
+      label: "Bookings",
+      shown: true,
+      help: "dashboard.tab.pendingRatings",
+      badge: roleSpecificCounts.ratings || 0,
+    },
+    {
+      id: "references",
+      label: "References",
+      shown: true,
+      help: "profile.references",
+      icon: <ShieldCheck className="h-4 w-4" />,
+    },
+    {
+      id: "posted-jobs",
+      label: "My Jobs",
+      shown: true,
+      help: "dashboard.tab.freelancerPostedJobs",
+    },
+  ];
+
   return (
     <div className="container mx-auto min-w-0 max-w-full px-1 py-4 sm:px-6 sm:py-6">
       <div className="mb-4 px-3 sm:px-0">
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold sm:text-3xl">Freelancer Dashboard</h1>
         </div>
-        <p className="text-sm text-muted-foreground sm:text-base">
-          Manage your profile, applications, and messages
-        </p>
       </div>
 
       {/* Prompts the freelancer to date any certificates still missing an expiry */}
@@ -750,49 +798,7 @@ export default function SimplifiedFreelancerDashboard() {
           </Button>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5">
-            <Switch
-              id="profile-visibility-bar"
-              checked={profileIsPublic}
-              onCheckedChange={toggleProfilePrivacy}
-              disabled={togglingPrivacy}
-            />
-            <label
-              htmlFor="profile-visibility-bar"
-              className="cursor-pointer select-none text-xs font-medium text-muted-foreground"
-            >
-              {profileIsPublic ? "Public" : "Private"}
-            </label>
-          </div>
-          <div className="flex items-center gap-1.5" data-help="form.profile.showCalendar">
-            <Switch
-              id="show-calendar-bar"
-              checked={showCalendar}
-              onCheckedChange={toggleShowCalendar}
-              disabled={togglingCalendar}
-            />
-            <label
-              htmlFor="show-calendar-bar"
-              className="cursor-pointer select-none text-xs font-medium text-muted-foreground"
-            >
-              Show calendar
-            </label>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Switch
-              id="accepts-offers-bar"
-              data-help="action.profile.acceptsOffers"
-              checked={acceptsOffers}
-              onCheckedChange={toggleAcceptsOffers}
-              disabled={togglingOffers}
-            />
-            <label
-              htmlFor="accepts-offers-bar"
-              className="cursor-pointer select-none text-xs font-medium text-muted-foreground"
-            >
-              Accept offers
-            </label>
-          </div>
+          {/* Post a Job (purple) · Card QR (yellow) · Send Me Jobs (orange) · settings */}
           <Button
             size="sm"
             data-help="action.freelancer.postJob"
@@ -809,29 +815,10 @@ export default function SimplifiedFreelancerDashboard() {
           </Button>
           <Button
             size="sm"
-            variant="outline"
-            data-help="action.profile.shareLink"
-            onClick={handleShareProfile}
-            title="Copy profile link"
-          >
-            {linkCopied ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-green-600 sm:mr-1.5" />
-                <span className="hidden sm:inline">Copied!</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5 sm:mr-1.5" />
-                <span className="hidden sm:inline">Copy Link</span>
-              </>
-            )}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
             data-help="action.profile.cardQr"
             onClick={() => setShowQrModal(true)}
             title="Card QR code"
+            className="border-0 bg-amber-400 text-amber-950 hover:bg-amber-500"
           >
             <QrCode className="h-3.5 w-3.5 sm:mr-1.5" />
             <span className="hidden sm:inline">Card QR</span>
@@ -848,18 +835,79 @@ export default function SimplifiedFreelancerDashboard() {
               <span className="hidden sm:inline">Send Me Jobs</span>
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            data-help="action.profile.viewPublic"
-            asChild
-            title="View public profile"
-          >
-            <a href={getProfileUrl(true)} target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="h-3.5 w-3.5 sm:mr-1.5" />
-              <span className="hidden sm:inline">Profile</span>
-            </a>
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label="Profile settings"
+                className="h-9 w-9 shrink-0 p-0"
+              >
+                <Settings className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuLabel>Profile settings</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <div className="flex items-center justify-between px-2 py-1.5">
+                <label
+                  htmlFor="profile-visibility-menu"
+                  className="cursor-pointer select-none text-sm font-medium"
+                >
+                  {profileIsPublic ? "Public" : "Private"}
+                </label>
+                <Switch
+                  id="profile-visibility-menu"
+                  checked={profileIsPublic}
+                  onCheckedChange={toggleProfilePrivacy}
+                  disabled={togglingPrivacy}
+                />
+              </div>
+              <div
+                className="flex items-center justify-between px-2 py-1.5"
+                data-help="form.profile.showCalendar"
+              >
+                <label
+                  htmlFor="show-calendar-menu"
+                  className="cursor-pointer select-none text-sm font-medium"
+                >
+                  Show calendar
+                </label>
+                <Switch
+                  id="show-calendar-menu"
+                  checked={showCalendar}
+                  onCheckedChange={toggleShowCalendar}
+                  disabled={togglingCalendar}
+                />
+              </div>
+              <div className="flex items-center justify-between px-2 py-1.5">
+                <label
+                  htmlFor="accepts-offers-menu"
+                  className="cursor-pointer select-none text-sm font-medium"
+                >
+                  Accept offers
+                </label>
+                <Switch
+                  id="accepts-offers-menu"
+                  data-help="action.profile.acceptsOffers"
+                  checked={acceptsOffers}
+                  onCheckedChange={toggleAcceptsOffers}
+                  disabled={togglingOffers}
+                />
+              </div>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem data-help="action.profile.shareLink" onClick={handleShareProfile}>
+                <Copy className="mr-2 h-4 w-4" />
+                Copy link
+              </DropdownMenuItem>
+              <DropdownMenuItem data-help="action.profile.viewPublic" asChild>
+                <a href={getProfileUrl(true)} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="mr-2 h-4 w-4" />
+                  Profile
+                </a>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -892,36 +940,23 @@ export default function SimplifiedFreelancerDashboard() {
             </SelectContent>
           </Select>
         </div>
-        <TabsList className="hidden w-full grid-cols-4 sm:grid md:grid-cols-6">
-          {booksAccess.state !== "unavailable" && (
-            <TabsTrigger value="books" data-help="dashboard.tab.books">
-              Books
-            </TabsTrigger>
-          )}
-          <TabsTrigger value="profile">Edit Profile</TabsTrigger>
-          <TabsTrigger
-            value="jobs"
-            className="gap-2"
-            data-help="dashboard.tab.freelancerApplications"
-          >
-            My Applications
-            <TabBadge count={roleSpecificCounts.applications || 0} />
-          </TabsTrigger>
-          <TabsTrigger value="messages" className="gap-2">
-            Messages
-            <TabBadge count={roleSpecificCounts.messages || 0} />
-          </TabsTrigger>
-          <TabsTrigger value="bookings" className="gap-2" data-help="dashboard.tab.pendingRatings">
-            Bookings
-            <TabBadge count={roleSpecificCounts.ratings || 0} />
-          </TabsTrigger>
-          <TabsTrigger value="references" className="gap-2" data-help="profile.references">
-            <ShieldCheck className="h-4 w-4" />
-            References
-          </TabsTrigger>
-          <TabsTrigger value="posted-jobs" data-help="dashboard.tab.freelancerPostedJobs">
-            My Jobs
-          </TabsTrigger>
+        {/* sm and up: content-sized rounded buttons in a wrapping row. Still Radix
+            tabs underneath, so arrow keys, role="tab" and roving focus remain. */}
+        <TabsList className="hidden h-auto flex-wrap justify-center gap-2 overflow-visible rounded-none bg-transparent p-0 sm:flex">
+          {accountTabs
+            .filter((t) => t.shown)
+            .map((t) => (
+              <TabsTrigger
+                key={t.id}
+                value={t.id}
+                data-help={t.help}
+                className="gap-2 rounded-lg border border-[#D3DBEA] bg-[#EEF2F9] px-4 py-2 text-[#192743] shadow-md transition-colors hover:bg-[#E1E8F4] data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-md dark:border-white/10 dark:bg-[#192743] dark:text-white dark:hover:bg-[#22345a]"
+              >
+                {t.icon}
+                {t.label}
+                {t.badge !== undefined && <TabBadge count={t.badge} />}
+              </TabsTrigger>
+            ))}
         </TabsList>
 
         {/* Profile Tab */}
@@ -1168,11 +1203,7 @@ export default function SimplifiedFreelancerDashboard() {
                   </div>
                 }
               >
-                {isMobile ? (
-                  <BooksMobile isUk={booksAccess.isUk} />
-                ) : (
-                  <BooksTab isUk={booksAccess.isUk} />
-                )}
+                {isMobile ? <BooksMobile /> : <BooksTab isUk={booksAccess.isUk} />}
               </Suspense>
             )}
           </TabsContent>

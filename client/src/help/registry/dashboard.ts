@@ -205,14 +205,14 @@ const entries: HelpEntry[] = [
   {
     key: "dashboard.tab.pendingRatings",
     scope: "feature",
-    title: "Ratings",
-    body: "Rate the people you've worked with — mutual ratings build the trust that wins you repeat bookings.",
+    title: "Bookings",
+    body: "The jobs you've been booked for, and the people to rate once they're done; mutual ratings build the trust that wins you repeat bookings.",
     audience: ["freelancer"],
     priority: 7,
     oncePerUser: true,
     minVisits: 2,
     maxVisits: 12,
-    version: 1,
+    version: 2,
   },
   {
     key: "dashboard.tab.freelancerPostedJobs",

@@ -306,28 +306,28 @@ export function JobCard({
               )}
             </div>
 
-            <div className="mb-3 grid grid-cols-1 gap-4 text-sm text-muted-foreground md:grid-cols-2 lg:grid-cols-4">
-              <div className="flex items-center gap-1">
-                <MapPin className="h-4 w-4" />
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+              <div className="flex min-w-0 items-center gap-1">
+                <MapPin className="h-4 w-4 shrink-0" />
                 {[job.location, (job as any).country].filter(Boolean).join(", ")}
               </div>
-              <div className="flex items-center gap-1">
-                <Banknote className="h-4 w-4" />
+              <div className="flex min-w-0 items-center gap-1">
+                <Banknote className="h-4 w-4 shrink-0" />
                 {(job as any).currency && (job as any).currency !== "GBP"
                   ? `${(job as any).currency} `
                   : ""}
                 {job.rate}
               </div>
               {job.event_date && (
-                <div className="flex items-center gap-1">
-                  <Calendar className="h-4 w-4" />
+                <div className="flex min-w-0 items-center gap-1">
+                  <Calendar className="h-4 w-4 shrink-0" />
                   {new Date(job.event_date).toLocaleDateString("en-GB")}
                   {job.end_date && ` - ${new Date(job.end_date).toLocaleDateString("en-GB")}`}
                 </div>
               )}
               {formatDuration(job) && (
-                <div className="flex items-center gap-1">
-                  <Clock className="h-4 w-4" />
+                <div className="flex min-w-0 items-center gap-1">
+                  <Clock className="h-4 w-4 shrink-0" />
                   {formatDuration(job)}
                 </div>
               )}

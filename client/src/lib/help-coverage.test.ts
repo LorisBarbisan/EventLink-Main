@@ -25,16 +25,21 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-const files = sourceFiles(CLIENT).map((f) => readFileSync(f, "utf8"));
+const paths = sourceFiles(CLIENT);
+const files = paths.map((f) => readFileSync(f, "utf8"));
 const source = files.join("\n");
 
 // Keys declared in a field table and rendered through a property, e.g.
 // { key: "utr", help: "books.business.utr" } … data-help={f.help}. Counted
 // only from a file that renders data-help from a `.help` property, so a stray
-// `help:` elsewhere doesn't pass for a marker.
+// `help:` elsewhere doesn't pass for a marker. The Books nav model is the one
+// table declared in its own file (lib/books-nav.ts) and rendered by BooksTab.
 const fieldTableMarkers = new Set(
   files
-    .filter((text) => /data-help=\{[A-Za-z_$][\w$]*\.help\}/.test(text))
+    .filter(
+      (text, i) =>
+        /data-help=\{[A-Za-z_$][\w$]*\.help\}/.test(text) || /books-nav\.ts$/.test(paths[i])
+    )
     .flatMap((text) => [...text.matchAll(/\bhelp:\s*["'`]([A-Za-z0-9_.]+)["'`]/g)].map((m) => m[1]))
 );
 
