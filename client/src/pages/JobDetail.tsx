@@ -187,7 +187,7 @@ export default function JobDetail() {
     );
   }
 
-  if (job.status === "closed") {
+  if (job.status === "cancelled" || job.status === "completed") {
     return (
       <Layout>
         <div className="mx-auto max-w-3xl px-4 py-16 text-center">
@@ -239,12 +239,12 @@ export default function JobDetail() {
                   >
                     EventLink Opportunity
                   </Badge>
-                  {job.status === "active" && (
+                  {(job as any).is_published && (
                     <Badge variant="outline" className="border-green-300 text-green-700">
                       Open
                     </Badge>
                   )}
-                  {job.status === "private" && (
+                  {!(job as any).is_published && (
                     <Badge variant="outline" className="border-amber-300 text-amber-700">
                       <Lock className="mr-1 h-3 w-3" />
                       Invite Only

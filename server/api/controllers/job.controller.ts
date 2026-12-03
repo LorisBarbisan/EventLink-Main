@@ -28,7 +28,7 @@ export async function getJobById(req: Request, res: Response) {
 
     const currentUser = (req as any).user;
 
-    if (job.status === "private") {
+    if (!job.is_published) {
       if (!currentUser) {
         return res.status(403).json({
           error:
@@ -134,10 +134,10 @@ export async function createJob(req: Request, res: Response) {
       ...result.data,
       recruiter_id: (req as any).companyId ?? (req as any).user.id,
       posted_by_user_id: (req as any).user.id,
-      status: result.data.status || "private", // Default to private if not specified
+      status: result.data.status || "enquiry_quote",
     });
 
-    if (job.type !== "external" && job.status === "active") {
+    if (job.type !== "external" && job.is_published) {
       const { window, isUrgent } = assignBatchWindow(job);
       storage
         .updateJobUrgencyAndBatch(job.id, isUrgent, window)
@@ -185,7 +185,7 @@ export async function getFreelancerPublicPostedJobs(req: Request, res: Response)
       return res.status(400).json({ error: "Invalid user ID" });
     }
     const all = await storage.getFreelancerPostedJobs(userId);
-    const active = all.filter((j) => j.status === "active");
+    const active = all.filter((j) => j.is_published);
     res.set("Cache-Control", "public, max-age=60");
     res.json(active);
   } catch (error) {
@@ -220,10 +220,10 @@ export async function createFreelancerJob(req: Request, res: Response) {
       recruiter_id: null as unknown as number,
       posted_by_user_id: user.id,
       is_freelancer_posted: true,
-      status: result.data.status || "private",
+      status: result.data.status || "enquiry_quote",
     });
 
-    if (job.status === "active") {
+    if (job.is_published) {
       const { window, isUrgent } = assignBatchWindow(job);
       storage
         .updateJobUrgencyAndBatch(job.id, isUrgent, window)
@@ -320,8 +320,8 @@ export async function updateJob(req: Request, res: Response) {
       )
     );
 
-    // If job is being published (status changing to active), assign batch window
-    if (job.status === "private" && updatedJob.status === "active") {
+    // If job is being published (is_published flipping to true), assign batch window
+    if (!job.is_published && updatedJob.is_published) {
       if (updatedJob.type !== "external") {
         const { window, isUrgent } = assignBatchWindow(updatedJob);
         storage
@@ -421,11 +421,11 @@ export async function closeJob(req: Request, res: Response) {
       return res.status(403).json({ error: "Not authorized to close this job" });
     }
 
-    if (job.status === "closed") {
-      return res.status(400).json({ error: "Job is already closed" });
+    if (job.status === "cancelled") {
+      return res.status(400).json({ error: "Job is already cancelled" });
     }
 
-    const updatedJob = await storage.updateJob(jobId, { status: "closed" });
+    const updatedJob = await storage.updateJob(jobId, { status: "cancelled", is_published: false });
 
     // Fire closure emails to unsuccessful applicants — non-blocking
     sendJobClosureEmails(jobId).catch((err) =>
@@ -566,7 +566,7 @@ export async function completeJob(req: Request, res: Response) {
   }
 }
 
-// Reopen a closed job (sets status back to 'private' — not posted until recruiter manually publishes)
+// Reopen a cancelled job (sets status back to 'enquiry_quote' — not published until recruiter manually publishes)
 export async function reopenJob(req: Request, res: Response) {
   try {
     const jobId = parseInt(req.params.jobId);
@@ -595,11 +595,14 @@ export async function reopenJob(req: Request, res: Response) {
       return res.status(403).json({ error: "Not authorized to reopen this job" });
     }
 
-    if (job.status !== "closed") {
-      return res.status(400).json({ error: "Only closed jobs can be reopened" });
+    if (job.status !== "cancelled") {
+      return res.status(400).json({ error: "Only cancelled jobs can be reopened" });
     }
 
-    const updatedJob = await storage.updateJob(jobId, { status: "private" });
+    const updatedJob = await storage.updateJob(jobId, {
+      status: "enquiry_quote",
+      is_published: false,
+    });
 
     res.set("Cache-Control", "no-store");
     res.json(updatedJob);

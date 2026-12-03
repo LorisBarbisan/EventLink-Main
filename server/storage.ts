@@ -141,6 +141,27 @@ import {
   type InsertSavedPlace,
   type MileageTrip,
   type InsertMileageTrip,
+  availability_enquiries,
+  availability_responses,
+  briefs,
+  brief_attachments,
+  brief_templates,
+  fms_invoices as _fms_invoices,
+  fms_invoice_line_items as _fms_invoice_line_items,
+  type FmsInvoice as _FmsInvoice,
+  type FmsInvoiceLineItem as _FmsInvoiceLineItem,
+  quotes as _quotes,
+  quote_line_items as _quote_line_items,
+  type QuoteLineItem as _QuoteLineItem,
+  team_delegate_access,
+  type TeamDelegateAccess,
+  subscriptions,
+  team_accounts,
+  type TeamAccount,
+  bookingStatusHistory,
+  type BookingStatusHistory as _BookingStatusHistory,
+  freelancer_date_availability,
+  type FreelancerDateAvailability,
 } from "@shared/schema";
 import type { InferSelectModel } from "drizzle-orm";
 type JobTimeEntry = InferSelectModel<typeof job_time_entries>;
@@ -2276,14 +2297,26 @@ export class DatabaseStorage implements IStorage {
     }
 
     if (status && status !== "all") {
-      conditions.push(eq(jobs.status, status as "active" | "paused" | "closed" | "private"));
+      conditions.push(
+        eq(
+          jobs.status,
+          status as
+            | "enquiry_quote"
+            | "pencil"
+            | "provisional"
+            | "confirmed"
+            | "in_progress"
+            | "completed"
+            | "cancelled"
+        )
+      );
     }
 
     if (type && type !== "all") {
       if (type === "published") {
-        conditions.push(ne(jobs.status, "private"));
+        conditions.push(eq(jobs.is_published, true));
       } else if (type === "private") {
-        conditions.push(eq(jobs.status, "private" as "active" | "paused" | "closed" | "private"));
+        conditions.push(eq(jobs.is_published, false));
       } else if (type === "external") {
         conditions.push(isNotNull(jobs.external_source));
       } else if (type === "internal") {
@@ -2620,10 +2653,10 @@ export class DatabaseStorage implements IStorage {
     const today = ukToday();
     const result = await db
       .update(jobs)
-      .set({ status: "closed", updated_at: new Date() })
+      .set({ status: "completed", is_published: false, updated_at: new Date() })
       .where(
         and(
-          or(eq(jobs.status, "active"), isNull(jobs.status)),
+          or(eq(jobs.is_published, true), isNull(jobs.status)),
           sql`${jobs.event_date} IS NOT NULL AND ${jobs.event_date}::date <= ${today}::date`
         )
       )
@@ -2692,7 +2725,7 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(jobs)
       .where(
-        and(ilike(jobs.title, `%${role}%`), eq(jobs.status, "active"), isNull(jobs.deleted_at))
+        and(ilike(jobs.title, `%${role}%`), eq(jobs.is_published, true), isNull(jobs.deleted_at))
       )
       .orderBy(desc(jobs.created_at))
       .limit(limit);
@@ -2704,7 +2737,7 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(jobs)
       .where(
-        and(ilike(jobs.location, `%${city}%`), eq(jobs.status, "active"), isNull(jobs.deleted_at))
+        and(ilike(jobs.location, `%${city}%`), eq(jobs.is_published, true), isNull(jobs.deleted_at))
       )
       .orderBy(desc(jobs.created_at))
       .limit(limit);
@@ -2784,7 +2817,12 @@ export class DatabaseStorage implements IStorage {
   async softDeleteJob(jobId: number): Promise<void> {
     await db
       .update(jobs)
-      .set({ deleted_at: new Date(), status: "closed", updated_at: new Date() })
+      .set({
+        deleted_at: new Date(),
+        status: "cancelled",
+        is_published: false,
+        updated_at: new Date(),
+      })
       .where(eq(jobs.id, jobId));
 
     // Clear cached job and application lists
@@ -2880,18 +2918,14 @@ export class DatabaseStorage implements IStorage {
       // Never show soft-deleted jobs
       conditions.push(isNull(jobs.deleted_at));
 
-      // Show active jobs + jobs closed within the last 24 hours. The closed
-      // window is only for jobs that were actually posted to the board:
-      // moderation_status "approved". A private job (e.g. a direct offer) is
-      // left "pending" and flips straight to "closed" when its booking
-      // confirms — it was never listed, so it must not surface here.
+      // Show published jobs + jobs recently completed/cancelled (within 24h, approved only).
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       conditions.push(
         or(
-          eq(jobs.status, "active"),
+          eq(jobs.is_published, true),
           isNull(jobs.status),
           and(
-            eq(jobs.status, "closed"),
+            inArray(jobs.status, ["completed", "cancelled"] as const),
             eq(jobs.moderation_status, "approved"),
             sql`${jobs.updated_at} >= ${twentyFourHoursAgo}::timestamptz`
           )
@@ -3146,7 +3180,7 @@ export class DatabaseStorage implements IStorage {
     if (onlyHidden) {
       // Hidden applications belonging to live (active) jobs only
       conditions.push(eq(job_applications.recruiter_deleted, true));
-      conditions.push(eq(jobs.status, "active"));
+      conditions.push(eq(jobs.is_published, true));
     } else {
       conditions.push(eq(job_applications.recruiter_deleted, false));
     }
@@ -5105,7 +5139,7 @@ export class DatabaseStorage implements IStorage {
     const [activeJobs] = await db
       .select({ count: count() })
       .from(jobs)
-      .where(eq(jobs.status, "active"));
+      .where(eq(jobs.is_published, true));
 
     // 3. Pending Feedback (pending + in_review)
     const [pendingFeedback] = await db
@@ -5118,7 +5152,7 @@ export class DatabaseStorage implements IStorage {
       .select({ count: count() })
       .from(job_applications)
       .innerJoin(jobs, eq(job_applications.job_id, jobs.id))
-      .where(eq(jobs.status, "active"));
+      .where(eq(jobs.is_published, true));
 
     // Hired Applications
     const [hiredApplications] = await db
@@ -6075,7 +6109,7 @@ export class DatabaseStorage implements IStorage {
       .from(jobs)
       .where(
         and(
-          eq(jobs.status, "active"),
+          eq(jobs.is_published, true),
           isNull(jobs.deleted_at),
           eq(jobs.notification_batch_window as any, window),
           isNull(jobs.notification_sent_at as any),
@@ -6397,6 +6431,7 @@ export class DatabaseStorage implements IStorage {
           id: jobs.id,
           title: jobs.title,
           status: jobs.status,
+          is_published: jobs.is_published,
           created_at: jobs.created_at,
           recruiter_id: jobs.recruiter_id,
         })
@@ -6437,7 +6472,7 @@ export class DatabaseStorage implements IStorage {
         id: j.id,
         title: j.title,
         status: j.status,
-        is_published: j.status === "active",
+        is_published: j.is_published ?? false,
         created_at: j.created_at,
         application_count: app ? Number(app.total) : 0,
         hired_count: app ? Number(app.hired) : 0,
@@ -6447,8 +6482,12 @@ export class DatabaseStorage implements IStorage {
 
     const memberCount = memberRows.filter((m) => m.invite_accepted).length;
     const pendingCount = memberRows.filter((m) => !m.invite_accepted).length;
-    const activeJobs = jobRows.filter((j) => j.status === "active" || j.status === "paused").length;
-    const closedJobs = jobRows.filter((j) => j.status === "closed").length;
+    const activeJobs = jobRows.filter(
+      (j) => j.status !== "cancelled" && j.status !== "completed"
+    ).length;
+    const closedJobs = jobRows.filter(
+      (j) => j.status === "cancelled" || j.status === "completed"
+    ).length;
     const totalHired = jobRows.reduce((sum, j) => {
       const app = appMap.get(j.id);
       return sum + (app ? Number(app.hired) : 0);
@@ -6614,10 +6653,10 @@ export class DatabaseStorage implements IStorage {
     // private job (e.g. a direct offer) must never be moderated — approving
     // would publish it, rejecting would close a live private arrangement.
     const existing = await this.getJobById(jobId);
-    if (existing?.status === "private") {
-      throw new Error("A private job cannot be moderated for publication");
+    if (existing && !existing.is_published) {
+      throw new Error("An unpublished job cannot be moderated for publication");
     }
-    const newStatus = decision === "approved" ? "active" : "closed";
+    const isApproved = decision === "approved";
     const [updated] = await db
       .update(jobs)
       .set({
@@ -6625,7 +6664,8 @@ export class DatabaseStorage implements IStorage {
         moderated_at: new Date(),
         moderated_by_user_id: moderatorUserId,
         moderation_note: note ?? null,
-        status: newStatus as any,
+        is_published: isApproved,
+        ...(isApproved ? {} : { status: "cancelled" as const }),
       })
       .where(eq(jobs.id, jobId))
       .returning();
@@ -8327,8 +8367,1168 @@ export class DatabaseStorage implements IStorage {
 
     return ids.length;
   }
-}
 
+  async createFileReport(report: {
+    attachment_id: number;
+    reporter_id: number;
+    report_reason: string;
+    report_details: string | null;
+  }): Promise<any> {
+    // For now, just log the report - in production would save to a reports table
+    console.log("File report received:", report);
+    return {
+      id: Date.now(),
+      ...report,
+      created_at: new Date(),
+      status: "pending",
+    };
+  }
+
+  async createEnquiryWithResponses(data: {
+    employerId: number;
+    jobId?: number | null;
+    eventTitle: string;
+    eventDate: string;
+    eventEndDate?: string | null;
+    callTime?: string | null;
+    venueAddress?: string | null;
+    roleRequired?: string | null;
+    agreedRate?: string | null;
+    additionalNotes?: string | null;
+    freelancerIds: number[];
+    expiresAt?: Date | null;
+  }) {
+    const { freelancerIds, ...enquiryData } = data;
+    const [enquiry] = await db
+      .insert(availability_enquiries)
+      .values({
+        ...enquiryData,
+        expiresAt: data.expiresAt ?? new Date(Date.now() + 48 * 60 * 60 * 1000),
+      })
+      .returning();
+    const responseRows = freelancerIds.map((fId) => ({
+      enquiryId: enquiry.id,
+      freelancerId: fId,
+      token: crypto.randomUUID(),
+    }));
+    const responses = await db.insert(availability_responses).values(responseRows).returning();
+    return { enquiry, responses };
+  }
+
+  async getEnquiriesForEmployer(employerId: number) {
+    const membership = await this.getTeamByMember(employerId);
+    let memberIds = [employerId];
+    if (membership) {
+      const allMembers = await this.getTeamMembers(membership.team.id);
+      const ids = allMembers
+        .filter((m) => m.member.status === "active")
+        .map((m) => m.member.userId)
+        .filter((id): id is number => id !== null);
+      if (ids.length > 0) memberIds = ids;
+    }
+    const enquiries = await db
+      .select()
+      .from(availability_enquiries)
+      .where(
+        and(
+          memberIds.length === 1
+            ? eq(availability_enquiries.employerId, memberIds[0])
+            : inArray(availability_enquiries.employerId, memberIds),
+          ne(availability_enquiries.status, "archived")
+        )
+      )
+      .orderBy(desc(availability_enquiries.createdAt));
+    const withSummary = await Promise.all(
+      enquiries.map(async (enq) => {
+        const responses = await db
+          .select()
+          .from(availability_responses)
+          .where(eq(availability_responses.enquiryId, enq.id));
+        const summary = {
+          total: responses.length,
+          yes: responses.filter((r) => r.response === "yes").length,
+          no: responses.filter((r) => r.response === "no").length,
+          maybe: responses.filter((r) => r.response === "maybe").length,
+          pending: responses.filter((r) => r.response === null).length,
+        };
+        return { ...enq, summary };
+      })
+    );
+    return withSummary;
+  }
+
+  async getEnquiryResponses(enquiryId: number, employerId: number) {
+    const [enquiry] = await db
+      .select()
+      .from(availability_enquiries)
+      .where(
+        and(
+          eq(availability_enquiries.id, enquiryId),
+          eq(availability_enquiries.employerId, employerId)
+        )
+      );
+    if (!enquiry) return null;
+    // Use sequential simple selects to avoid Drizzle join + custom-column issues
+    const respRows = await db
+      .select()
+      .from(availability_responses)
+      .where(eq(availability_responses.enquiryId, enquiryId));
+
+    const responses = await Promise.all(
+      respRows.map(async (resp) => {
+        const [userRow] = await db.select().from(users).where(eq(users.id, resp.freelancerId));
+        const [profileRow] = await db
+          .select()
+          .from(freelancer_profiles)
+          .where(eq(freelancer_profiles.user_id, resp.freelancerId));
+        const user = userRow
+          ? {
+              id: userRow.id,
+              email: userRow.email,
+              firstName: userRow.first_name,
+              lastName: userRow.last_name,
+            }
+          : null;
+        const profile = profileRow
+          ? {
+              first_name: profileRow.first_name,
+              last_name: profileRow.last_name,
+              profile_photo_url: profileRow.profile_photo_url,
+              title: profileRow.title,
+            }
+          : null;
+        return { response: resp, user, profile };
+      })
+    );
+    return { enquiry, responses };
+  }
+
+  async recordAvailabilityResponse(token: string, response: "yes" | "no" | "maybe", note?: string) {
+    const [existing] = await db
+      .select()
+      .from(availability_responses)
+      .where(eq(availability_responses.token, token));
+    if (!existing) return null;
+    const [updated] = await db
+      .update(availability_responses)
+      .set({ response, responseNote: note ?? null, respondedAt: new Date() })
+      .where(eq(availability_responses.token, token))
+      .returning();
+    return updated;
+  }
+
+  async getResponseByToken(token: string) {
+    // Use sequential simple selects to avoid Drizzle join + custom-column issues
+    const [resp] = await db
+      .select()
+      .from(availability_responses)
+      .where(eq(availability_responses.token, token));
+    if (!resp) return null;
+
+    const [enquiry] = await db
+      .select()
+      .from(availability_enquiries)
+      .where(eq(availability_enquiries.id, resp.enquiryId));
+    if (!enquiry) return null;
+
+    const [userRow] = await db.select().from(users).where(eq(users.id, resp.freelancerId));
+    const user = userRow
+      ? { firstName: userRow.first_name ?? "there", lastName: userRow.last_name ?? "" }
+      : { firstName: "there", lastName: "" };
+
+    return { response: resp, enquiry, user };
+  }
+
+  async convertResponseToBooking(responseId: number, employerId: number) {
+    const [response] = await db
+      .select()
+      .from(availability_responses)
+      .where(eq(availability_responses.id, responseId));
+    if (!response || response.response !== "yes") {
+      throw new Error("Response not found or not a yes response");
+    }
+    const [enquiry] = await db
+      .select()
+      .from(availability_enquiries)
+      .where(
+        and(
+          eq(availability_enquiries.id, response.enquiryId),
+          eq(availability_enquiries.employerId, employerId)
+        )
+      );
+    if (!enquiry) throw new Error("Enquiry not found or not owned by employer");
+    if (response.convertedToBookingId) {
+      throw new Error("Already converted to a booking");
+    }
+    if (!enquiry.jobId) throw new Error("Enquiry has no associated job");
+    const [booking] = await db
+      .insert(bookings)
+      .values({
+        jobId: enquiry.jobId,
+        employerId,
+        freelancerId: response.freelancerId,
+        status: "confirmed",
+        agreedRate: enquiry.agreedRate,
+        callTime: enquiry.callTime,
+        venueAddress: enquiry.venueAddress,
+        employerNotes: `Converted from availability enquiry #${enquiry.id}`,
+      })
+      .returning();
+    await db
+      .update(availability_responses)
+      .set({ convertedToBookingId: booking.id, convertedAt: new Date() })
+      .where(eq(availability_responses.id, responseId));
+    return booking;
+  }
+
+  async cancelEnquiry(enquiryId: number, employerId: number) {
+    const [enquiry] = await db
+      .select()
+      .from(availability_enquiries)
+      .where(
+        and(
+          eq(availability_enquiries.id, enquiryId),
+          eq(availability_enquiries.employerId, employerId)
+        )
+      );
+    if (!enquiry) throw new Error("Enquiry not found or not owned by employer");
+    if (enquiry.status === "closed") throw new Error("Enquiry already closed");
+    const responses = await db
+      .select()
+      .from(availability_responses)
+      .where(eq(availability_responses.enquiryId, enquiryId));
+    const [updated] = await db
+      .update(availability_enquiries)
+      .set({ status: "closed", updatedAt: new Date() })
+      .where(eq(availability_enquiries.id, enquiryId))
+      .returning();
+    return { enquiry: updated, freelancerIds: responses.map((r) => r.freelancerId) };
+  }
+
+  async updateEnquiryDetails(
+    enquiryId: number,
+    employerId: number,
+    updates: {
+      eventTitle?: string;
+      eventDate?: string;
+      eventEndDate?: string | null;
+      callTime?: string | null;
+      venueAddress?: string | null;
+      roleRequired?: string | null;
+      agreedRate?: string | null;
+      additionalNotes?: string | null;
+    }
+  ) {
+    const [enquiry] = await db
+      .select()
+      .from(availability_enquiries)
+      .where(
+        and(
+          eq(availability_enquiries.id, enquiryId),
+          eq(availability_enquiries.employerId, employerId)
+        )
+      );
+    if (!enquiry) throw new Error("Enquiry not found or not owned by employer");
+    if (enquiry.status === "closed") throw new Error("Cannot edit a closed enquiry");
+    const SIGNIFICANT_FIELDS = ["eventDate", "eventEndDate", "callTime", "venueAddress"];
+    const significantChange = SIGNIFICANT_FIELDS.some(
+      (field) =>
+        updates[field as keyof typeof updates] !== undefined &&
+        updates[field as keyof typeof updates] !== (enquiry as any)[field]
+    );
+    const [updated] = await db
+      .update(availability_enquiries)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(availability_enquiries.id, enquiryId))
+      .returning();
+    let freelancerIds: number[] = [];
+    if (significantChange) {
+      const responses = await db
+        .select()
+        .from(availability_responses)
+        .where(eq(availability_responses.enquiryId, enquiryId));
+      freelancerIds = responses.map((r) => r.freelancerId);
+    }
+    return { enquiry: updated, significantChange, freelancerIds };
+  }
+
+  async addFreelancersToEnquiry(enquiryId: number, employerId: number, newFreelancerIds: number[]) {
+    const [enquiry] = await db
+      .select()
+      .from(availability_enquiries)
+      .where(
+        and(
+          eq(availability_enquiries.id, enquiryId),
+          eq(availability_enquiries.employerId, employerId)
+        )
+      );
+    if (!enquiry) throw new Error("Enquiry not found or not owned by employer");
+    if (enquiry.status === "closed") throw new Error("Cannot add to a closed enquiry");
+    const existing = await db
+      .select({ freelancerId: availability_responses.freelancerId })
+      .from(availability_responses)
+      .where(eq(availability_responses.enquiryId, enquiryId));
+    const existingIds = new Set(existing.map((r) => r.freelancerId));
+    const toAdd = newFreelancerIds.filter((id) => !existingIds.has(id));
+    if (toAdd.length === 0) return { enquiry, newResponses: [] };
+    const newRows = toAdd.map((fId) => ({
+      enquiryId,
+      freelancerId: fId,
+      token: crypto.randomUUID(),
+    }));
+    const newResponses = await db.insert(availability_responses).values(newRows).returning();
+    return { enquiry, newResponses };
+  }
+
+  async removeFreelancerFromEnquiry(enquiryId: number, employerId: number, freelancerId: number) {
+    const [enquiry] = await db
+      .select()
+      .from(availability_enquiries)
+      .where(
+        and(
+          eq(availability_enquiries.id, enquiryId),
+          eq(availability_enquiries.employerId, employerId)
+        )
+      );
+    if (!enquiry) throw new Error("Enquiry not found or not owned by employer");
+    if (enquiry.status === "closed") throw new Error("Cannot modify a closed enquiry");
+    const [response] = await db
+      .select()
+      .from(availability_responses)
+      .where(
+        and(
+          eq(availability_responses.enquiryId, enquiryId),
+          eq(availability_responses.freelancerId, freelancerId)
+        )
+      );
+    if (!response) throw new Error("Freelancer not on this enquiry");
+    if (response.convertedToBookingId) {
+      throw new Error("Cannot remove a freelancer who has been booked");
+    }
+    await db.delete(availability_responses).where(eq(availability_responses.id, response.id));
+    return { enquiry, removedResponse: response };
+  }
+
+  async archiveEnquiry(enquiryId: number, employerId: number) {
+    const [enquiry] = await db
+      .select()
+      .from(availability_enquiries)
+      .where(
+        and(
+          eq(availability_enquiries.id, enquiryId),
+          eq(availability_enquiries.employerId, employerId)
+        )
+      );
+    if (!enquiry) throw new Error("Enquiry not found or not owned by employer");
+    if (enquiry.status === "active") throw new Error("Close the enquiry before archiving");
+    if (enquiry.status === "archived") throw new Error("Enquiry already archived");
+    const [updated] = await db
+      .update(availability_enquiries)
+      .set({ status: "archived", updatedAt: new Date() })
+      .where(eq(availability_enquiries.id, enquiryId))
+      .returning();
+    return updated;
+  }
+
+  async reactivateEnquiry(enquiryId: number, employerId: number) {
+    const [enquiry] = await db
+      .select()
+      .from(availability_enquiries)
+      .where(
+        and(
+          eq(availability_enquiries.id, enquiryId),
+          eq(availability_enquiries.employerId, employerId)
+        )
+      );
+    if (!enquiry) throw new Error("Enquiry not found or not owned by employer");
+    if (enquiry.status !== "archived")
+      throw new Error("Only archived enquiries can be reactivated");
+    const [updated] = await db
+      .update(availability_enquiries)
+      .set({ status: "active", updatedAt: new Date() })
+      .where(eq(availability_enquiries.id, enquiryId))
+      .returning();
+    return updated;
+  }
+
+  async getArchivedEnquiries(employerId: number) {
+    const membership = await this.getTeamByMember(employerId);
+    let memberIds = [employerId];
+    if (membership) {
+      const allMembers = await this.getTeamMembers(membership.team.id);
+      const ids = allMembers
+        .filter((m) => m.member.status === "active")
+        .map((m) => m.member.userId)
+        .filter((id): id is number => id !== null);
+      if (ids.length > 0) memberIds = ids;
+    }
+    const enquiries = await db
+      .select()
+      .from(availability_enquiries)
+      .where(
+        and(
+          memberIds.length === 1
+            ? eq(availability_enquiries.employerId, memberIds[0])
+            : inArray(availability_enquiries.employerId, memberIds),
+          eq(availability_enquiries.status, "archived")
+        )
+      )
+      .orderBy(desc(availability_enquiries.updatedAt));
+
+    const withResponses = await Promise.all(
+      enquiries.map(async (enq) => {
+        const respRows = await db
+          .select()
+          .from(availability_responses)
+          .where(eq(availability_responses.enquiryId, enq.id));
+
+        const responses = await Promise.all(
+          respRows.map(async (resp) => {
+            const [userRow] = await db.select().from(users).where(eq(users.id, resp.freelancerId));
+            const [profileRow] = await db
+              .select()
+              .from(freelancer_profiles)
+              .where(eq(freelancer_profiles.user_id, resp.freelancerId));
+            return {
+              response: resp,
+              user: userRow
+                ? { id: userRow.id, first_name: userRow.first_name, last_name: userRow.last_name }
+                : null,
+              profile: profileRow
+                ? {
+                    first_name: profileRow.first_name,
+                    last_name: profileRow.last_name,
+                    profile_photo_url: profileRow.profile_photo_url,
+                    title: profileRow.title,
+                  }
+                : null,
+            };
+          })
+        );
+
+        const summary = {
+          total: responses.length,
+          yes: responses.filter((r) => r.response.response === "yes").length,
+          no: responses.filter((r) => r.response.response === "no").length,
+          maybe: responses.filter((r) => r.response.response === "maybe").length,
+          pending: responses.filter((r) => r.response.response === null).length,
+        };
+
+        return { ...enq, responses, summary };
+      })
+    );
+
+    return withResponses;
+  }
+
+  // ── Step 8 — Booking helpers ──────────────────────────────
+
+  async getBookingById(bookingId: number) {
+    const [booking] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
+    return booking ?? null;
+  }
+
+  async updateBookingStatus(bookingId: number, status: string, changedById: number, note?: string) {
+    const [booking] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
+    if (!booking) throw new Error("Booking not found");
+    await db.insert(bookingStatusHistory).values({
+      bookingId,
+      fromStatus: booking.status,
+      toStatus: status,
+      changedById,
+      note: note ?? null,
+    });
+    const [updated] = await db
+      .update(bookings)
+      .set({ status, updatedAt: new Date() })
+      .where(eq(bookings.id, bookingId))
+      .returning();
+    return updated;
+  }
+
+  async getBookingsForCalendar(employerId: number) {
+    const membership = await this.getTeamByMember(employerId);
+    let memberIds = [employerId];
+    if (membership) {
+      const allMembers = await this.getTeamMembers(membership.team.id);
+      const ids = allMembers
+        .filter((m) => m.member.status === "active")
+        .map((m) => m.member.userId)
+        .filter((id): id is number => id !== null);
+      if (ids.length > 0) memberIds = ids;
+    }
+    const bookingResults = await db
+      .select({
+        booking: bookings,
+        freelancerFirstName: users.first_name,
+        freelancerLastName: users.last_name,
+        freelancerPhoto: freelancer_profiles.profile_photo_url,
+        freelancerTitle: freelancer_profiles.title,
+        jobEventDate: jobs.event_date,
+        jobTitle: jobs.title,
+      })
+      .from(bookings)
+      .leftJoin(users, eq(bookings.freelancerId, users.id))
+      .leftJoin(freelancer_profiles, eq(freelancer_profiles.user_id, users.id))
+      .leftJoin(jobs, eq(bookings.jobId, jobs.id))
+      .where(
+        memberIds.length === 1
+          ? eq(bookings.employerId, memberIds[0])
+          : inArray(bookings.employerId, memberIds)
+      )
+      .orderBy(bookings.createdAt);
+
+    const bookingEvents = bookingResults.map((r) => ({
+      ...r.booking,
+      calendarType: "booking" as const,
+      // Use booking's own event_date first, then fall back to linked job's event_date
+      eventDate: r.booking.eventDate ?? r.jobEventDate ?? null,
+      freelancerName: `${r.freelancerFirstName ?? ""} ${r.freelancerLastName ?? ""}`.trim(),
+      freelancerPhoto: r.freelancerPhoto ?? null,
+      freelancerTitle: r.freelancerTitle ?? null,
+      jobTitle: r.jobTitle ?? null,
+    }));
+
+    // Also fetch jobs for the same employer(s) — exclude closed jobs
+    const jobResults = await db
+      .select()
+      .from(jobs)
+      .where(
+        and(
+          memberIds.length === 1
+            ? eq(jobs.recruiter_id, memberIds[0])
+            : inArray(jobs.recruiter_id, memberIds),
+          ne(jobs.status, "cancelled")
+        )
+      );
+
+    const jobEvents = jobResults
+      .filter((j) => j.event_date) // only jobs with a date appear on the calendar
+      .map((j) => ({
+        ...j,
+        calendarType: "job" as const,
+        eventDate: j.event_date,
+      }));
+
+    return [...bookingEvents, ...jobEvents];
+  }
+
+  // ── Step 3 — Brief storage methods ───────────────────────
+
+  async createBrief(data: {
+    bookingId: number;
+    employerId: number;
+    freelancerId: number;
+    eventTitle: string;
+    eventDate: string;
+    callTime?: string | null;
+    venueAddress?: string | null;
+    roleRequired?: string | null;
+    agreedRate?: string | null;
+    details?: string | null;
+    dresscode?: string | null;
+    parkingInfo?: string | null;
+    contactOnDay?: string | null;
+    scheduleNotes?: string | null;
+  }) {
+    const existing = await db.select().from(briefs).where(eq(briefs.bookingId, data.bookingId));
+    if (existing.length > 0) {
+      throw new Error("A brief has already been sent for this booking");
+    }
+    const [brief] = await db
+      .insert(briefs)
+      .values({
+        ...data,
+        token: crypto.randomUUID(),
+        status: "sent",
+      })
+      .returning();
+    return brief;
+  }
+
+  async getBriefByBookingId(bookingId: number) {
+    const [brief] = await db.select().from(briefs).where(eq(briefs.bookingId, bookingId));
+    if (!brief) return null;
+    const attachments = await db
+      .select()
+      .from(brief_attachments)
+      .where(eq(brief_attachments.briefId, brief.id));
+    return { ...brief, attachments };
+  }
+
+  async getBriefByToken(token: string) {
+    const [brief] = await db.select().from(briefs).where(eq(briefs.token, token));
+    if (!brief) return null;
+    const attachments = await db
+      .select()
+      .from(brief_attachments)
+      .where(eq(brief_attachments.briefId, brief.id));
+    const employer = await this.getRecruiterProfile(brief.employerId);
+    return {
+      brief: { ...brief, attachments },
+      employerName: employer?.company_name ?? "Your employer",
+    };
+  }
+
+  async acknowledgeBrief(token: string, note?: string) {
+    const [brief] = await db.select().from(briefs).where(eq(briefs.token, token));
+    if (!brief) return null;
+    if (brief.status === "acknowledged") return brief;
+    const [updated] = await db
+      .update(briefs)
+      .set({
+        status: "acknowledged",
+        acknowledgedAt: new Date(),
+        acknowledgementNote: note ?? null,
+        updatedAt: new Date(),
+      })
+      .where(eq(briefs.token, token))
+      .returning();
+    return updated;
+  }
+
+  async addBriefAttachment(data: {
+    briefId: number;
+    objectPath: string;
+    originalFilename: string;
+    fileType: string;
+    fileSize: number;
+  }) {
+    const [attachment] = await db.insert(brief_attachments).values(data).returning();
+    return attachment;
+  }
+
+  async getBriefTemplates(employerId: number) {
+    return db
+      .select()
+      .from(brief_templates)
+      .where(eq(brief_templates.employerId, employerId))
+      .orderBy(brief_templates.name);
+  }
+
+  async createBriefTemplate(data: {
+    employerId: number;
+    name: string;
+    details?: string | null;
+    callTime?: string | null;
+    venueAddress?: string | null;
+    roleRequired?: string | null;
+    dresscode?: string | null;
+    parkingInfo?: string | null;
+    contactOnDay?: string | null;
+    scheduleNotes?: string | null;
+  }) {
+    const [template] = await db.insert(brief_templates).values(data).returning();
+    return template;
+  }
+
+  async deleteBriefTemplate(templateId: number, employerId: number) {
+    const [deleted] = await db
+      .delete(brief_templates)
+      .where(and(eq(brief_templates.id, templateId), eq(brief_templates.employerId, employerId)))
+      .returning();
+    if (!deleted) throw new Error("Template not found or not owned by employer");
+    return deleted;
+  }
+
+  // ── FMS Phase 6 — Export Methods ──────────────────────────
+
+  async getBookingsForExport(employerId: number, dateFrom?: string, dateTo?: string) {
+    const membership = await this.getTeamByMember(employerId);
+    let memberIds = [employerId];
+    if (membership) {
+      const allMembers = await this.getTeamMembers(membership.team.id);
+      const ids = allMembers
+        .filter((m) => m.member.status === "active")
+        .map((m) => m.member.userId)
+        .filter((id): id is number => id !== null);
+      if (ids.length > 0) memberIds = ids;
+    }
+    const conditions: any[] = [
+      memberIds.length === 1
+        ? eq(bookings.employerId, memberIds[0])
+        : inArray(bookings.employerId, memberIds),
+    ];
+    if (dateFrom) conditions.push(gte(bookings.eventDate, dateFrom));
+    if (dateTo) conditions.push(lte(bookings.eventDate, dateTo));
+
+    const results = await db
+      .select({
+        booking: bookings,
+        freelancerEmail: users.email,
+        freelancerFirstName: users.first_name,
+        freelancerLastName: users.last_name,
+        freelancerTitle: freelancer_profiles.title,
+        jobTitle: jobs.title,
+      })
+      .from(bookings)
+      .leftJoin(users, eq(bookings.freelancerId, users.id))
+      .leftJoin(freelancer_profiles, eq(freelancer_profiles.user_id, users.id))
+      .leftJoin(jobs, eq(bookings.jobId, jobs.id))
+      .where(and(...conditions))
+      .orderBy(bookings.eventDate);
+
+    return Promise.all(
+      results.map(async (r) => {
+        const brief = await db
+          .select()
+          .from(briefs)
+          .where(eq(briefs.bookingId, r.booking.id))
+          .then((rows) => rows[0] ?? null);
+        const attachments = brief
+          ? await db.select().from(brief_attachments).where(eq(brief_attachments.briefId, brief.id))
+          : [];
+        return { ...r, brief, attachments };
+      })
+    );
+  }
+
+  async getCrewListForExport(employerId: number) {
+    const bookedFreelancers = await db
+      .selectDistinct({ freelancerId: bookings.freelancerId })
+      .from(bookings)
+      .where(eq(bookings.employerId, employerId));
+
+    return Promise.all(
+      bookedFreelancers.map(async ({ freelancerId }) => {
+        const user = await this.getUser(freelancerId);
+        const profile = await this.getFreelancerProfile(freelancerId);
+        const bookingStats = await db
+          .select({
+            count: sql<number>`COUNT(*)`,
+            lastBooked: sql<string>`MAX(${bookings.createdAt})`,
+          })
+          .from(bookings)
+          .where(and(eq(bookings.employerId, employerId), eq(bookings.freelancerId, freelancerId)));
+        const ratingStats = await db
+          .select({ avg: sql<number>`AVG(${ratings.rating})` })
+          .from(ratings)
+          .where(
+            and(eq(ratings.freelancer_id, freelancerId), eq(ratings.recruiter_id, employerId))
+          );
+        return {
+          user,
+          profile,
+          totalBookings: Number(bookingStats[0]?.count ?? 0),
+          lastBooked: bookingStats[0]?.lastBooked ?? null,
+          avgRating: ratingStats[0]?.avg ? Number(ratingStats[0].avg).toFixed(1) : null,
+        };
+      })
+    );
+  }
+
+  async updateBookingIr35Status(
+    bookingId: number,
+    employerId: number,
+    ir35Status: "not_assessed" | "inside" | "outside" | "undetermined",
+    ir35Notes?: string | null
+  ) {
+    const [booking] = await db
+      .select()
+      .from(bookings)
+      .where(and(eq(bookings.id, bookingId), eq(bookings.employerId, employerId)));
+    if (!booking) throw new Error("Booking not found or not owned by employer");
+    const [updated] = await db
+      .update(bookings)
+      .set({
+        ir35Status,
+        ir35Notes: ir35Notes ?? null,
+        ir35AssessedAt: ir35Status !== "not_assessed" ? new Date() : null,
+        updatedAt: new Date(),
+      })
+      .where(eq(bookings.id, bookingId))
+      .returning();
+    return updated;
+  }
+
+  async getAvailabilityForExport(employerId: number, dateFrom?: string, dateTo?: string) {
+    const conditions: any[] = [eq(availability_enquiries.employerId, employerId)];
+    if (dateFrom) conditions.push(gte(availability_enquiries.eventDate, dateFrom));
+    if (dateTo) conditions.push(lte(availability_enquiries.eventDate, dateTo));
+
+    const enquiries = await db
+      .select()
+      .from(availability_enquiries)
+      .where(and(...conditions))
+      .orderBy(availability_enquiries.eventDate);
+
+    return Promise.all(
+      enquiries.map(async (enq) => {
+        const responses = await db
+          .select()
+          .from(availability_responses)
+          .where(eq(availability_responses.enquiryId, enq.id));
+        return {
+          ...enq,
+          total: responses.length,
+          yes: responses.filter((r) => r.response === "yes").length,
+          maybe: responses.filter((r) => r.response === "maybe").length,
+          no: responses.filter((r) => r.response === "no").length,
+          pending: responses.filter((r) => r.response === null).length,
+        };
+      })
+    );
+  }
+
+  // ── FMS Phase 7 — Subscription Methods ────────────────────
+
+  async getSubscription(employerId: number) {
+    const [sub] = await db
+      .select()
+      .from(subscriptions)
+      .where(eq(subscriptions.employerId, employerId));
+    return sub ?? null;
+  }
+
+  async upsertSubscription(data: {
+    employerId: number;
+    stripeCustomerId: string;
+    stripeSubscriptionId?: string;
+    tier?: "pro" | "teams";
+    interval?: "month" | "year";
+    status: "trialing" | "active" | "past_due" | "canceled" | "incomplete";
+    trialEndsAt?: Date | null;
+    currentPeriodEnd?: Date | null;
+    cancelAtPeriodEnd?: boolean;
+    pastDueSince?: Date | null;
+  }) {
+    // Only overwrite the plan when the caller actually knows it. The
+    // cancellation path does not pass tier or interval, and must not silently
+    // rewrite a Teams-yearly subscriber as Pro-monthly on the way out.
+    const set: Record<string, unknown> = {
+      stripeCustomerId: data.stripeCustomerId,
+      stripeSubscriptionId: data.stripeSubscriptionId ?? null,
+      status: data.status,
+      trialEndsAt: data.trialEndsAt ?? null,
+      currentPeriodEnd: data.currentPeriodEnd ?? null,
+      cancelAtPeriodEnd: data.cancelAtPeriodEnd ?? false,
+      updatedAt: new Date(),
+    };
+    if (data.tier) set.tier = data.tier;
+    if (data.interval) set.interval = data.interval;
+    if ("pastDueSince" in data) set.pastDueSince = data.pastDueSince ?? null;
+
+    await db
+      .insert(subscriptions)
+      .values({
+        ...data,
+        tier: data.tier ?? "pro",
+        interval: data.interval ?? "month",
+      })
+      .onConflictDoUpdate({
+        target: subscriptions.employerId,
+        set,
+      });
+  }
+
+  async hasActiveSubscription(employerId: number): Promise<boolean> {
+    const sub = await this.getSubscription(employerId);
+    if (!sub) return false;
+    return sub.status === "active" || sub.status === "trialing";
+  }
+
+  async getSubscriptionByStripeCustomerId(stripeCustomerId: string) {
+    const [sub] = await db
+      .select()
+      .from(subscriptions)
+      .where(eq(subscriptions.stripeCustomerId, stripeCustomerId));
+    return sub ?? null;
+  }
+
+  // ── FMS Phase 9 — Team Storage Methods ───────────────────
+
+  async getTeamByOwner(ownerId: number): Promise<TeamAccount | null> {
+    const [team] = await db.select().from(team_accounts).where(eq(team_accounts.ownerId, ownerId));
+    return team ?? null;
+  }
+
+  async getTeamByMember(_userId: number): Promise<{ team: { id: number } } | null> {
+    return null;
+  }
+
+  async getTeamMembers(_teamId: number): Promise<{ member: any; user: any; profile: any }[]> {
+    return [];
+  }
+
+  async getTeamDelegateAccess(companyId: number): Promise<TeamDelegateAccess[]> {
+    return db
+      .select()
+      .from(team_delegate_access)
+      .where(eq(team_delegate_access.companyId, companyId));
+  }
+
+  async createTeamAccount(ownerId: number, name: string): Promise<TeamAccount> {
+    const existing = await this.getTeamByOwner(ownerId);
+    if (existing) return existing;
+    const [team] = await db.insert(team_accounts).values({ ownerId, name }).returning();
+    await db.insert(teamMembers).values({
+      companyId: ownerId,
+      userId: ownerId,
+      role: "owner",
+      invitedEmail: "",
+      inviteAccepted: true,
+    });
+    return team;
+  }
+
+  async inviteTeamMember(_data: {
+    teamId: number;
+    invitedByUserId: number;
+    email: string;
+    role: "admin" | "manager";
+  }): Promise<never> {
+    throw new Error("not implemented");
+  }
+
+  async acceptTeamInvite(_token: string, _userId: number): Promise<never> {
+    throw new Error("not implemented");
+  }
+
+  async updateMemberRole(
+    _teamId: number,
+    _targetUserId: number,
+    _newRole: "admin" | "manager",
+    _requestingUserId: number
+  ): Promise<never> {
+    throw new Error("not implemented");
+  }
+
+  async removeTeamMember(
+    teamId: number,
+    targetUserId: number,
+    _requestingUserId: number
+  ): Promise<void> {
+    await db
+      .delete(teamMembers)
+      .where(and(eq(teamMembers.companyId, teamId), eq(teamMembers.userId, targetUserId)));
+  }
+
+  async grantDelegateAccess(data: {
+    companyId: number;
+    delegatorUserId: number;
+    delegateUserId: number;
+    grantedByUserId: number;
+  }): Promise<TeamDelegateAccess> {
+    const existing = await db
+      .select()
+      .from(team_delegate_access)
+      .where(
+        and(
+          eq(team_delegate_access.companyId, data.companyId),
+          eq(team_delegate_access.delegatorUserId, data.delegatorUserId),
+          eq(team_delegate_access.delegateUserId, data.delegateUserId)
+        )
+      );
+    if (existing.length > 0) return existing[0];
+    const [access] = await db.insert(team_delegate_access).values(data).returning();
+    return access;
+  }
+
+  async revokeDelegateAccess(companyId: number, delegatorUserId: number, delegateUserId: number) {
+    await db
+      .delete(team_delegate_access)
+      .where(
+        and(
+          eq(team_delegate_access.companyId, companyId),
+          eq(team_delegate_access.delegatorUserId, delegatorUserId),
+          eq(team_delegate_access.delegateUserId, delegateUserId)
+        )
+      );
+  }
+
+  async canActOnBehalf(
+    teamId: number,
+    actingUserId: number,
+    targetUserId: number
+  ): Promise<boolean> {
+    if (actingUserId === targetUserId) return true;
+    const [access] = await db
+      .select()
+      .from(team_delegate_access)
+      .where(
+        and(
+          eq(team_delegate_access.companyId, teamId),
+          eq(team_delegate_access.delegatorUserId, targetUserId),
+          eq(team_delegate_access.delegateUserId, actingUserId)
+        )
+      );
+    return !!access;
+  }
+
+  async upsertFreelancerDateAvailability(
+    freelancerId: number,
+    date: string,
+    status: "available" | "tentative" | "unavailable",
+    note?: string
+  ): Promise<FreelancerDateAvailability> {
+    const [row] = await db
+      .insert(freelancer_date_availability)
+      .values({
+        freelancer_id: freelancerId,
+        date,
+        status,
+        note: note ?? null,
+        updated_at: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [freelancer_date_availability.freelancer_id, freelancer_date_availability.date],
+        set: { status, note: note ?? null, updated_at: new Date() },
+      })
+      .returning();
+    return row;
+  }
+
+  async getFreelancerDateAvailability(
+    freelancerId: number,
+    fromDate: string,
+    toDate: string
+  ): Promise<FreelancerDateAvailability[]> {
+    return db
+      .select()
+      .from(freelancer_date_availability)
+      .where(
+        and(
+          eq(freelancer_date_availability.freelancer_id, freelancerId),
+          gte(freelancer_date_availability.date, fromDate),
+          lte(freelancer_date_availability.date, toDate)
+        )
+      );
+  }
+
+  async getCrewAvailability(
+    employerId: number,
+    fromDate: string,
+    toDate: string
+  ): Promise<
+    Array<
+      FreelancerDateAvailability & { freelancer_name: string; profile_photo_url: string | null }
+    >
+  > {
+    const savedIds = await db
+      .select({ freelancer_id: saved_freelancers.freelancer_id })
+      .from(saved_freelancers)
+      .where(eq(saved_freelancers.recruiter_id, employerId));
+    if (savedIds.length === 0) return [];
+    const ids = savedIds.map((r) => r.freelancer_id);
+    const rows = await db
+      .select({
+        id: freelancer_date_availability.id,
+        freelancer_id: freelancer_date_availability.freelancer_id,
+        date: freelancer_date_availability.date,
+        status: freelancer_date_availability.status,
+        note: freelancer_date_availability.note,
+        updated_at: freelancer_date_availability.updated_at,
+        freelancer_name: sql<string>`concat(${users.first_name}, ' ', ${users.last_name})`,
+        profile_photo_url: users.profile_photo_url,
+      })
+      .from(freelancer_date_availability)
+      .innerJoin(users, eq(users.id, freelancer_date_availability.freelancer_id))
+      .where(
+        and(
+          inArray(freelancer_date_availability.freelancer_id, ids),
+          gte(freelancer_date_availability.date, fromDate),
+          lte(freelancer_date_availability.date, toDate)
+        )
+      );
+    return rows;
+  }
+
+  // ── Freelancer History Pool ──────────────────────────────────────────────
+  async getFreelancerHistoryPool(employerId: number) {
+    const rows = await db
+      .select({
+        freelancerId: bookings.freelancerId,
+        bookingCount: count(bookings.id),
+        lastBookedAt: sql<string>`max(${bookings.createdAt})`,
+      })
+      .from(bookings)
+      .where(eq(bookings.employerId, employerId))
+      .groupBy(bookings.freelancerId)
+      .orderBy(sql`max(${bookings.createdAt}) desc`);
+
+    if (!rows.length) return [];
+
+    const freelancerIds = rows.map((r) => r.freelancerId);
+
+    const profiles = await db
+      .select()
+      .from(freelancer_profiles)
+      .where(inArray(freelancer_profiles.user_id, freelancerIds));
+
+    const userRows = await db
+      .select({
+        id: users.id,
+        first_name: users.first_name,
+        last_name: users.last_name,
+        email: users.email,
+      })
+      .from(users)
+      .where(inArray(users.id, freelancerIds));
+
+    const allBookings = await db
+      .select({
+        freelancerId: bookings.freelancerId,
+        employerNotes: bookings.employerNotes,
+        status: bookings.status,
+        createdAt: bookings.createdAt,
+      })
+      .from(bookings)
+      .where(
+        and(eq(bookings.employerId, employerId), inArray(bookings.freelancerId, freelancerIds))
+      );
+
+    const ratingRows = await db
+      .select()
+      .from(ratings)
+      .where(
+        and(eq(ratings.recruiter_id, employerId), inArray(ratings.freelancer_id, freelancerIds))
+      );
+
+    const savedRows = await db
+      .select({ freelancerId: saved_freelancers.freelancer_id })
+      .from(saved_freelancers)
+      .where(
+        and(
+          eq(saved_freelancers.recruiter_id, employerId),
+          inArray(saved_freelancers.freelancer_id, freelancerIds)
+        )
+      );
+    const savedSet = new Set(savedRows.map((r) => r.freelancerId));
+
+    return rows.map((row) => {
+      const profile = profiles.find((p) => p.user_id === row.freelancerId);
+      const user = userRows.find((u) => u.id === row.freelancerId);
+      const fBookings = allBookings.filter((b) => b.freelancerId === row.freelancerId);
+      const fRatings = ratingRows.filter((r) => r.freelancer_id === row.freelancerId);
+      const avgRating =
+        fRatings.length > 0 ? fRatings.reduce((s, r) => s + r.rating, 0) / fRatings.length : null;
+      return {
+        freelancerId: row.freelancerId,
+        firstName: profile?.first_name ?? user?.first_name ?? "Unknown",
+        lastName: profile?.last_name ?? user?.last_name ?? "",
+        email: user?.email ?? "",
+        title: profile?.title ?? null,
+        skills: profile?.skills ?? [],
+        profilePhotoUrl: profile?.profile_photo_url ?? null,
+        location: profile?.location ?? null,
+        bookingCount: Number(row.bookingCount),
+        lastBookedAt: row.lastBookedAt,
+        isSaved: savedSet.has(row.freelancerId),
+        avgRating,
+        ratingCount: fRatings.length,
+        latestRating: fRatings.sort((a, b) => b.id - a.id)[0] ?? null,
+        privateNotes: fBookings
+          .filter((b) => b.employerNotes)
+          .map((b) => ({ note: b.employerNotes!, date: b.createdAt.toISOString() })),
+        statusBreakdown: {
+          completed: fBookings.filter((b) => b.status === "completed").length,
+          confirmed: fBookings.filter((b) => b.status === "confirmed").length,
+          cancelled: fBookings.filter((b) => b.status === "cancelled").length,
+        },
+      };
+    });
+  }
+}
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Normalise a client name for dedup: lowercase, strip punctuation, strip common suffixes. */

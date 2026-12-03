@@ -12,7 +12,7 @@
 // ============================================================
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, extname } from "node:path";
+import { join, extname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -46,6 +46,18 @@ if (registryKeys.size === 0) {
   process.exit(1);
 }
 
+// 2a. Collect help keys from nav-module files (e.g. employer-nav.ts, books-nav.ts).
+//     These files export a DESTINATIONS array where each entry carries a `help:` key.
+//     RecruiterDashboard (and similar) renders them as data-help={dest.help}, so the
+//     keys are live references even though no same-file data-help literal exists.
+const NAV_DIR = join(CLIENT_SRC, "lib");
+const navKeys = new Set();
+for (const f of readdirSync(NAV_DIR)) {
+  if (!f.endsWith("-nav.ts")) continue;
+  const text = readFileSync(join(NAV_DIR, f), "utf8");
+  for (const m of text.matchAll(/\bhelp:\s*"([^"]+)"/g)) navKeys.add(m[1]);
+}
+
 // 2. Scan the client source for explicit key references.
 const patterns = [
   /data-help="([^"]+)"/g,
@@ -61,7 +73,9 @@ const rendersDataHelp = (text, file) =>
   /data-help=\{[A-Za-z_$][\w$]*\.help\}/.test(text) || file.endsWith("books-nav.ts");
 
 const missing = [];
-const usedKeys = new Set();
+// Pre-seed with nav-module keys so they count as references even before registry entries exist.
+// Keys from nav modules that have no registry entry will still appear in `missing`.
+const usedKeys = new Set(navKeys);
 for (const file of walk(CLIENT_SRC)) {
   const text = readFileSync(file, "utf8");
   const filePatterns = rendersDataHelp(text, file) ? [...patterns, dataHelp] : patterns;
@@ -81,6 +95,8 @@ for (const file of walk(CLIENT_SRC)) {
 }
 
 // 3. Report orphan registry entries (informational, non-fatal).
+// Keys from nav modules count as used, so employer keys are no longer exempted.
+// `profile.` is still excluded: those keys render through dynamic form wrappers.
 const orphans = [...registryKeys].filter(
   (k) =>
     !usedKeys.has(k) &&

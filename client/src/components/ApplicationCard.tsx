@@ -76,7 +76,9 @@ export function ApplicationCard({ application, userType, currentUserId }: Applic
     queryFn: () => apiRequest(`/api/jobs/${application.job_id}/crew`),
     enabled: userType === "recruiter",
   });
-  const fullyCrewed = !!crew && (crew.status === "closed" || crew.filled >= crew.positions);
+  const fullyCrewed =
+    !!crew &&
+    (crew.status === "cancelled" || crew.status === "completed" || crew.filled >= crew.positions);
   const [rejectionMessage, setRejectionMessage] = useState("");
   const [showRatingDialog, setShowRatingDialog] = useState(false);
   const [showRatingRequestDialog, setShowRatingRequestDialog] = useState(false);
@@ -897,12 +899,10 @@ export function ApplicationCard({ application, userType, currentUserId }: Applic
                               <p className="mb-1 text-sm font-medium text-muted-foreground">
                                 Job Status
                               </p>
-                              <Badge
-                                variant={jobDetails?.status === "active" ? "default" : "secondary"}
-                              >
+                              <Badge variant="outline">
                                 {jobDetails?.status
-                                  ? jobDetails.status.charAt(0).toUpperCase() +
-                                    jobDetails.status.slice(1)
+                                  ? jobDetails.status.replace(/_/g, " ").charAt(0).toUpperCase() +
+                                    jobDetails.status.replace(/_/g, " ").slice(1)
                                   : "Unknown"}
                               </Badge>
                             </div>
@@ -1348,12 +1348,10 @@ export function ApplicationCard({ application, userType, currentUserId }: Applic
                   </div>
                   <div>
                     <p className="text-xs font-medium text-muted-foreground">Status</p>
-                    <Badge
-                      variant={jobDetails.status === "active" ? "default" : "secondary"}
-                      className="mt-0.5"
-                    >
+                    <Badge variant="outline" className="mt-0.5">
                       {jobDetails.status
-                        ? jobDetails.status.charAt(0).toUpperCase() + jobDetails.status.slice(1)
+                        ? jobDetails.status.replace(/_/g, " ").charAt(0).toUpperCase() +
+                          jobDetails.status.replace(/_/g, " ").slice(1)
                         : "Unknown"}
                     </Badge>
                   </div>

@@ -224,3 +224,71 @@ All colors MUST be HSL.
     background: hsl(var(--primary-hover));
   }
 }
+
+/* ── FMS (Freelancer Management System) colour scheme ─────────────────────
+   Active tab uses brand navy #192743; inactive tabs use default shadcn style
+   ───────────────────────────────────────────────────────────────────────── */
+.fms-tabslist > button[data-state="active"] {
+  background-color: #192743 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+.fms-tabslist > button[data-state="active"] .fms-badge {
+  background-color: rgba(255, 255, 255, 0.25) !important;
+  color: #fff !important;
+}
+
+/* react-big-calendar overrides */
+.rbc-calendar {
+  font-family: inherit;
+  background: transparent;
+}
+.rbc-header {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 8px 4px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.rbc-today {
+  background-color: #fff8f0;
+}
+.rbc-off-range-bg {
+  background-color: #f9fafb;
+}
+.rbc-event {
+  font-size: 12px;
+  border-radius: 4px !important;
+  padding: 2px 6px !important;
+}
+.rbc-event:focus {
+  outline: 2px solid #e8610a;
+  outline-offset: 2px;
+}
+.rbc-toolbar button {
+  font-size: 13px;
+  border-radius: 6px;
+  padding: 6px 12px;
+  border: 1px solid #e5e7eb;
+}
+.rbc-toolbar button.rbc-active {
+  background-color: #1e3a5f;
+  color: #ffffff;
+  border-color: #1e3a5f;
+}
+.rbc-toolbar button:hover:not(.rbc-active) {
+  background-color: #f3f4f6;
+}
+.rbc-show-more {
+  color: #e8610a;
+  font-size: 11px;
+  font-weight: 600;
+}
+.rbc-agenda-view table.rbc-agenda-table {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.rbc-agenda-view table.rbc-agenda-table tbody > tr > td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f3f4f6;
+}

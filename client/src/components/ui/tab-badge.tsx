@@ -15,11 +15,11 @@ export function TabBadge({ count, className, maxCount = 99 }: TabBadgeProps) {
     <span
       className={cn(
         "inline-flex items-center justify-center",
-        "min-w-[1.25rem] h-5 px-1.5",
+        "h-5 min-w-[1.25rem] px-1.5",
         "text-xs font-medium text-white",
-        "bg-destructive rounded-full",
+        "rounded-full bg-destructive",
         "ml-2 border-2 border-background",
-        "animate-in fade-in-0 zoom-in-95 duration-200",
+        "duration-200 animate-in fade-in-0 zoom-in-95",
         className
       )}
       data-testid={`badge-count-${count}`}

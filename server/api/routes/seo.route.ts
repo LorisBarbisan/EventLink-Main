@@ -37,7 +37,7 @@ export function registerSeoRoutes(app: Express) {
 
       // Individual job pages — use slug URL if available, else numeric ID
       const jobPages = allJobs
-        .filter((j) => j.status === "active" && j.type !== "external")
+        .filter((j) => j.is_published && j.type !== "external")
         .map((j) => ({
           url: j.slug ? `${SITE_URL}/jobs/${j.slug}` : `${SITE_URL}/jobs/${j.id}`,
           priority: "0.8",

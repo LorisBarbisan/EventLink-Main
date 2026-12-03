@@ -1,4 +1,4 @@
-// ============================================================
+﻿// ============================================================
 // FMS Phase 1 — Booking Routes
 // File: server/api/routes/booking.route.ts
 // ============================================================
@@ -7,6 +7,7 @@ import { Router } from "express";
 import { authenticateJWT } from "../middleware/auth.middleware";
 import { requireRole } from "../middleware/role.middleware";
 import { resolveCompanyId } from "../middleware/team.middleware";
+import { requireFmsAccess } from "../middleware/subscription.middleware";
 import {
   createBooking,
   getEmployerBookings,
@@ -17,24 +18,28 @@ import {
   reportBooking,
   getBookingsByJob,
   getBookingsSummary,
+  getCalendarBookings,
 } from "../controllers/booking.controller";
 
 const router = Router();
 
 router.use(authenticateJWT);
 
-// ── Employer routes ───────────────────────────────────────
-router.get("/employer", requireRole("employer"), resolveCompanyId, getEmployerBookings);
-router.get("/employer/summary", requireRole("employer"), resolveCompanyId, getBookingsSummary);
-router.get("/job/:jobId", requireRole("employer"), resolveCompanyId, getBookingsByJob);
-router.post("/", requireRole("employer"), resolveCompanyId, createBooking);
-router.patch("/:id/details", requireRole("employer"), resolveCompanyId, updateBookingDetails);
+// ── Employer routes (require active FMS subscription) ─────
+const fms = [requireRole("employer"), resolveCompanyId, requireFmsAccess()];
+
+router.get("/employer", ...fms, getEmployerBookings);
+router.get("/employer/summary", ...fms, getBookingsSummary);
+router.get("/job/:jobId", ...fms, getBookingsByJob);
+router.post("/", ...fms, createBooking);
+router.patch("/:id/details", ...fms, updateBookingDetails);
+router.get("/calendar", requireRole("employer"), resolveCompanyId, getCalendarBookings);
 
 // ── Freelancer routes ─────────────────────────────────────
 router.get("/freelancer", requireRole("freelancer"), getFreelancerBookings);
 router.post("/:id/report", requireRole("freelancer"), reportBooking);
 
-// ── Shared routes ─────────────────────────────────────────
+// ── Shared routes (both parties) ──────────────────────────
 router.get("/:id", getBookingById);
 router.patch("/:id/status", updateBookingStatus);
 

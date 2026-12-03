@@ -55,6 +55,10 @@ const ManageBusiness = lazy(() => import("./pages/ManageBusiness"));
 const Billing = lazy(() => import("./pages/Billing"));
 const FreelancerCard = lazy(() => import("./pages/FreelancerCard"));
 const PostJob = lazy(() => import("./pages/PostJob"));
+const AvailabilityResponse = lazy(() => import("./pages/AvailabilityResponse"));
+const BriefAcknowledgePage = lazy(() => import("./pages/BriefAcknowledgePage"));
+const Pricing = lazy(() => import("./pages/Pricing"));
+const AcceptInvitePage = lazy(() => import("./pages/AcceptInvitePage"));
 const ConfirmJob = lazy(() => import("./pages/ConfirmJob"));
 const ConfirmOffer = lazy(() => import("./pages/ConfirmOffer"));
 const SendJob = lazy(() => import("./pages/SendJob"));
@@ -115,6 +119,12 @@ function AppRouter() {
           <Route path="/billing" component={Billing} />
           <Route path="/card/:userId" component={FreelancerCard} />
           <Route path="/post-job" component={PostJob} />
+          <Route path="/availability/respond/:token" component={AvailabilityResponse} />
+          <Route path="/availability/responded" component={AvailabilityResponse} />
+          <Route path="/brief/acknowledge/:token" component={BriefAcknowledgePage} />
+          <Route path="/pricing" component={Pricing} />
+          <Route path="/fms-pricing" component={Pricing} />
+          <Route path="/team/accept-invite/:token" component={AcceptInvitePage} />
           <Route path="/confirm-job" component={ConfirmJob} />
           <Route path="/confirm-offer" component={ConfirmOffer} />
           <Route path="/send-job/:slug" component={SendJob} />

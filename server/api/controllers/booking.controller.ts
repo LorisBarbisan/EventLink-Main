@@ -16,7 +16,7 @@ import {
   type BookingStatus,
   bookingStatusValues,
 } from "../../../shared/schema";
-import { eq, and, desc, or } from "drizzle-orm";
+import { eq, and, desc, or, isNull } from "drizzle-orm";
 import { seedEntryFromBooking } from "../services/earnings.service";
 import { storage } from "../../storage";
 
@@ -176,6 +176,7 @@ export async function getFreelancerBookings(req: Request, res: Response) {
           payRate: jobs.rate,
           posterType: jobs.poster_type,
           status: jobs.status,
+          is_published: jobs.is_published,
         },
         employer: {
           id: users.id,
@@ -226,7 +227,7 @@ export async function getFreelancerBookings(req: Request, res: Response) {
         job,
         // A direct offer ("Send me a job"): a private, guest-posted job. These
         // arrived with no application and the employer may have no password yet.
-        isDirectOffer: job.posterType === "guest" && job.status === "private",
+        isDirectOffer: job.posterType === "guest" && !job.is_published,
         employer: {
           id: employer.id,
           firstName: employer.firstName,
@@ -620,5 +621,66 @@ export async function getBookingsSummary(req: Request, res: Response) {
   } catch (error) {
     console.error("getBookingsSummary error:", error);
     return res.status(500).json({ error: "Failed to fetch bookings summary" });
+  }
+}
+
+// ── Calendar view — bookings + jobs for employer ──────────
+export async function getCalendarBookings(req: Request, res: Response) {
+  try {
+    const employerId = req.companyId ?? req.user!.id;
+
+    // All jobs for this employer (including those with no bookings yet)
+    const allJobs = await db
+      .select({
+        id: jobs.id,
+        title: jobs.title,
+        eventDate: jobs.event_date,
+        status: jobs.status,
+        location: jobs.location,
+        rate: jobs.rate,
+        description: jobs.description,
+      })
+      .from(jobs)
+      .where(and(eq(jobs.recruiter_id, employerId), isNull(jobs.deleted_at)));
+
+    // Bookings for those jobs
+    const rows = await db
+      .select({
+        bookingId: bookings.id,
+        bookingStatus: bookings.status,
+        bookingCreatedAt: bookings.createdAt,
+        jobEventDate: jobs.event_date,
+        firstName: users.first_name,
+        lastName: users.last_name,
+      })
+      .from(bookings)
+      .innerJoin(jobs, eq(bookings.jobId, jobs.id))
+      .innerJoin(users, eq(bookings.freelancerId, users.id))
+      .where(eq(bookings.employerId, employerId));
+
+    const jobItems = allJobs.map((job) => ({
+      calendarType: "job",
+      id: job.id,
+      title: job.title,
+      eventDate: job.eventDate ? String(job.eventDate) : null,
+      status: job.status,
+      location: job.location,
+      rate: job.rate,
+      description: job.description,
+    }));
+
+    const bookingItems = rows.map((row) => ({
+      calendarType: "booking",
+      id: row.bookingId,
+      freelancerName: `${row.firstName} ${row.lastName}`,
+      eventDate: row.jobEventDate ? String(row.jobEventDate) : null,
+      createdAt: row.bookingCreatedAt,
+      status: row.bookingStatus,
+    }));
+
+    return res.json([...jobItems, ...bookingItems]);
+  } catch (error) {
+    console.error("getCalendarBookings error:", error);
+    return res.status(500).json({ error: "Failed to fetch calendar data" });
   }
 }

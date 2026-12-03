@@ -2,11 +2,16 @@
 // FMS Phase 1 — My Bookings Page (Employer Dashboard)
 // File: client/src/pages/employer/MyBookings.tsx
 // ============================================================
+/* eslint-disable jsx-a11y/label-has-associated-control */
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { format } from "date-fns";
+import { BriefStatusBadge } from "@/components/fms/BriefStatusBadge";
+import { Ir35StatusBadge } from "@/components/fms/Ir35StatusBadge";
+import { useSearch } from "wouter";
+import { Pencil, Tag, X, Plus, Save } from "lucide-react";
 
 // ── Types ─────────────────────────────────────────────────
 type BookingStatus = "enquired" | "confirmed" | "briefed" | "completed" | "cancelled";
@@ -16,11 +21,16 @@ interface BookingResult {
     id: number;
     status: BookingStatus;
     agreedRate: string | null;
-    currency: string | null;
     callTime: string | null;
     venueAddress: string | null;
     employerNotes: string | null;
     cancellationReason: string | null;
+    roleRequired: string | null;
+    skillTags: string[] | null;
+    agreedBudget: number | null;
+    actualCost: number | null;
+    expenses: number | null;
+    budgetNotes: string | null;
     createdAt: string;
     updatedAt: string;
   };
@@ -103,19 +113,67 @@ function StatusBadge({ status }: { status: BookingStatus }) {
 function BookingCard({
   result,
   onStatusChange,
+  highlight,
 }: {
   result: BookingResult;
   onStatusChange: (bookingId: number, status: BookingStatus, cancellationReason?: string) => void;
+  highlight?: boolean;
 }) {
   const { booking, job, freelancer } = result;
   const [showCancel, setShowCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [showEdit, setShowEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
+    roleRequired: booking.roleRequired ?? "",
+    skillTags: booking.skillTags ?? ([] as string[]),
+    agreedBudget: booking.agreedBudget ? (booking.agreedBudget / 100).toString() : "",
+    actualCost: booking.actualCost ? (booking.actualCost / 100).toString() : "",
+    expenses: booking.expenses ? (booking.expenses / 100).toString() : "",
+    budgetNotes: booking.budgetNotes ?? "",
+  });
+  const [newTag, setNewTag] = useState("");
+  const cardRef = useRef<HTMLDivElement>(null);
+  const queryClient = useQueryClient();
+
+  const updateDetailsMutation = useMutation({
+    mutationFn: () =>
+      apiRequest(`/api/bookings/${booking.id}/details`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          roleRequired: editForm.roleRequired || null,
+          skillTags: editForm.skillTags.length ? editForm.skillTags : null,
+          agreedBudget: editForm.agreedBudget
+            ? Math.round(parseFloat(editForm.agreedBudget) * 100)
+            : null,
+          actualCost: editForm.actualCost
+            ? Math.round(parseFloat(editForm.actualCost) * 100)
+            : null,
+          expenses: editForm.expenses ? Math.round(parseFloat(editForm.expenses) * 100) : null,
+          budgetNotes: editForm.budgetNotes || null,
+        }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/employer"] });
+      setShowEdit(false);
+    },
+  });
+
+  useEffect(() => {
+    if (highlight && cardRef.current) {
+      cardRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [highlight]);
   const statusConfig = STATUS_CONFIG[booking.status];
   const nextStatuses = statusConfig.next.filter((s) => s !== "cancelled");
   const canCancel = booking.status !== "completed" && booking.status !== "cancelled";
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md">
+    <div
+      ref={cardRef}
+      className={`rounded-xl border bg-white shadow-sm transition-shadow hover:shadow-md ${
+        highlight ? "border-orange-400 ring-2 ring-orange-400" : "border-gray-200"
+      }`}
+    >
       {/* Header */}
       <div className="flex items-start justify-between gap-3 border-b border-gray-100 p-4">
         <div className="min-w-0 flex-1">
@@ -123,13 +181,16 @@ function BookingCard({
           <p className="mt-0.5 text-sm text-gray-500">
             {job.location}
             {job.eventDate && (
-              <span className="ml-2 font-medium text-orange-600">
+              <span className="ml-2 whitespace-nowrap font-medium text-orange-600">
                 · {format(new Date(job.eventDate), "d MMM yyyy")}
               </span>
             )}
           </p>
         </div>
-        <StatusBadge status={booking.status} />
+        <div className="flex flex-col items-end gap-1.5">
+          <StatusBadge status={booking.status} />
+          <Ir35StatusBadge status={(booking as any).ir35Status} />
+        </div>
       </div>
 
       {/* Freelancer info */}
@@ -179,10 +240,7 @@ function BookingCard({
           {booking.agreedRate && (
             <div>
               <p className="text-xs uppercase tracking-wide text-gray-400">Rate</p>
-              <p className="font-medium text-gray-900">
-                {booking.currency && booking.currency !== "GBP" ? `${booking.currency} ` : ""}
-                {booking.agreedRate}
-              </p>
+              <p className="font-medium text-gray-900">£{booking.agreedRate}</p>
             </div>
           )}
           {booking.callTime && (
@@ -208,6 +266,163 @@ function BookingCard({
         </div>
       )}
 
+      {/* Role, Skills & Budget display */}
+      {(booking.roleRequired || booking.skillTags?.length || booking.agreedBudget) && !showEdit && (
+        <div className="space-y-2 border-b border-gray-100 px-4 py-3">
+          {booking.roleRequired && (
+            <div className="flex items-center gap-2 text-sm">
+              <Tag className="h-3.5 w-3.5 text-gray-400" />
+              <span className="font-medium text-gray-700">{booking.roleRequired}</span>
+            </div>
+          )}
+          {booking.skillTags?.length ? (
+            <div className="flex flex-wrap gap-1">
+              {booking.skillTags.map((t) => (
+                <span
+                  key={t}
+                  className="rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-xs text-orange-700"
+                >
+                  {t}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {booking.agreedBudget ? (
+            <div className="flex gap-4 text-sm">
+              <span className="text-gray-400">
+                Budget:{" "}
+                <span className="font-medium text-gray-700">
+                  £{(booking.agreedBudget / 100).toFixed(2)}
+                </span>
+              </span>
+              {booking.actualCost ? (
+                <span className="text-gray-400">
+                  Actual:{" "}
+                  <span className="font-medium text-gray-700">
+                    £{(booking.actualCost / 100).toFixed(2)}
+                  </span>
+                </span>
+              ) : null}
+              {booking.expenses ? (
+                <span className="text-gray-400">
+                  Expenses:{" "}
+                  <span className="font-medium text-gray-700">
+                    £{(booking.expenses / 100).toFixed(2)}
+                  </span>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* Inline edit panel */}
+      {showEdit && (
+        <div className="space-y-3 border-b border-gray-100 bg-gray-50 px-4 py-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+            Role, Skills & Budget
+          </p>
+          <div>
+            <label className="mb-1 block text-xs text-gray-500">Role for this booking</label>
+            <input
+              className="w-full rounded-lg border border-gray-200 px-3 py-1.5 text-sm"
+              value={editForm.roleRequired}
+              onChange={(e) => setEditForm((f) => ({ ...f, roleRequired: e.target.value }))}
+              placeholder="e.g. FOH Engineer"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-gray-500">Skill / equipment tags</label>
+            <div className="mb-1.5 flex flex-wrap gap-1">
+              {editForm.skillTags.map((t) => (
+                <span
+                  key={t}
+                  className="flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-700"
+                >
+                  {t}
+                  <button
+                    onClick={() =>
+                      setEditForm((f) => ({ ...f, skillTags: f.skillTags.filter((s) => s !== t) }))
+                    }
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                className="flex-1 rounded-lg border border-gray-200 px-3 py-1.5 text-sm"
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                placeholder="Add tag (e.g. Midas M32)"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newTag.trim()) {
+                    setEditForm((f) => ({ ...f, skillTags: [...f.skillTags, newTag.trim()] }));
+                    setNewTag("");
+                  }
+                }}
+              />
+              <button
+                className="rounded-lg border border-gray-200 px-2 py-1.5 text-gray-500 hover:bg-gray-100"
+                onClick={() => {
+                  if (newTag.trim()) {
+                    setEditForm((f) => ({ ...f, skillTags: [...f.skillTags, newTag.trim()] }));
+                    setNewTag("");
+                  }
+                }}
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { key: "agreedBudget", label: "Budget (£)" },
+              { key: "actualCost", label: "Actual cost (£)" },
+              { key: "expenses", label: "Expenses (£)" },
+            ].map(({ key, label }) => (
+              <div key={key}>
+                <label className="mb-1 block text-xs text-gray-500">{label}</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  className="w-full rounded-lg border border-gray-200 px-3 py-1.5 text-sm"
+                  value={(editForm as any)[key]}
+                  onChange={(e) => setEditForm((f) => ({ ...f, [key]: e.target.value }))}
+                />
+              </div>
+            ))}
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-gray-500">Budget notes</label>
+            <input
+              className="w-full rounded-lg border border-gray-200 px-3 py-1.5 text-sm"
+              value={editForm.budgetNotes}
+              onChange={(e) => setEditForm((f) => ({ ...f, budgetNotes: e.target.value }))}
+              placeholder="Optional notes"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              className="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700"
+              onClick={() => setShowEdit(false)}
+            >
+              Cancel
+            </button>
+            <button
+              className="flex items-center gap-1 rounded-lg bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-700"
+              onClick={() => updateDetailsMutation.mutate()}
+              disabled={updateDetailsMutation.isPending}
+            >
+              <Save className="h-3.5 w-3.5" />
+              Save
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Cancellation info */}
       {booking.status === "cancelled" && (
         <div className="border-b border-gray-100 bg-red-50 px-4 py-3">
@@ -218,9 +433,28 @@ function BookingCard({
         </div>
       )}
 
+      {/* Brief status */}
+      {(booking.status === "confirmed" || booking.status === "briefed") && (
+        <div className="border-b border-gray-100 px-4 py-3">
+          <BriefStatusBadge
+            bookingId={booking.id}
+            bookingStatus={booking.status}
+            booking={booking}
+            job={job}
+          />
+        </div>
+      )}
+
       {/* Actions */}
       {(nextStatuses.length > 0 || canCancel) && (
         <div className="flex flex-wrap items-center gap-2 p-4">
+          <button
+            onClick={() => setShowEdit((v) => !v)}
+            className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            {showEdit ? "Close" : "Edit details"}
+          </button>
           {nextStatuses.map((nextStatus) => (
             <button
               key={nextStatus}
@@ -319,6 +553,11 @@ function BookingsSummary({
 export default function MyBookings() {
   const queryClient = useQueryClient();
   const [activeFilter, setActiveFilter] = useState<BookingStatus | "all">("all");
+  const search = useSearch();
+  const highlightBookingId = (() => {
+    const v = new URLSearchParams(search).get("booking");
+    return v ? parseInt(v) : null;
+  })();
 
   const { data: bookingsData, isLoading } = useQuery<BookingResult[]>({
     queryKey: ["/api/bookings/employer"],
@@ -401,7 +640,6 @@ export default function MyBookings() {
         {filterTabs.map((tab) => (
           <button
             key={tab.key}
-            data-help={tab.key === "all" ? undefined : `bookings.status.${tab.key}`}
             onClick={() => setActiveFilter(tab.key)}
             className={`flex-shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
               activeFilter === tab.key
@@ -441,6 +679,7 @@ export default function MyBookings() {
               key={result.booking.id}
               result={result}
               onStatusChange={handleStatusChange}
+              highlight={result.booking.id === highlightBookingId}
             />
           ))}
         </div>

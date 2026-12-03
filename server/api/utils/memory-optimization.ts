@@ -90,7 +90,7 @@ export class MemoryManager {
 
   // Cleanup on app shutdown
   cleanup() {
-    this.cleanupIntervals.forEach(interval => clearInterval(interval));
+    this.cleanupIntervals.forEach((interval) => clearInterval(interval));
     console.log("🧹 Memory manager cleanup completed");
   }
 }

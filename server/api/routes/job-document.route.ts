@@ -15,12 +15,7 @@ const router = Router();
 router.use(authenticateJWT);
 
 // Employer — upload document to their job
-router.post(
-  "/:jobId/documents",
-  requireRole("employer"),
-  resolveCompanyId,
-  uploadJobDocument
-);
+router.post("/:jobId/documents", requireRole("employer"), resolveCompanyId, uploadJobDocument);
 
 // Employer — delete a document
 router.delete(

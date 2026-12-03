@@ -88,7 +88,7 @@ export async function hireApplication(params: {
     if (jobClosed) {
       await tx
         .update(jobs)
-        .set({ status: "closed", updated_at: new Date() })
+        .set({ status: "confirmed" as const, updated_at: new Date() })
         .where(eq(jobs.id, params.jobId));
     }
     return { kind: "hired", filled: filledAfter, positions, jobClosed } as const;
