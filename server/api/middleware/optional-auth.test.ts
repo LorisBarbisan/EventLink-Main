@@ -41,4 +41,14 @@ describe("authenticateOptionalJWT", () => {
     expect(next).toHaveBeenCalled();
     expect(req.user?.id).toBe(7);
   });
+
+  it("falls through as a guest if the user lookup throws — never 500s a public page", async () => {
+    const { storage } = await import("server/storage");
+    (storage.getUser as any).mockRejectedValueOnce(new Error("db read failed"));
+    const good = jwt.sign({ id: 7 }, JWT_SECRET, { expiresIn: "1h" });
+    const { req, res, next } = await run(`Bearer ${good}`);
+    expect(next).toHaveBeenCalled();
+    expect(res.status).not.toHaveBeenCalled();
+    expect(req.user).toBeUndefined();
+  });
 });
