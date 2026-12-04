@@ -91,8 +91,13 @@ export const authenticateOptionalJWT = async (req: any, res: any, next: any) => 
     req.user = computeUserRole(user);
     next();
   } catch (error) {
-    console.error("Optional JWT authentication error:", error);
-    res.status(500).json({ error: "Authentication check failed" });
+    // Optional auth must never break a public page. If anything here fails —
+    // a transient DB error, or a getUser read — fall through as a guest rather
+    // than 500, the same way a lapsed token is treated as a guest above. A 500
+    // here is only reachable with a VALID token, so it rendered every profile
+    // as "Profile Not Yet Set Up" for signed-in users while guests saw them fine.
+    console.error("Optional JWT authentication error (continuing as guest):", error);
+    next();
   }
 };
 
