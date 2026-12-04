@@ -175,9 +175,30 @@ ${inputText}`;
       .join("\n\n---\n\n")
       .substring(0, 4000);
 
+    const usedFullText = !inputText;
     const combinedInput = inputText || fullText.substring(0, 4000);
     if (!combinedInput.trim()) return {};
 
+    const first = await this.askSkillsAndCertifications(combinedInput);
+
+    // The skills section is cut from the CV by line numbers the AI picks, and
+    // a slightly wrong cut leaves just a heading or the wrong lines, so the
+    // skills come back empty even though the CV lists them. Ask once more with
+    // the whole CV rather than give the freelancer no skills.
+    if (!shouldRetrySkillsWithFullText(first, usedFullText, fullText)) return first;
+    console.log("🔁 Skills section gave no skills; retrying skills with the full CV text");
+    const retry = await this.askSkillsAndCertifications(fullText.substring(0, 6000)).catch(
+      (err) => {
+        console.warn("⚠️ Full-text skills retry failed:", err);
+        return {} as Partial<RawFieldResult>;
+      }
+    );
+    return mergeSkillsRetry(first, retry);
+  }
+
+  private async askSkillsAndCertifications(
+    combinedInput: string
+  ): Promise<Partial<RawFieldResult>> {
     const system = `You are a technical CV parser specialising in the live events industry. Extract skills and certifications accurately. Return ONLY valid JSON. Never invent data.`;
 
     const prompt = `Extract skills and certifications from this CV text. This is a live events / AV industry CV.
@@ -334,3 +355,38 @@ ${inputText}`;
 }
 
 export const cvFieldExtractionService = new CvFieldExtractionService();
+
+/**
+ * Retry the skills request with the whole CV when the skills section was used
+ * and gave no skills. Not when the whole CV was already the input, and not
+ * for a CV too short to hold anything more.
+ */
+export function shouldRetrySkillsWithFullText(
+  first: Partial<RawFieldResult>,
+  usedFullText: boolean,
+  fullText: string
+): boolean {
+  if (usedFullText || !fullText.trim()) return false;
+  return !first.skills || first.skills.value.length === 0;
+}
+
+/**
+ * Keep the first answer's certifications unless it had none; take the retry's
+ * skills when it found some. A retry that also found nothing changes nothing.
+ */
+export function mergeSkillsRetry(
+  first: Partial<RawFieldResult>,
+  retry: Partial<RawFieldResult>
+): Partial<RawFieldResult> {
+  const out: Partial<RawFieldResult> = { ...first };
+  if (retry.skills && retry.skills.value.length > 0) {
+    out.skills = { ...retry.skills, source: "fullText" };
+  }
+  if (
+    (!first.certifications || first.certifications.value.length === 0) &&
+    retry.certifications?.value.length
+  ) {
+    out.certifications = { ...retry.certifications, source: "fullText" };
+  }
+  return out;
+}
