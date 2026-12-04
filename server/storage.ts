@@ -1593,6 +1593,12 @@ export class DatabaseStorage implements IStorage {
       availability_status: profile.availability_status as "available" | "busy" | "unavailable",
       profile_photo_url: profile.profile_photo_url,
       slug,
+      // A new profile is public so the freelancer can be found and viewed.
+      // Set it explicitly rather than trust the column default: that default
+      // has drifted to false in the past, which quietly made every new
+      // freelancer employer-only (their profile 404'd for everyone but them,
+      // while still appearing in Find Crew).
+      profile_is_public: true,
     };
     const result = await db.insert(freelancer_profiles).values([profileData]).returning();
     return result[0];
