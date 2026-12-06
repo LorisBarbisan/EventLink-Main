@@ -2754,18 +2754,15 @@ export type FileReport = typeof file_reports.$inferSelect;
 // are separated from general crew data so a connector cannot see them without
 // an explicit grant from each freelancer.
 
+// Only scopes that are actively enforced by a v1 endpoint. Add a scope here
+// only in the same PR that ships the endpoint guarding it — granting a scope
+// before the guard exists means every key holding it silently gains access
+// the day the endpoint ships, with no new consent from the freelancer.
 export const API_SCOPES = [
-  "events.read",
   "bookings.read",
-  "bookings.write",
   "crew.read",
   "crew.personal.read",
-  "crew.documents.read",
   "availability.read",
-  "availability.write",
-  "hours.read",
-  "expenses.read",
-  "invoices.read",
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
