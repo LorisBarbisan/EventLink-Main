@@ -197,25 +197,25 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   });
 
   const handleSelectEvent = (event: any) => {
-    if (event.calendarType === "job") {
-      window.dispatchEvent(
-        new CustomEvent("job:open-detail", { detail: { jobId: event.resource.id } })
-      );
-      return;
+    if (event.calendarType === "crew") return;
+    const jobId =
+      event.calendarType === "job"
+        ? event.resource.id
+        : (event.resource.jobId ?? event.resource.job_id);
+    if (jobId) {
+      window.dispatchEvent(new CustomEvent("job:open-detail", { detail: { jobId } }));
     }
-    setSelectedEvent(event.resource);
-    setDetailOpen(true);
   };
 
   const handleDoubleClickEvent = (event: any) => {
-    if (event.calendarType === "job") {
-      window.dispatchEvent(
-        new CustomEvent("job:open-detail", { detail: { jobId: event.resource.id } })
-      );
-      return;
+    if (event.calendarType === "crew") return;
+    const jobId =
+      event.calendarType === "job"
+        ? event.resource.id
+        : (event.resource.jobId ?? event.resource.job_id);
+    if (jobId) {
+      window.dispatchEvent(new CustomEvent("job:open-detail", { detail: { jobId } }));
     }
-    setSelectedEvent(event.resource);
-    setDetailOpen(true);
   };
 
   const handleSelectSlot = ({ start }: { start: Date }) => {

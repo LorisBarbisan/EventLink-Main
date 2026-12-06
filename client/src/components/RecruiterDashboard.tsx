@@ -31,6 +31,7 @@ import { Ir35GuidanceTab } from "./fms/Ir35GuidanceTab";
 import { TeamManagementPanel } from "./fms/TeamManagementPanel";
 import { BookingCalendar } from "./fms/BookingCalendar";
 import { CompanyProfilePanel } from "./fms/CompanyProfilePanel";
+import { ApiKeysPanel } from "./fms/ApiKeysPanel";
 import { CrewAvailabilityPanel } from "./fms/CrewAvailabilityPanel";
 import { ExportButton } from "./fms/ExportButton";
 import { ManualToggle } from "@/help/ManualPane";
@@ -1866,6 +1867,11 @@ export default function SimplifiedRecruiterDashboard() {
                   <div id="company-team" className="scroll-mt-6 border-t pt-8">
                     <h3 className="mb-4 text-lg font-semibold">Team Management</h3>
                     <TeamManagementPanel />
+                  </div>
+                )}
+                {isSubscribed && (
+                  <div id="company-api-keys" className="scroll-mt-6 border-t pt-8">
+                    <ApiKeysPanel />
                   </div>
                 )}
               </TabsContent>

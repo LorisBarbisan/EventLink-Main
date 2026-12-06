@@ -8,7 +8,7 @@ import {
   sectionsInGroup,
 } from "./books-nav";
 
-// What ?section= accepted before the navigation epic, plus the new My Business page.
+// What ?section= accepted before the navigation epic, plus pages added since.
 const ACCEPTED_BEFORE = [
   "overview",
   "earnings",
@@ -20,6 +20,7 @@ const ACCEPTED_BEFORE = [
   "invoices",
   "clients",
   "import",
+  "connections", // Connected apps section added with API key grant feature
 ];
 
 describe("books navigation model", () => {

@@ -22,6 +22,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BusinessDetailsPrompt } from "@/components/BusinessDetailsCard";
 import { MyBusinessSection } from "./books/MyBusinessSection";
+import { ConnectedAppsSection } from "./books/ConnectedAppsSection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1631,6 +1632,7 @@ interface MileageTrip {
   booking_id: number | null;
   earnings_entry_id: number | null;
   notes: string | null;
+  billable_to_client: boolean;
 }
 
 interface SavedPlace {
@@ -1656,6 +1658,7 @@ interface TripForm {
   vehicle_type: string;
   job_id: string;
   notes: string;
+  billable_to_client: boolean;
 }
 
 const EMPTY_TRIP: TripForm = {
@@ -1667,6 +1670,7 @@ const EMPTY_TRIP: TripForm = {
   vehicle_type: "car",
   job_id: "",
   notes: "",
+  billable_to_client: false,
 };
 
 function TripDialog({
@@ -1702,6 +1706,7 @@ function TripDialog({
         vehicle_type: editing.vehicle_type,
         job_id: editing.earnings_entry_id ? String(editing.earnings_entry_id) : "",
         notes: editing.notes ?? "",
+        billable_to_client: editing.billable_to_client ?? false,
       });
     } else {
       setForm({ ...EMPTY_TRIP, trip_date: ukToday() });
@@ -1832,6 +1837,19 @@ function TripDialog({
           <div>
             <Label htmlFor="books-notes-1728">Notes (optional)</Label>
             <Textarea id="books-notes-1728" rows={2} value={form.notes} onChange={set("notes")} />
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              id="trip-billable"
+              type="checkbox"
+              className="h-4 w-4"
+              data-help="books.mileage.billable"
+              checked={form.billable_to_client}
+              onChange={(e) => setForm((f) => ({ ...f, billable_to_client: e.target.checked }))}
+            />
+            <Label htmlFor="trip-billable" className="cursor-pointer font-normal">
+              Billable to client
+            </Label>
           </div>
         </div>
         <DialogFooter>
@@ -2814,6 +2832,11 @@ function MileageSection() {
                             <p className="text-xs text-muted-foreground">
                               {fmtDate(trip.trip_date)} · {trip.miles} mi · {trip.purpose}
                             </p>
+                            {trip.billable_to_client && (
+                              <span className="mt-0.5 inline-block rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+                                Billable
+                              </span>
+                            )}
                           </div>
                           <div className="ml-3 flex items-center gap-2">
                             <span className="min-w-[72px] text-right text-sm font-semibold tabular-nums text-purple-700 dark:text-purple-300">
@@ -4520,6 +4543,41 @@ export interface HiredBookingForCalendar {
   companyName: string | null;
 }
 
+interface WorkQueryRow {
+  bookingId: number;
+  block: string;
+  queriedAt: string | null;
+  queriedNote: string | null;
+  jobTitle: string | null;
+}
+
+function WorkQueryNotice({ block }: { block: "hours" | "expenses" | "mileage" }) {
+  const { data } = useQuery<WorkQueryRow[]>({
+    queryKey: ["/api/bookings/work-queries"],
+    queryFn: () => apiRequest("/api/bookings/work-queries"),
+    staleTime: 60_000,
+  });
+  const queries = (data ?? []).filter((r) => r.block === block);
+  if (queries.length === 0) return null;
+  return (
+    <div
+      className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950"
+      data-help={`books.${block}.query-notice`}
+    >
+      <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+        {queries.length === 1 ? "A client has a query on your" : "Clients have queries on your"}{" "}
+        {block}
+      </p>
+      {queries.map((q) => (
+        <p key={q.bookingId} className="mt-1 text-sm text-amber-700 dark:text-amber-300">
+          {q.jobTitle ? <span className="font-medium">{q.jobTitle}: </span> : null}
+          {q.queriedNote}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 /**
  * Books. `isUk` controls the UK-only tax surfaces (Self Assessment estimate,
  * VAT return, Making Tax Digital quarters). A non-UK freelancer gets the full
@@ -5322,6 +5380,7 @@ function BooksTabInner() {
   if (section === "expenses") {
     return (
       <BooksLayout section={section} onSelect={setSection}>
+        <WorkQueryNotice block="expenses" />
         <ExpensesSection key={expensesCurrency} initialCurrency={expensesCurrency} />
       </BooksLayout>
     );
@@ -5330,6 +5389,7 @@ function BooksTabInner() {
   if (section === "mileage") {
     return (
       <BooksLayout section={section} onSelect={setSection}>
+        <WorkQueryNotice block="mileage" />
         <MileageSection />
       </BooksLayout>
     );
@@ -5338,6 +5398,7 @@ function BooksTabInner() {
   if (section === "time") {
     return (
       <BooksLayout section={section} onSelect={setSection}>
+        <WorkQueryNotice block="hours" />
         <TimeSection />
       </BooksLayout>
     );
@@ -5457,6 +5518,14 @@ function BooksTabInner() {
       <BooksLayout section={section} onSelect={setSection}>
         <ImportWizard />
         <StartAgainCard />
+      </BooksLayout>
+    );
+  }
+
+  if (section === "connections") {
+    return (
+      <BooksLayout section={section} onSelect={setSection}>
+        <ConnectedAppsSection />
       </BooksLayout>
     );
   }

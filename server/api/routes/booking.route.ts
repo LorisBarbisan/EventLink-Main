@@ -19,6 +19,10 @@ import {
   getBookingsByJob,
   getBookingsSummary,
   getCalendarBookings,
+  getBookingWorkRecord,
+  approveWorkBlock,
+  queryWorkBlock,
+  getMyWorkQueries,
 } from "../controllers/booking.controller";
 
 const router = Router();
@@ -30,13 +34,17 @@ const fms = [requireRole("employer"), resolveCompanyId, requireFmsAccess()];
 
 router.get("/employer", ...fms, getEmployerBookings);
 router.get("/employer/summary", ...fms, getBookingsSummary);
+router.get("/calendar", requireRole("employer"), resolveCompanyId, getCalendarBookings);
 router.get("/job/:jobId", ...fms, getBookingsByJob);
 router.post("/", ...fms, createBooking);
 router.patch("/:id/details", ...fms, updateBookingDetails);
-router.get("/calendar", requireRole("employer"), resolveCompanyId, getCalendarBookings);
+router.get("/:id/work-record", ...fms, getBookingWorkRecord);
+router.post("/:id/work-record/:block/approve", ...fms, approveWorkBlock);
+router.post("/:id/work-record/:block/query", ...fms, queryWorkBlock);
 
 // ── Freelancer routes ─────────────────────────────────────
 router.get("/freelancer", requireRole("freelancer"), getFreelancerBookings);
+router.get("/work-queries", requireRole("freelancer"), getMyWorkQueries);
 router.post("/:id/report", requireRole("freelancer"), reportBooking);
 
 // ── Shared routes (both parties) ──────────────────────────

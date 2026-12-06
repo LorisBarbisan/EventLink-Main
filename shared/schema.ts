@@ -950,6 +950,8 @@ export const freelancer_documents = pgTable(
       .default("document_on_file"),
     superseded_by_id: integer("superseded_by_id"), // self-ref; renewal chain
     archived_at: timestamp("archived_at", { withTimezone: true }),
+    created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => ({
     freelancerIdx: index("freelancer_documents_freelancer_idx").on(table.freelancer_id),
@@ -1069,10 +1071,13 @@ export const saved_freelancers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    removed_at: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => ({
     recruiterIdx: index("saved_freelancers_recruiter_idx").on(table.recruiter_id),
-    uniquePair: index("saved_freelancers_unique_pair_idx").on(
+    // Real unique constraint (not just a named index) so concurrent inserts are safe
+    uniquePair: uniqueIndex("saved_freelancers_pair_unique").on(
       table.recruiter_id,
       table.freelancer_id
     ),
@@ -1082,6 +1087,8 @@ export const saved_freelancers = pgTable(
 export const insertSavedFreelancerSchema = createInsertSchema(saved_freelancers).omit({
   id: true,
   created_at: true,
+  updated_at: true,
+  removed_at: true,
 });
 
 export type SavedFreelancer = typeof saved_freelancers.$inferSelect;
@@ -1998,6 +2005,7 @@ export const mileage_trips = pgTable(
     }),
     notes: text("notes"),
     archived: boolean("archived").notNull().default(false),
+    billable_to_client: boolean("billable_to_client").notNull().default(false),
     created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -2005,6 +2013,7 @@ export const mileage_trips = pgTable(
     dateIdx: index("mileage_trips_freelancer_date_idx").on(t.freelancer_id, t.trip_date),
     bookingIdx: index("mileage_trips_booking_idx").on(t.booking_id),
     earningsEntryIdx: index("mileage_trips_earnings_entry_idx").on(t.earnings_entry_id),
+    billableIdx: index("mileage_trips_billable_idx").on(t.freelancer_id, t.billable_to_client),
   })
 );
 
@@ -2739,3 +2748,182 @@ export const insertFileReportSchema = createInsertSchema(file_reports).omit({
   updated_at: true,
 });
 export type FileReport = typeof file_reports.$inferSelect;
+
+// ── Public API — machine authentication ──────────────────────────────────────
+// Scopes follow TeamTrack's split: personal information and identity documents
+// are separated from general crew data so a connector cannot see them without
+// an explicit grant from each freelancer.
+
+export const API_SCOPES = [
+  "events.read",
+  "bookings.read",
+  "bookings.write",
+  "crew.read",
+  "crew.personal.read",
+  "crew.documents.read",
+  "availability.read",
+  "availability.write",
+  "hours.read",
+  "expenses.read",
+  "invoices.read",
+] as const;
+
+export type ApiScope = (typeof API_SCOPES)[number];
+
+// api_keys: one row per integration created by an employer admin.
+// The clear-text secret is shown once at creation and never stored.
+// key_version increments on revocation so outstanding tokens fail immediately.
+export const api_keys = pgTable(
+  "api_keys",
+  {
+    id: serial("id").primaryKey(),
+    company_id: integer("company_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    secret_hash: text("secret_hash").notNull(),
+    scopes: text("scopes")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    key_version: integer("key_version").notNull().default(0),
+    created_by: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    last_used_at: timestamp("last_used_at", { withTimezone: true }),
+    revoked_at: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => ({
+    companyIdx: index("api_keys_company_idx").on(t.company_id),
+    activeIdx: index("api_keys_active_idx")
+      .on(t.company_id, t.revoked_at)
+      .where(sql`${t.revoked_at} IS NULL`),
+  })
+);
+
+// api_tokens: short-lived bearer tokens (30 min) issued in exchange for a key+secret.
+// Embedding key_version in the token payload means a revocation increments the
+// version and every previously issued token fails the version check.
+export const api_tokens = pgTable(
+  "api_tokens",
+  {
+    id: serial("id").primaryKey(),
+    api_key_id: integer("api_key_id")
+      .notNull()
+      .references(() => api_keys.id, { onDelete: "cascade" }),
+    token_hash: text("token_hash").notNull().unique(),
+    key_version: integer("key_version").notNull(),
+    expires_at: timestamp("expires_at", { withTimezone: true }).notNull(),
+    created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    tokenIdx: index("api_tokens_hash_idx").on(t.token_hash),
+    expiryIdx: index("api_tokens_expiry_idx").on(t.expires_at),
+  })
+);
+
+export type ApiKey = typeof api_keys.$inferSelect;
+export type InsertApiKey = typeof api_keys.$inferInsert;
+export type ApiToken = typeof api_tokens.$inferSelect;
+
+// ── Freelancer grants — per-company, per-scope consent ───────────────────────
+// The grant is the ceiling; the key's scope is the window.
+// A confirmed booking carries a baseline (identity + that booking) implicitly.
+// Everything standing — availability, credentials, documents — needs a grant.
+
+export const freelancer_grants = pgTable(
+  "freelancer_grants",
+  {
+    id: serial("id").primaryKey(),
+    freelancer_id: integer("freelancer_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    company_id: integer("company_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    scopes: text("scopes")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    granted_at: timestamp("granted_at", { withTimezone: true }).defaultNow().notNull(),
+    revoked_at: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => ({
+    pairIdx: uniqueIndex("freelancer_grants_pair_idx").on(t.freelancer_id, t.company_id),
+    freelancerIdx: index("freelancer_grants_freelancer_idx").on(t.freelancer_id),
+    companyIdx: index("freelancer_grants_company_idx").on(t.company_id),
+    activeIdx: index("freelancer_grants_active_idx")
+      .on(t.freelancer_id, t.company_id)
+      .where(sql`${t.revoked_at} IS NULL`),
+  })
+);
+
+export type FreelancerGrant = typeof freelancer_grants.$inferSelect;
+
+// ── External references — idempotent connector sync ──────────────────────────
+// Maps (company, system, entity_type, remote_id) → EventLink id.
+// A connector can say "this is Rentman job 4821" and get the same EventLink
+// job every time, even across re-syncs. Separate from jobs.external_id which
+// is for aggregated job-board listings and has a closed source union.
+
+export const external_refs = pgTable(
+  "external_refs",
+  {
+    id: serial("id").primaryKey(),
+    company_id: integer("company_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    system: text("system").notNull(),
+    entity_type: text("entity_type")
+      .notNull()
+      .$type<"job" | "booking" | "freelancer" | "invoice">(),
+    remote_id: text("remote_id").notNull(),
+    eventlink_id: integer("eventlink_id").notNull(),
+    created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    lookupIdx: uniqueIndex("external_refs_lookup_idx").on(
+      t.company_id,
+      t.system,
+      t.entity_type,
+      t.remote_id
+    ),
+    companyIdx: index("external_refs_company_idx").on(t.company_id, t.system, t.entity_type),
+  })
+);
+
+export type ExternalRef = typeof external_refs.$inferSelect;
+
+// ── Work approvals (Epic 1 PR 2) ─────────────────────────────────────────────
+// Absence = pending. Only approved / queried states are stored.
+// Approve-after-query preserves queried_at and queried_note.
+export const booking_work_approvals = pgTable(
+  "booking_work_approvals",
+  {
+    id: serial("id").primaryKey(),
+    booking_id: integer("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    block: text("block").notNull().$type<"hours" | "expenses" | "mileage">(),
+    status: text("status").notNull().$type<"approved" | "queried">(),
+    // Snapshot of the value being approved (minutes / pence / pence) at approval time.
+    // NULL if approved with no data yet — the approval is a go-ahead for whatever comes.
+    approved_value: integer("approved_value"),
+    // Approve-after-query: these survive when the status is later set to 'approved'
+    queried_at: timestamp("queried_at", { withTimezone: true }),
+    queried_note: text("queried_note"),
+    approved_at: timestamp("approved_at", { withTimezone: true }),
+    approved_by_user_id: integer("approved_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    // Real unique constraint — not just an index — so upserts are safe
+    bookingBlockUniq: unique("booking_work_approvals_booking_block_uniq").on(t.booking_id, t.block),
+    bookingIdx: index("booking_work_approvals_booking_idx").on(t.booking_id),
+  })
+);
+
+export type BookingWorkApproval = typeof booking_work_approvals.$inferSelect;

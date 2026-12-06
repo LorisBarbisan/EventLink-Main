@@ -213,6 +213,13 @@ const entries: HelpEntry[] = [
     audience: ["freelancer"],
     version: 1,
   },
+  {
+    key: "books.mileage.billable",
+    scope: "field",
+    body: "Mark this trip as billable if you plan to recharge the travel cost to the client. Billable trips appear in the work record your client can see — unmarked trips stay private.",
+    audience: ["freelancer"],
+    version: 1,
+  },
 
   // ── Kit register ───────────────────────────────────────────────────────────
   {
@@ -815,6 +822,14 @@ const entries: HelpEntry[] = [
     key: "books.receipt.viewFull",
     scope: "action",
     body: "Opens the receipt image full size.",
+    audience: ["freelancer"],
+    version: 1,
+  },
+  {
+    key: "books.section.connections",
+    scope: "feature",
+    title: "Connected apps",
+    body: "Authorise employers to pull your work record data via the EventLink API. Each connection is scoped — you choose what they can access.",
     audience: ["freelancer"],
     version: 1,
   },

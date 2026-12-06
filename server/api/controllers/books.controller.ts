@@ -1087,6 +1087,7 @@ export async function booksExportWorkbook(req: Request, res: Response) {
       { header: "Miles", type: "number" },
       { header: "Rate (p/mile)", type: "money" },
       { header: "Amount", type: "money", total: true },
+      { header: "Billable", type: "text" },
       { header: "Notes", type: "text" },
     ];
     const mileageRows = trips.map((t) => [
@@ -1097,6 +1098,7 @@ export async function booksExportWorkbook(req: Request, res: Response) {
       t.miles ?? null,
       t.rate_pence != null ? t.rate_pence / 100 : null,
       t.amount_pence / 100,
+      t.billable_to_client ? "Yes" : "No",
       t.notes ?? "",
     ]);
     addTypedSheet(wb, "Mileage", mileageCols, mileageRows, { totalLabel: "Total" });

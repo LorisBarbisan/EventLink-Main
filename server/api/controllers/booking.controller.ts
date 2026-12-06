@@ -13,6 +13,11 @@ import {
   freelancer_profiles,
   recruiter_profiles,
   earnings_entries,
+  job_time_entries,
+  expenses,
+  invoices,
+  mileage_trips,
+  booking_work_approvals,
   type BookingStatus,
   bookingStatusValues,
 } from "../../../shared/schema";
@@ -682,5 +687,435 @@ export async function getCalendarBookings(req: Request, res: Response) {
   } catch (error) {
     console.error("getCalendarBookings error:", error);
     return res.status(500).json({ error: "Failed to fetch calendar data" });
+  }
+}
+
+// ── Employer work record for a booking ───────────────────
+// Returns hours (via earnings_entry traversal), billable expenses only,
+// billable mileage only, and the invoice linked to this booking.
+// Only the employer who owns the booking may call this.
+export async function getBookingWorkRecord(req: Request, res: Response) {
+  try {
+    const employerId = req.companyId ?? req.user!.id;
+    const bookingId = parseInt(req.params.id);
+
+    if (isNaN(bookingId)) {
+      return res.status(400).json({ error: "Invalid booking ID" });
+    }
+
+    // Assert ownership before reading any freelancer data
+    const [booking] = await db
+      .select({ id: bookings.id, freelancerId: bookings.freelancerId })
+      .from(bookings)
+      .where(and(eq(bookings.id, bookingId), eq(bookings.employerId, employerId)))
+      .limit(1);
+
+    if (!booking) {
+      return res.status(404).json({ error: "Booking not found or access denied" });
+    }
+
+    // Hours — traverse: bookings.id → earnings_entries.booking_id → job_time_entries
+    const earningsEntry = await db
+      .select({ id: earnings_entries.id })
+      .from(earnings_entries)
+      .where(
+        and(
+          eq(earnings_entries.booking_id, bookingId),
+          eq(earnings_entries.freelancer_id, booking.freelancerId)
+        )
+      )
+      .limit(1);
+
+    let hours: {
+      id: number;
+      workDate: string;
+      startTime: string;
+      finishTime: string;
+      breakMinutes: number;
+      notes: string | null;
+    }[] = [];
+    const hoursSummary: { dayCount: number; totalMinutes: number } = {
+      dayCount: 0,
+      totalMinutes: 0,
+    };
+
+    if (earningsEntry.length > 0) {
+      hours = await db
+        .select({
+          id: job_time_entries.id,
+          workDate: job_time_entries.work_date,
+          startTime: job_time_entries.start_time,
+          finishTime: job_time_entries.finish_time,
+          breakMinutes: job_time_entries.break_minutes,
+          notes: job_time_entries.notes,
+        })
+        .from(job_time_entries)
+        .where(eq(job_time_entries.earnings_entry_id, earningsEntry[0].id))
+        .orderBy(job_time_entries.work_date);
+
+      for (const h of hours) {
+        const [startH, startM] = h.startTime.split(":").map(Number);
+        const [endH, endM] = h.finishTime.split(":").map(Number);
+        const worked = endH * 60 + endM - (startH * 60 + startM) - h.breakMinutes;
+        if (worked > 0) hoursSummary.totalMinutes += worked;
+      }
+      hoursSummary.dayCount = hours.length;
+    }
+
+    // Expenses — billable_to_client only; never expose private expenses
+    const billableExpenses = await db
+      .select({
+        id: expenses.id,
+        description: expenses.description,
+        expenseDate: expenses.expense_date,
+        netAmountPence: expenses.net_amount_pence,
+        vatAmountPence: expenses.vat_amount_pence,
+        supplier: expenses.supplier,
+        rebilled: expenses.rebilled,
+      })
+      .from(expenses)
+      .where(
+        and(
+          eq(expenses.booking_id, bookingId),
+          eq(expenses.freelancer_id, booking.freelancerId),
+          eq(expenses.billable_to_client, true),
+          eq(expenses.archived, false)
+        )
+      )
+      .orderBy(expenses.expense_date);
+
+    const expensesTotalPence = billableExpenses.reduce(
+      (acc, e) => acc + e.netAmountPence + e.vatAmountPence,
+      0
+    );
+
+    // Mileage — billable_to_client only; non-billable trips are never shown to employers
+    const mileageRows = await db
+      .select({
+        id: mileage_trips.id,
+        tripDate: mileage_trips.trip_date,
+        fromPlace: mileage_trips.from_place,
+        toPlace: mileage_trips.to_place,
+        miles: mileage_trips.miles,
+        amountPence: mileage_trips.amount_pence,
+        purpose: mileage_trips.purpose,
+      })
+      .from(mileage_trips)
+      .where(
+        and(
+          eq(mileage_trips.booking_id, bookingId),
+          eq(mileage_trips.billable_to_client, true),
+          eq(mileage_trips.archived, false)
+        )
+      );
+    const billableMileage = mileageRows;
+    const mileageTotalMiles = billableMileage.reduce((s, m) => s + m.miles, 0);
+    const mileageTotalPence = billableMileage.reduce((s, m) => s + m.amountPence, 0);
+
+    // Invoice linked to this booking (freelancer's invoice to this employer)
+    const [invoice] = await db
+      .select({
+        id: invoices.id,
+        invoiceNumber: invoices.invoice_number,
+        status: invoices.status,
+        subtotalPence: invoices.subtotal_pence,
+        vatPence: invoices.vat_pence,
+        totalPence: invoices.total_pence,
+        issueDate: invoices.issue_date,
+        dueDate: invoices.due_date,
+        sentAt: invoices.sent_at,
+        paidAt: invoices.paid_at,
+        paidAmountPence: invoices.paid_amount_pence,
+        poNumber: invoices.po_number,
+        pdfKey: invoices.pdf_key,
+        currency: invoices.currency,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.booking_id, bookingId),
+          eq(invoices.freelancer_id, booking.freelancerId),
+          eq(invoices.archived, false)
+        )
+      )
+      .orderBy(desc(invoices.created_at))
+      .limit(1);
+
+    // Approvals — keyed by block for easy lookup in the UI
+    const approvalRows = await db
+      .select({
+        block: booking_work_approvals.block,
+        status: booking_work_approvals.status,
+        approvedValue: booking_work_approvals.approved_value,
+        approvedAt: booking_work_approvals.approved_at,
+        queriedAt: booking_work_approvals.queried_at,
+        queriedNote: booking_work_approvals.queried_note,
+      })
+      .from(booking_work_approvals)
+      .where(eq(booking_work_approvals.booking_id, bookingId));
+    const approvals = Object.fromEntries(approvalRows.map((r) => [r.block, r]));
+
+    return res.json({
+      bookingId,
+      hours: {
+        entries: hours,
+        summary: hoursSummary,
+      },
+      expenses: {
+        items: billableExpenses,
+        totalPence: expensesTotalPence,
+      },
+      mileage: {
+        items: billableMileage,
+        totalMiles: mileageTotalMiles,
+        totalPence: mileageTotalPence,
+      },
+      invoice: invoice ?? null,
+      approvals,
+    });
+  } catch (error) {
+    console.error("getBookingWorkRecord error:", error);
+    return res.status(500).json({ error: "Failed to fetch work record" });
+  }
+}
+
+// ── Work approvals (Epic 1 PR 2) ─────────────────────────────────────────────
+
+/**
+ * GET /api/bookings/work-queries
+ * Freelancer-facing: returns active queried blocks across all their bookings
+ * so the relevant Books sections (time, expenses, mileage) can show a notice.
+ */
+export async function getMyWorkQueries(req: Request, res: Response) {
+  try {
+    const freelancerId = req.user!.id;
+    const rows = await db
+      .select({
+        bookingId: booking_work_approvals.booking_id,
+        block: booking_work_approvals.block,
+        queriedAt: booking_work_approvals.queried_at,
+        queriedNote: booking_work_approvals.queried_note,
+        jobTitle: jobs.title,
+      })
+      .from(booking_work_approvals)
+      .innerJoin(bookings, eq(bookings.id, booking_work_approvals.booking_id))
+      .leftJoin(jobs, eq(jobs.id, bookings.jobId))
+      .where(
+        and(eq(bookings.freelancerId, freelancerId), eq(booking_work_approvals.status, "queried"))
+      )
+      .orderBy(desc(booking_work_approvals.queried_at));
+    return res.json(rows);
+  } catch (error) {
+    console.error("getMyWorkQueries error:", error);
+    return res.status(500).json({ error: "Failed to fetch work queries" });
+  }
+}
+
+type ApprovalBlock = "hours" | "expenses" | "mileage";
+const APPROVAL_BLOCKS: ApprovalBlock[] = ["hours", "expenses", "mileage"];
+
+async function assertBookingEmployer(
+  bookingId: number,
+  employerId: number
+): Promise<{ id: number; freelancerId: number } | null> {
+  const [row] = await db
+    .select({ id: bookings.id, freelancerId: bookings.freelancerId })
+    .from(bookings)
+    .where(and(eq(bookings.id, bookingId), eq(bookings.employerId, employerId)))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * POST /api/bookings/:id/work-record/:block/approve
+ * Employer approves a block. No body required — approved_value is computed
+ * server-side from the live work record. Approve-after-query preserves
+ * queried_at and queried_note.
+ */
+export async function approveWorkBlock(req: Request, res: Response) {
+  try {
+    const employerId = req.companyId ?? req.user!.id;
+    const bookingId = parseInt(req.params.id);
+    const block = req.params.block as ApprovalBlock;
+
+    if (isNaN(bookingId)) return res.status(400).json({ error: "Invalid booking ID" });
+    if (!APPROVAL_BLOCKS.includes(block))
+      return res.status(400).json({ error: "block must be hours, expenses or mileage" });
+
+    const booking = await assertBookingEmployer(bookingId, employerId);
+    if (!booking) return res.status(404).json({ error: "Booking not found or access denied" });
+
+    // Compute the current value for this block so we can snapshot it
+    let approvedValue: number | null = null;
+    if (block === "hours") {
+      const [entry] = await db
+        .select({ id: earnings_entries.id })
+        .from(earnings_entries)
+        .where(
+          and(
+            eq(earnings_entries.booking_id, bookingId),
+            eq(earnings_entries.freelancer_id, booking.freelancerId)
+          )
+        )
+        .limit(1);
+      if (entry) {
+        const rows = await db
+          .select({
+            start: job_time_entries.start_time,
+            finish: job_time_entries.finish_time,
+            brk: job_time_entries.break_minutes,
+          })
+          .from(job_time_entries)
+          .where(eq(job_time_entries.earnings_entry_id, entry.id));
+        approvedValue = rows.reduce((s, r) => {
+          const [sH, sM] = r.start.split(":").map(Number);
+          const [fH, fM] = r.finish.split(":").map(Number);
+          const worked = fH * 60 + fM - (sH * 60 + sM) - r.brk;
+          return s + (worked > 0 ? worked : 0);
+        }, 0);
+      }
+    } else if (block === "expenses") {
+      const rows = await db
+        .select({ net: expenses.net_amount_pence, vat: expenses.vat_amount_pence })
+        .from(expenses)
+        .where(
+          and(
+            eq(expenses.booking_id, bookingId),
+            eq(expenses.freelancer_id, booking.freelancerId),
+            eq(expenses.billable_to_client, true),
+            eq(expenses.archived, false)
+          )
+        );
+      approvedValue = rows.reduce((s, e) => s + e.net + e.vat, 0);
+    } else {
+      const rows = await db
+        .select({ amt: mileage_trips.amount_pence })
+        .from(mileage_trips)
+        .where(
+          and(
+            eq(mileage_trips.booking_id, bookingId),
+            eq(mileage_trips.billable_to_client, true),
+            eq(mileage_trips.archived, false)
+          )
+        );
+      approvedValue = rows.reduce((s, m) => s + m.amt, 0);
+    }
+
+    // Upsert — preserve queried_at/queried_note if previously queried
+    const [existing] = await db
+      .select({
+        queriedAt: booking_work_approvals.queried_at,
+        queriedNote: booking_work_approvals.queried_note,
+      })
+      .from(booking_work_approvals)
+      .where(
+        and(
+          eq(booking_work_approvals.booking_id, bookingId),
+          eq(booking_work_approvals.block, block)
+        )
+      )
+      .limit(1);
+
+    const now = new Date();
+    const [row] = await db
+      .insert(booking_work_approvals)
+      .values({
+        booking_id: bookingId,
+        block,
+        status: "approved",
+        approved_value: approvedValue,
+        approved_at: now,
+        approved_by_user_id: req.user!.id,
+        queried_at: existing?.queriedAt ?? null,
+        queried_note: existing?.queriedNote ?? null,
+        updated_at: now,
+      })
+      .onConflictDoUpdate({
+        target: [booking_work_approvals.booking_id, booking_work_approvals.block],
+        set: {
+          status: "approved",
+          approved_value: approvedValue,
+          approved_at: now,
+          approved_by_user_id: req.user!.id,
+          updated_at: now,
+        },
+      })
+      .returning();
+
+    // Notify the freelancer
+    await storage.createNotification({
+      user_id: booking.freelancerId,
+      type: "job_update",
+      title: "Work record approved",
+      message: `Your ${block} for this booking have been approved.`,
+      related_entity_type: "job",
+      related_entity_id: bookingId,
+      action_url: "/dashboard?tab=books&section=time",
+    });
+
+    return res.json(row);
+  } catch (error) {
+    console.error("approveWorkBlock error:", error);
+    return res.status(500).json({ error: "Failed to approve work block" });
+  }
+}
+
+/**
+ * POST /api/bookings/:id/work-record/:block/query
+ * Employer raises a query on a block. Body: { note: string }.
+ * Empty note is rejected.
+ */
+export async function queryWorkBlock(req: Request, res: Response) {
+  try {
+    const employerId = req.companyId ?? req.user!.id;
+    const bookingId = parseInt(req.params.id);
+    const block = req.params.block as ApprovalBlock;
+    const { note } = req.body as { note?: string };
+
+    if (isNaN(bookingId)) return res.status(400).json({ error: "Invalid booking ID" });
+    if (!APPROVAL_BLOCKS.includes(block))
+      return res.status(400).json({ error: "block must be hours, expenses or mileage" });
+    if (!note?.trim()) return res.status(400).json({ error: "note is required for a query" });
+
+    const booking = await assertBookingEmployer(bookingId, employerId);
+    if (!booking) return res.status(404).json({ error: "Booking not found or access denied" });
+
+    const now = new Date();
+    const [row] = await db
+      .insert(booking_work_approvals)
+      .values({
+        booking_id: bookingId,
+        block,
+        status: "queried",
+        queried_at: now,
+        queried_note: note.trim(),
+        updated_at: now,
+      })
+      .onConflictDoUpdate({
+        target: [booking_work_approvals.booking_id, booking_work_approvals.block],
+        set: {
+          status: "queried",
+          queried_at: now,
+          queried_note: note.trim(),
+          updated_at: now,
+        },
+      })
+      .returning();
+
+    // Notify the freelancer
+    await storage.createNotification({
+      user_id: booking.freelancerId,
+      type: "job_update",
+      title: "Work record queried",
+      message: `Your ${block} for this booking have a query: ${note.trim().slice(0, 100)}`,
+      related_entity_type: "job",
+      related_entity_id: bookingId,
+      action_url: "/dashboard?tab=books&section=time",
+    });
+
+    return res.json(row);
+  } catch (error) {
+    console.error("queryWorkBlock error:", error);
+    return res.status(500).json({ error: "Failed to query work block" });
   }
 }

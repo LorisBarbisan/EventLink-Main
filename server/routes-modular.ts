@@ -33,6 +33,9 @@ import { registerSavedFreelancerRoutes } from "./api/routes/saved-freelancers.ro
 import referenceRouter from "./api/routes/reference.route.js";
 import bookingRouter from "./api/routes/booking.route.js";
 import teamRouter from "./api/routes/team.route.js";
+import apiKeyRouter from "./api/routes/api-key.route.js";
+import v1Router from "./api/routes/v1.route.js";
+import grantRouter from "./api/routes/grant.route.js";
 import jobDocumentRouter from "./api/routes/job-document.route.js";
 import { registerInvoiceRoutes } from "./api/routes/invoice.route.js";
 import { registerQRRoutes } from "./api/routes/qr.route.js";
@@ -219,6 +222,9 @@ export async function registerRoutes(
   app.use("/api/references", referenceRouter);
   app.use("/api/bookings", bookingRouter);
   app.use("/api/team", teamRouter);
+  app.use("/api/api-keys", apiKeyRouter);
+  app.use("/api/grants", grantRouter);
+  app.use("/api/v1", v1Router);
   app.use("/api/job", jobDocumentRouter);
   app.use("/api/help", helpRouter);
   registerContactRoutes(app);
