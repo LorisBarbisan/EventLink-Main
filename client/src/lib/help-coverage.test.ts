@@ -86,6 +86,7 @@ const NOT_YET: Record<string, string> = {
   "fms.booking.work-record.mileage.approve": "marker present but hyphen breaks coverage regex",
   "fms.booking.work-record.mileage.query": "marker present but hyphen breaks coverage regex",
   "fms.booking.work-record.mileage.query-note": "marker present but hyphen breaks coverage regex",
+  "fms.company.api-keys": "marker present in ApiKeysPanel.tsx but hyphen breaks coverage regex",
 };
 
 describe("help coverage", () => {

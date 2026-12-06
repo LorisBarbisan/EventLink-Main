@@ -825,6 +825,14 @@ const entries: HelpEntry[] = [
     audience: ["freelancer"],
     version: 1,
   },
+  {
+    key: "books.section.connections",
+    scope: "feature",
+    title: "Connected apps",
+    body: "Authorise employers to pull your work record data via the EventLink API. Each connection is scoped — you choose what they can access.",
+    audience: ["freelancer"],
+    version: 1,
+  },
 ];
 
 export default entries;

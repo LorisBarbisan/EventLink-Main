@@ -191,6 +191,14 @@ const entries: HelpEntry[] = [
     audience: ["recruiter", "admin"],
     version: 1,
   },
+  {
+    key: "fms.company.api-keys",
+    scope: "feature",
+    title: "API keys",
+    body: "Create and manage API keys for machine-to-machine integrations. Each key has a set of scopes that limit what it can access. The secret is shown once — store it securely.",
+    audience: ["recruiter", "admin"],
+    version: 1,
+  },
 ];
 
 export default entries;
