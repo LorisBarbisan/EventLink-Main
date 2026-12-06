@@ -22,6 +22,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BusinessDetailsPrompt } from "@/components/BusinessDetailsCard";
 import { MyBusinessSection } from "./books/MyBusinessSection";
+import { ConnectedAppsSection } from "./books/ConnectedAppsSection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -5457,6 +5458,14 @@ function BooksTabInner() {
       <BooksLayout section={section} onSelect={setSection}>
         <ImportWizard />
         <StartAgainCard />
+      </BooksLayout>
+    );
+  }
+
+  if (section === "connections") {
+    return (
+      <BooksLayout section={section} onSelect={setSection}>
+        <ConnectedAppsSection />
       </BooksLayout>
     );
   }

@@ -5,7 +5,14 @@
  * Order here is rail order: grouped, then within each group as listed.
  */
 
-export type BooksGroup = "home" | "in" | "out" | "records" | "business" | "utility";
+export type BooksGroup =
+  | "home"
+  | "in"
+  | "out"
+  | "records"
+  | "business"
+  | "utility"
+  | "integrations";
 
 export interface BooksSectionDef {
   id: string;
@@ -28,6 +35,12 @@ export const BOOKS_SECTIONS = [
   { id: "calendar", label: "Calendar", group: "records", help: "books.section.calendar" },
   { id: "business", label: "My Business", group: "business", help: "books.section.business" },
   { id: "import", label: "Import", group: "utility", help: "books.section.import" },
+  {
+    id: "connections",
+    label: "Connected apps",
+    group: "integrations",
+    help: "books.section.connections",
+  },
 ] as const satisfies readonly BooksSectionDef[];
 
 export type BooksSection = (typeof BOOKS_SECTIONS)[number]["id"];
@@ -43,6 +56,7 @@ export const BOOKS_GROUPS: ReadonlyArray<{ id: BooksGroup; heading: string | nul
   // One item, labelled "My Business" — a heading of the same name would repeat it
   { id: "business", heading: null },
   { id: "utility", heading: null },
+  { id: "integrations", heading: "Integrations" },
 ];
 
 /** True when the value names a Books section (guards ?section= and sessionStorage). */
