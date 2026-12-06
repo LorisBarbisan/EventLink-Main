@@ -118,10 +118,12 @@ function ApprovalControls({
   bookingId,
   block,
   approval,
+  currentValue,
 }: {
   bookingId: number;
   block: "hours" | "expenses" | "mileage";
   approval: BlockApproval | undefined;
+  currentValue: number;
 }) {
   const qc = useQueryClient();
   const [queryMode, setQueryMode] = useState(false);
@@ -155,17 +157,35 @@ function ApprovalControls({
   const isApproved = approval?.status === "approved";
   const isQueried = approval?.status === "queried";
 
+  // Drift: show a warning when the current value differs from what was approved.
+  // approved_value=null means "approved with no data yet" — no drift warning.
+  const hasDrift =
+    isApproved &&
+    approval.approvedValue !== null &&
+    approval.approvedValue !== undefined &&
+    approval.approvedValue !== currentValue;
+
+  function formatValue(v: number) {
+    if (block === "hours") return formatMinutes(v);
+    return formatPence(v);
+  }
+
   return (
     <div className="border-t px-4 py-3" data-help={`fms.booking.work-record.${block}.approval`}>
       {isApproved && (
-        <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>
-            Approved
-            {approval.approvedAt ? ` on ${format(new Date(approval.approvedAt), "d MMM")}` : ""}
-          </span>
-          {isQueried && (
-            <span className="ml-auto text-xs text-muted-foreground">Previously queried</span>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>
+              Approved {formatValue(approval.approvedValue ?? currentValue)}
+              {approval.approvedAt ? ` on ${format(new Date(approval.approvedAt), "d MMM")}` : ""}
+            </span>
+          </div>
+          {hasDrift && (
+            <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>Now {formatValue(currentValue)} — re-approve to update</span>
+            </div>
           )}
         </div>
       )}
@@ -383,7 +403,12 @@ export function BookingWorkRecord({ bookingId }: Props) {
           </div>
         )}
         {hasHours && (
-          <ApprovalControls bookingId={bookingId} block="hours" approval={approvals?.hours} />
+          <ApprovalControls
+            bookingId={bookingId}
+            block="hours"
+            approval={approvals?.hours}
+            currentValue={hours.summary.totalMinutes}
+          />
         )}
       </div>
 
@@ -445,7 +470,12 @@ export function BookingWorkRecord({ bookingId }: Props) {
           </div>
         )}
         {hasExpenses && (
-          <ApprovalControls bookingId={bookingId} block="expenses" approval={approvals?.expenses} />
+          <ApprovalControls
+            bookingId={bookingId}
+            block="expenses"
+            approval={approvals?.expenses}
+            currentValue={expenses.totalPence}
+          />
         )}
       </div>
 
@@ -499,7 +529,12 @@ export function BookingWorkRecord({ bookingId }: Props) {
           </div>
         )}
         {hasMileage && (
-          <ApprovalControls bookingId={bookingId} block="mileage" approval={approvals?.mileage} />
+          <ApprovalControls
+            bookingId={bookingId}
+            block="mileage"
+            approval={approvals?.mileage}
+            currentValue={mileage.totalPence}
+          />
         )}
       </div>
 
