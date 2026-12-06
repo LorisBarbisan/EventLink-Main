@@ -1632,6 +1632,7 @@ interface MileageTrip {
   booking_id: number | null;
   earnings_entry_id: number | null;
   notes: string | null;
+  billable_to_client: boolean;
 }
 
 interface SavedPlace {
@@ -1657,6 +1658,7 @@ interface TripForm {
   vehicle_type: string;
   job_id: string;
   notes: string;
+  billable_to_client: boolean;
 }
 
 const EMPTY_TRIP: TripForm = {
@@ -1668,6 +1670,7 @@ const EMPTY_TRIP: TripForm = {
   vehicle_type: "car",
   job_id: "",
   notes: "",
+  billable_to_client: false,
 };
 
 function TripDialog({
@@ -1703,6 +1706,7 @@ function TripDialog({
         vehicle_type: editing.vehicle_type,
         job_id: editing.earnings_entry_id ? String(editing.earnings_entry_id) : "",
         notes: editing.notes ?? "",
+        billable_to_client: editing.billable_to_client ?? false,
       });
     } else {
       setForm({ ...EMPTY_TRIP, trip_date: ukToday() });
@@ -1833,6 +1837,19 @@ function TripDialog({
           <div>
             <Label htmlFor="books-notes-1728">Notes (optional)</Label>
             <Textarea id="books-notes-1728" rows={2} value={form.notes} onChange={set("notes")} />
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              id="trip-billable"
+              type="checkbox"
+              className="h-4 w-4"
+              data-help="books.mileage.billable"
+              checked={form.billable_to_client}
+              onChange={(e) => setForm((f) => ({ ...f, billable_to_client: e.target.checked }))}
+            />
+            <Label htmlFor="trip-billable" className="cursor-pointer font-normal">
+              Billable to client
+            </Label>
           </div>
         </div>
         <DialogFooter>
@@ -2815,6 +2832,11 @@ function MileageSection() {
                             <p className="text-xs text-muted-foreground">
                               {fmtDate(trip.trip_date)} · {trip.miles} mi · {trip.purpose}
                             </p>
+                            {trip.billable_to_client && (
+                              <span className="mt-0.5 inline-block rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+                                Billable
+                              </span>
+                            )}
                           </div>
                           <div className="ml-3 flex items-center gap-2">
                             <span className="min-w-[72px] text-right text-sm font-semibold tabular-nums text-purple-700 dark:text-purple-300">

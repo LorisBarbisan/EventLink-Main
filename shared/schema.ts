@@ -2005,6 +2005,7 @@ export const mileage_trips = pgTable(
     }),
     notes: text("notes"),
     archived: boolean("archived").notNull().default(false),
+    billable_to_client: boolean("billable_to_client").notNull().default(false),
     created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -2012,6 +2013,7 @@ export const mileage_trips = pgTable(
     dateIdx: index("mileage_trips_freelancer_date_idx").on(t.freelancer_id, t.trip_date),
     bookingIdx: index("mileage_trips_booking_idx").on(t.booking_id),
     earningsEntryIdx: index("mileage_trips_earnings_entry_idx").on(t.earnings_entry_id),
+    billableIdx: index("mileage_trips_billable_idx").on(t.freelancer_id, t.billable_to_client),
   })
 );
 

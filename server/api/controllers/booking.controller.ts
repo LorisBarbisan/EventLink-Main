@@ -16,6 +16,7 @@ import {
   job_time_entries,
   expenses,
   invoices,
+  mileage_trips,
   type BookingStatus,
   bookingStatusValues,
 } from "../../../shared/schema";
@@ -787,20 +788,28 @@ export async function getBookingWorkRecord(req: Request, res: Response) {
       0
     );
 
-    // Mileage — billable_to_client only (field added in PR 3; until then returns empty)
-    // We check if the column exists on the type; for now we return empty
-    const billableMileage: {
-      id: number;
-      tripDate: string;
-      fromPlace: string;
-      toPlace: string;
-      miles: number;
-      amountPence: number;
-      purpose: string;
-    }[] = [];
-    const mileageTotalMiles = 0;
-    const mileageTotalPence = 0;
-    // PR 3 will add billable_to_client to mileage_trips and populate this
+    // Mileage — billable_to_client only; non-billable trips are never shown to employers
+    const mileageRows = await db
+      .select({
+        id: mileage_trips.id,
+        tripDate: mileage_trips.trip_date,
+        fromPlace: mileage_trips.from_place,
+        toPlace: mileage_trips.to_place,
+        miles: mileage_trips.miles,
+        amountPence: mileage_trips.amount_pence,
+        purpose: mileage_trips.purpose,
+      })
+      .from(mileage_trips)
+      .where(
+        and(
+          eq(mileage_trips.booking_id, bookingId),
+          eq(mileage_trips.billable_to_client, true),
+          eq(mileage_trips.archived, false)
+        )
+      );
+    const billableMileage = mileageRows;
+    const mileageTotalMiles = billableMileage.reduce((s, m) => s + m.miles, 0);
+    const mileageTotalPence = billableMileage.reduce((s, m) => s + m.amountPence, 0);
 
     // Invoice linked to this booking (freelancer's invoice to this employer)
     const [invoice] = await db

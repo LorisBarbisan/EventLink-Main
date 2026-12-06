@@ -213,6 +213,13 @@ const entries: HelpEntry[] = [
     audience: ["freelancer"],
     version: 1,
   },
+  {
+    key: "books.mileage.billable",
+    scope: "field",
+    body: "Mark this trip as billable if you plan to recharge the travel cost to the client. Billable trips appear in the work record your client can see — unmarked trips stay private.",
+    audience: ["freelancer"],
+    version: 1,
+  },
 
   // ── Kit register ───────────────────────────────────────────────────────────
   {

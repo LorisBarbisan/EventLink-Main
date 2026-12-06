@@ -143,6 +143,7 @@ export async function createTrip(req: Request, res: Response) {
     booking_id,
     earnings_entry_id,
     notes,
+    billable_to_client,
   } = req.body;
 
   if (!trip_date || !from_place || !to_place || miles == null || !purpose) {
@@ -185,6 +186,7 @@ export async function createTrip(req: Request, res: Response) {
     booking_id: booking_id ? Number(booking_id) : null,
     earnings_entry_id: earnings_entry_id ? Number(earnings_entry_id) : null,
     notes: notes?.trim() || null,
+    billable_to_client: Boolean(billable_to_client),
   });
 
   await repriceTaxYear(freelancerId, vehicle_type, trip_date);
@@ -206,6 +208,7 @@ export async function updateTrip(req: Request, res: Response) {
     "booking_id",
     "earnings_entry_id",
     "notes",
+    "billable_to_client",
   ] as const;
   const patch: Record<string, unknown> = {};
   for (const f of allowedFields) {
