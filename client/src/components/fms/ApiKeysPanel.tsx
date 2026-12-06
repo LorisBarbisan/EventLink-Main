@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+import { type ApiScope } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -45,8 +46,11 @@ interface CreatedKey extends ApiKey {
 }
 
 // ── Scope catalogue ───────────────────────────────────────────────────────────
+// Typed as ApiScope so a rename or removal in shared/schema.ts breaks the
+// build here rather than silently sending an invalid scope to the server.
+// Add a scope group only in the same PR that ships the endpoint enforcing it.
 
-const SCOPE_GROUPS: { label: string; scopes: { id: string; label: string }[] }[] = [
+const SCOPE_GROUPS: { label: string; scopes: { id: ApiScope; label: string }[] }[] = [
   {
     label: "Bookings",
     scopes: [{ id: "bookings.read", label: "Read bookings" }],
@@ -61,23 +65,6 @@ const SCOPE_GROUPS: { label: string; scopes: { id: string; label: string }[] }[]
   {
     label: "Availability",
     scopes: [{ id: "availability.read", label: "Read availability calendar" }],
-  },
-  {
-    label: "Financial",
-    scopes: [
-      { id: "invoices.read", label: "Read invoices" },
-      { id: "expenses.read", label: "Read expenses" },
-      { id: "mileage.read", label: "Read mileage" },
-      { id: "time.read", label: "Read time records" },
-    ],
-  },
-  {
-    label: "Other",
-    scopes: [
-      { id: "documents.read", label: "Read documents" },
-      { id: "profile.read", label: "Read crew profiles" },
-      { id: "notifications.write", label: "Send notifications" },
-    ],
   },
 ];
 
@@ -155,8 +142,9 @@ function CreateKeyDialog({ onClose }: { onClose: () => void }) {
       queryClient.invalidateQueries({ queryKey: ["api-keys"] });
       setCreated(data);
     },
-    onError: () => {
-      toast({ title: "Could not create API key", variant: "destructive" });
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Could not create API key";
+      toast({ title: msg, variant: "destructive" });
     },
   });
 
