@@ -188,7 +188,7 @@ function CreateKeyDialog({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className="space-y-3">
-            <Label>Scopes</Label>
+            <p className="text-sm font-medium leading-none">Scopes</p>
             {SCOPE_GROUPS.map((group) => (
               <div key={group.label}>
                 <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
