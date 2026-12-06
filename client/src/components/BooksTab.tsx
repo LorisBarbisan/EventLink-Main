@@ -4543,6 +4543,41 @@ export interface HiredBookingForCalendar {
   companyName: string | null;
 }
 
+interface WorkQueryRow {
+  bookingId: number;
+  block: string;
+  queriedAt: string | null;
+  queriedNote: string | null;
+  jobTitle: string | null;
+}
+
+function WorkQueryNotice({ block }: { block: "hours" | "expenses" | "mileage" }) {
+  const { data } = useQuery<WorkQueryRow[]>({
+    queryKey: ["/api/bookings/work-queries"],
+    queryFn: () => apiRequest("/api/bookings/work-queries"),
+    staleTime: 60_000,
+  });
+  const queries = (data ?? []).filter((r) => r.block === block);
+  if (queries.length === 0) return null;
+  return (
+    <div
+      className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950"
+      data-help={`books.${block}.query-notice`}
+    >
+      <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+        {queries.length === 1 ? "A client has a query on your" : "Clients have queries on your"}{" "}
+        {block}
+      </p>
+      {queries.map((q) => (
+        <p key={q.bookingId} className="mt-1 text-sm text-amber-700 dark:text-amber-300">
+          {q.jobTitle ? <span className="font-medium">{q.jobTitle}: </span> : null}
+          {q.queriedNote}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 /**
  * Books. `isUk` controls the UK-only tax surfaces (Self Assessment estimate,
  * VAT return, Making Tax Digital quarters). A non-UK freelancer gets the full
@@ -5345,6 +5380,7 @@ function BooksTabInner() {
   if (section === "expenses") {
     return (
       <BooksLayout section={section} onSelect={setSection}>
+        <WorkQueryNotice block="expenses" />
         <ExpensesSection key={expensesCurrency} initialCurrency={expensesCurrency} />
       </BooksLayout>
     );
@@ -5353,6 +5389,7 @@ function BooksTabInner() {
   if (section === "mileage") {
     return (
       <BooksLayout section={section} onSelect={setSection}>
+        <WorkQueryNotice block="mileage" />
         <MileageSection />
       </BooksLayout>
     );
@@ -5361,6 +5398,7 @@ function BooksTabInner() {
   if (section === "time") {
     return (
       <BooksLayout section={section} onSelect={setSection}>
+        <WorkQueryNotice block="hours" />
         <TimeSection />
       </BooksLayout>
     );

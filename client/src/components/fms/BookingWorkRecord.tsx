@@ -1,7 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { Clock, Receipt, Car, FileText, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import {
+  Clock,
+  Receipt,
+  Car,
+  FileText,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  CheckCircle2,
+  HelpCircle,
+  AlertCircle,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { useState } from "react";
 import { format } from "date-fns";
 
@@ -41,6 +54,15 @@ interface WorkRecordInvoice {
   currency: string;
 }
 
+interface BlockApproval {
+  block: "hours" | "expenses" | "mileage";
+  status: "approved" | "queried";
+  approvedValue: number | null;
+  approvedAt: string | null;
+  queriedAt: string | null;
+  queriedNote: string | null;
+}
+
 interface WorkRecord {
   bookingId: number;
   hours: {
@@ -65,6 +87,7 @@ interface WorkRecord {
     totalPence: number;
   };
   invoice: WorkRecordInvoice | null;
+  approvals: Record<string, BlockApproval>;
 }
 
 function formatMinutes(minutes: number): string {
@@ -90,6 +113,138 @@ const INVOICE_STATUS: Record<string, { label: string; className: string }> = {
   overdue: { label: "Overdue", className: "bg-red-100 text-red-700 border-red-200" },
   cancelled: { label: "Cancelled", className: "bg-gray-100 text-gray-500 border-gray-200" },
 };
+
+function ApprovalControls({
+  bookingId,
+  block,
+  approval,
+}: {
+  bookingId: number;
+  block: "hours" | "expenses" | "mileage";
+  approval: BlockApproval | undefined;
+}) {
+  const qc = useQueryClient();
+  const [queryMode, setQueryMode] = useState(false);
+  const [note, setNote] = useState("");
+
+  const invalidate = () =>
+    qc.invalidateQueries({ queryKey: [`/api/bookings/${bookingId}/work-record`] });
+
+  const approveMut = useMutation({
+    mutationFn: () =>
+      apiRequest(`/api/bookings/${bookingId}/work-record/${block}/approve`, { method: "POST" }),
+    onSuccess: () => {
+      invalidate();
+      setQueryMode(false);
+    },
+  });
+
+  const queryMut = useMutation({
+    mutationFn: () =>
+      apiRequest(`/api/bookings/${bookingId}/work-record/${block}/query`, {
+        method: "POST",
+        body: JSON.stringify({ note }),
+      }),
+    onSuccess: () => {
+      invalidate();
+      setQueryMode(false);
+      setNote("");
+    },
+  });
+
+  const isApproved = approval?.status === "approved";
+  const isQueried = approval?.status === "queried";
+
+  return (
+    <div className="border-t px-4 py-3" data-help={`fms.booking.work-record.${block}.approval`}>
+      {isApproved && (
+        <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>
+            Approved
+            {approval.approvedAt ? ` on ${format(new Date(approval.approvedAt), "d MMM")}` : ""}
+          </span>
+          {isQueried && (
+            <span className="ml-auto text-xs text-muted-foreground">Previously queried</span>
+          )}
+        </div>
+      )}
+
+      {isQueried && !isApproved && (
+        <div className="flex items-start gap-2 text-sm">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div>
+            <p className="font-medium text-amber-700 dark:text-amber-400">Queried</p>
+            {approval.queriedNote && (
+              <p className="mt-0.5 text-muted-foreground">{approval.queriedNote}</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {queryMode ? (
+        <div className="mt-2 flex flex-col gap-2">
+          <Textarea
+            data-help={`fms.booking.work-record.${block}.query-note`}
+            placeholder="Describe the query…"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            className="text-sm"
+          />
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={!note.trim() || queryMut.isPending}
+              onClick={() => queryMut.mutate()}
+            >
+              {queryMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Send query"}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setQueryMode(false);
+                setNote("");
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className={`flex gap-2 ${isApproved || isQueried ? "mt-2" : ""}`}>
+          <Button
+            size="sm"
+            variant={isApproved ? "outline" : "default"}
+            disabled={approveMut.isPending}
+            onClick={() => approveMut.mutate()}
+            data-help={`fms.booking.work-record.${block}.approve`}
+          >
+            {approveMut.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <>
+                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                {isApproved ? "Re-approve" : "Approve"}
+              </>
+            )}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setQueryMode(true)}
+            data-help={`fms.booking.work-record.${block}.query`}
+          >
+            <HelpCircle className="mr-1.5 h-3.5 w-3.5" />
+            Query
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function SectionHeader({
   icon,
@@ -152,7 +307,7 @@ export function BookingWorkRecord({ bookingId }: Props) {
     return <p className="px-4 py-3 text-sm text-muted-foreground">Work record unavailable.</p>;
   }
 
-  const { hours, expenses, mileage, invoice } = data;
+  const { hours, expenses, mileage, invoice, approvals } = data;
   const hasHours = hours.entries.length > 0;
   const hasExpenses = expenses.items.length > 0;
   const hasMileage = mileage.items.length > 0;
@@ -227,6 +382,9 @@ export function BookingWorkRecord({ bookingId }: Props) {
             </table>
           </div>
         )}
+        {hasHours && (
+          <ApprovalControls bookingId={bookingId} block="hours" approval={approvals?.hours} />
+        )}
       </div>
 
       {/* Expenses */}
@@ -286,6 +444,9 @@ export function BookingWorkRecord({ bookingId }: Props) {
             </table>
           </div>
         )}
+        {hasExpenses && (
+          <ApprovalControls bookingId={bookingId} block="expenses" approval={approvals?.expenses} />
+        )}
       </div>
 
       {/* Mileage */}
@@ -336,6 +497,9 @@ export function BookingWorkRecord({ bookingId }: Props) {
               </tfoot>
             </table>
           </div>
+        )}
+        {hasMileage && (
+          <ApprovalControls bookingId={bookingId} block="mileage" approval={approvals?.mileage} />
         )}
       </div>
 

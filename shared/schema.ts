@@ -2893,3 +2893,37 @@ export const external_refs = pgTable(
 );
 
 export type ExternalRef = typeof external_refs.$inferSelect;
+
+// ── Work approvals (Epic 1 PR 2) ─────────────────────────────────────────────
+// Absence = pending. Only approved / queried states are stored.
+// Approve-after-query preserves queried_at and queried_note.
+export const booking_work_approvals = pgTable(
+  "booking_work_approvals",
+  {
+    id: serial("id").primaryKey(),
+    booking_id: integer("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    block: text("block").notNull().$type<"hours" | "expenses" | "mileage">(),
+    status: text("status").notNull().$type<"approved" | "queried">(),
+    // Snapshot of the value being approved (minutes / pence / pence) at approval time.
+    // NULL if approved with no data yet — the approval is a go-ahead for whatever comes.
+    approved_value: integer("approved_value"),
+    // Approve-after-query: these survive when the status is later set to 'approved'
+    queried_at: timestamp("queried_at", { withTimezone: true }),
+    queried_note: text("queried_note"),
+    approved_at: timestamp("approved_at", { withTimezone: true }),
+    approved_by_user_id: integer("approved_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    // Real unique constraint — not just an index — so upserts are safe
+    bookingBlockUniq: unique("booking_work_approvals_booking_block_uniq").on(t.booking_id, t.block),
+    bookingIdx: index("booking_work_approvals_booking_idx").on(t.booking_id),
+  })
+);
+
+export type BookingWorkApproval = typeof booking_work_approvals.$inferSelect;
