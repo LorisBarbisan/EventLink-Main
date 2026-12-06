@@ -19,6 +19,7 @@ import {
   getBookingsByJob,
   getBookingsSummary,
   getCalendarBookings,
+  getBookingWorkRecord,
 } from "../controllers/booking.controller";
 
 const router = Router();
@@ -30,10 +31,11 @@ const fms = [requireRole("employer"), resolveCompanyId, requireFmsAccess()];
 
 router.get("/employer", ...fms, getEmployerBookings);
 router.get("/employer/summary", ...fms, getBookingsSummary);
+router.get("/calendar", requireRole("employer"), resolveCompanyId, getCalendarBookings);
 router.get("/job/:jobId", ...fms, getBookingsByJob);
 router.post("/", ...fms, createBooking);
 router.patch("/:id/details", ...fms, updateBookingDetails);
-router.get("/calendar", requireRole("employer"), resolveCompanyId, getCalendarBookings);
+router.get("/:id/work-record", ...fms, getBookingWorkRecord);
 
 // ── Freelancer routes ─────────────────────────────────────
 router.get("/freelancer", requireRole("freelancer"), getFreelancerBookings);

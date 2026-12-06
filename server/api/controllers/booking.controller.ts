@@ -13,6 +13,9 @@ import {
   freelancer_profiles,
   recruiter_profiles,
   earnings_entries,
+  job_time_entries,
+  expenses,
+  invoices,
   type BookingStatus,
   bookingStatusValues,
 } from "../../../shared/schema";
@@ -682,5 +685,171 @@ export async function getCalendarBookings(req: Request, res: Response) {
   } catch (error) {
     console.error("getCalendarBookings error:", error);
     return res.status(500).json({ error: "Failed to fetch calendar data" });
+  }
+}
+
+// ── Employer work record for a booking ───────────────────
+// Returns hours (via earnings_entry traversal), billable expenses only,
+// billable mileage only, and the invoice linked to this booking.
+// Only the employer who owns the booking may call this.
+export async function getBookingWorkRecord(req: Request, res: Response) {
+  try {
+    const employerId = req.companyId ?? req.user!.id;
+    const bookingId = parseInt(req.params.id);
+
+    if (isNaN(bookingId)) {
+      return res.status(400).json({ error: "Invalid booking ID" });
+    }
+
+    // Assert ownership before reading any freelancer data
+    const [booking] = await db
+      .select({ id: bookings.id, freelancerId: bookings.freelancerId })
+      .from(bookings)
+      .where(and(eq(bookings.id, bookingId), eq(bookings.employerId, employerId)))
+      .limit(1);
+
+    if (!booking) {
+      return res.status(404).json({ error: "Booking not found or access denied" });
+    }
+
+    // Hours — traverse: bookings.id → earnings_entries.booking_id → job_time_entries
+    const earningsEntry = await db
+      .select({ id: earnings_entries.id })
+      .from(earnings_entries)
+      .where(
+        and(
+          eq(earnings_entries.booking_id, bookingId),
+          eq(earnings_entries.freelancer_id, booking.freelancerId)
+        )
+      )
+      .limit(1);
+
+    let hours: {
+      id: number;
+      workDate: string;
+      startTime: string;
+      finishTime: string;
+      breakMinutes: number;
+      notes: string | null;
+    }[] = [];
+    const hoursSummary: { dayCount: number; totalMinutes: number } = {
+      dayCount: 0,
+      totalMinutes: 0,
+    };
+
+    if (earningsEntry.length > 0) {
+      hours = await db
+        .select({
+          id: job_time_entries.id,
+          workDate: job_time_entries.work_date,
+          startTime: job_time_entries.start_time,
+          finishTime: job_time_entries.finish_time,
+          breakMinutes: job_time_entries.break_minutes,
+          notes: job_time_entries.notes,
+        })
+        .from(job_time_entries)
+        .where(eq(job_time_entries.earnings_entry_id, earningsEntry[0].id))
+        .orderBy(job_time_entries.work_date);
+
+      for (const h of hours) {
+        const [startH, startM] = h.startTime.split(":").map(Number);
+        const [endH, endM] = h.finishTime.split(":").map(Number);
+        const worked = endH * 60 + endM - (startH * 60 + startM) - h.breakMinutes;
+        if (worked > 0) hoursSummary.totalMinutes += worked;
+      }
+      hoursSummary.dayCount = hours.length;
+    }
+
+    // Expenses — billable_to_client only; never expose private expenses
+    const billableExpenses = await db
+      .select({
+        id: expenses.id,
+        description: expenses.description,
+        expenseDate: expenses.expense_date,
+        netAmountPence: expenses.net_amount_pence,
+        vatAmountPence: expenses.vat_amount_pence,
+        supplier: expenses.supplier,
+        rebilled: expenses.rebilled,
+      })
+      .from(expenses)
+      .where(
+        and(
+          eq(expenses.booking_id, bookingId),
+          eq(expenses.freelancer_id, booking.freelancerId),
+          eq(expenses.billable_to_client, true),
+          eq(expenses.archived, false)
+        )
+      )
+      .orderBy(expenses.expense_date);
+
+    const expensesTotalPence = billableExpenses.reduce(
+      (acc, e) => acc + e.netAmountPence + e.vatAmountPence,
+      0
+    );
+
+    // Mileage — billable_to_client only (field added in PR 3; until then returns empty)
+    // We check if the column exists on the type; for now we return empty
+    const billableMileage: {
+      id: number;
+      tripDate: string;
+      fromPlace: string;
+      toPlace: string;
+      miles: number;
+      amountPence: number;
+      purpose: string;
+    }[] = [];
+    const mileageTotalMiles = 0;
+    const mileageTotalPence = 0;
+    // PR 3 will add billable_to_client to mileage_trips and populate this
+
+    // Invoice linked to this booking (freelancer's invoice to this employer)
+    const [invoice] = await db
+      .select({
+        id: invoices.id,
+        invoiceNumber: invoices.invoice_number,
+        status: invoices.status,
+        subtotalPence: invoices.subtotal_pence,
+        vatPence: invoices.vat_pence,
+        totalPence: invoices.total_pence,
+        issueDate: invoices.issue_date,
+        dueDate: invoices.due_date,
+        sentAt: invoices.sent_at,
+        paidAt: invoices.paid_at,
+        paidAmountPence: invoices.paid_amount_pence,
+        poNumber: invoices.po_number,
+        pdfKey: invoices.pdf_key,
+        currency: invoices.currency,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.booking_id, bookingId),
+          eq(invoices.freelancer_id, booking.freelancerId),
+          eq(invoices.archived, false)
+        )
+      )
+      .orderBy(desc(invoices.created_at))
+      .limit(1);
+
+    return res.json({
+      bookingId,
+      hours: {
+        entries: hours,
+        summary: hoursSummary,
+      },
+      expenses: {
+        items: billableExpenses,
+        totalPence: expensesTotalPence,
+      },
+      mileage: {
+        items: billableMileage,
+        totalMiles: mileageTotalMiles,
+        totalPence: mileageTotalPence,
+      },
+      invoice: invoice ?? null,
+    });
+  } catch (error) {
+    console.error("getBookingWorkRecord error:", error);
+    return res.status(500).json({ error: "Failed to fetch work record" });
   }
 }

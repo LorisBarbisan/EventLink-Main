@@ -10,6 +10,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { format } from "date-fns";
 import { BriefStatusBadge } from "@/components/fms/BriefStatusBadge";
 import { Ir35StatusBadge } from "@/components/fms/Ir35StatusBadge";
+import { BookingWorkRecord } from "@/components/fms/BookingWorkRecord";
 import { useSearch } from "wouter";
 import { Pencil, Tag, X, Plus, Save } from "lucide-react";
 
@@ -500,6 +501,16 @@ function BookingCard({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Work record — hours, billable expenses, mileage, invoice */}
+      {(booking.status === "briefed" || booking.status === "completed") && (
+        <div className="border-b border-gray-100 px-4 py-3">
+          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-400">
+            Work record
+          </p>
+          <BookingWorkRecord bookingId={booking.id} />
         </div>
       )}
 
