@@ -135,10 +135,13 @@ describe("getBookingWorkRecord", () => {
   });
 
   it("returns 404 when the booking belongs to a different employer", async () => {
-    // Ownership query returns empty — booking not found for this employer
+    // Ownership query returns empty — booking not found for this employer.
+    // 404, not 403: a 403 would confirm the booking exists; absence is the right signal.
     dbResults.push([]);
     const res = await run({ id: "1" }, 99);
     expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.status).not.toHaveBeenCalledWith(403);
+    expect(res.status).not.toHaveBeenCalledWith(500);
   });
 
   it("returns an empty hours block when no earnings entry exists", async () => {
@@ -299,12 +302,13 @@ describe("approveWorkBlock", () => {
   });
 
   it("returns 404 when the booking belongs to a different employer", async () => {
-    // Cross-employer: ownership query returns empty
+    // Cross-employer: ownership query returns empty.
+    // Must be 404 — a 403 would confirm the booking exists; a 500 would hide the bug.
     dbResults.push([]);
     const res = await runApprove("1", "hours", 99);
-    // Must be 404 — a 403 would confirm the booking exists
     expect(res.status).toHaveBeenCalledWith(404);
     expect(res.status).not.toHaveBeenCalledWith(403);
+    expect(res.status).not.toHaveBeenCalledWith(500);
   });
 
   it("returns 400 for an invalid block name", async () => {
@@ -343,11 +347,13 @@ describe("queryWorkBlock", () => {
   });
 
   it("returns 404 when the booking belongs to a different employer", async () => {
-    // Cross-employer: ownership query returns empty — must be 404 not 403
+    // Cross-employer: ownership query returns empty.
+    // Must be 404 — a 403 would confirm the booking exists; a 500 would hide the bug.
     dbResults.push([]);
     const res = await runQuery("1", "hours", "Missing break times", 99);
     expect(res.status).toHaveBeenCalledWith(404);
     expect(res.status).not.toHaveBeenCalledWith(403);
+    expect(res.status).not.toHaveBeenCalledWith(500);
   });
 
   it("returns 400 when note is empty or whitespace", async () => {
