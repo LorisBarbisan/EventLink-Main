@@ -1,0 +1,256 @@
+/**
+ * Public API v1 — machine-to-machine, authenticated by short-lived bearer tokens.
+ *
+ * Authentication: POST /api/api-keys/token to exchange key+secret for a token,
+ * then pass it as "Authorization: Bearer <token>" on every subsequent request.
+ *
+ * Every endpoint enforces two gates:
+ *   1. The key's scope  (what this integration is permitted to request)
+ *   2. The freelancer's grant  (what each person has permitted this company to see)
+ *
+ * Phase 1 — read-only: bookings, crew, availability.
+ * Writes and webhooks are Phase 2 (next epic).
+ */
+
+import { Router } from "express";
+import rateLimit from "express-rate-limit";
+import { authenticateApiToken, requireScope } from "../middleware/api-auth.middleware";
+import { db } from "../config/db";
+import {
+  bookings,
+  jobs,
+  users,
+  saved_freelancers,
+  freelancer_profiles,
+  freelancer_date_availability,
+  freelancer_grants,
+} from "../../../shared/schema";
+import { eq, and, gt, isNull, inArray } from "drizzle-orm";
+
+const router = Router();
+
+// Per-IP rate limit tighter than the global one — 300 req / 15 min per key
+const apiRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  keyGenerator: (req) => String((req as any).companyId ?? req.ip),
+  message: { error: "Rate limit exceeded. Try again in 15 minutes." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+router.use(apiRateLimit);
+router.use(authenticateApiToken);
+
+// ── Helper: resolve granted freelancer ids ────────────────────────────────────
+// Returns the set of freelancer ids that have an active grant to this company.
+// Every endpoint that may return standing freelancer data must intersect with this set.
+async function grantedFreelancerIds(companyId: number): Promise<Set<number>> {
+  const rows = await db
+    .select({ freelancerId: freelancer_grants.freelancer_id })
+    .from(freelancer_grants)
+    .where(and(eq(freelancer_grants.company_id, companyId), isNull(freelancer_grants.revoked_at)));
+  return new Set(rows.map((r) => r.freelancerId));
+}
+
+// ── GET /api/v1/bookings ──────────────────────────────────────────────────────
+// Returns bookings for this company. updated_since (ISO 8601) enables cursoring.
+// Baseline: booking identity is always returned; freelancer personal data
+// requires crew.personal.read scope AND a grant.
+router.get("/bookings", requireScope("bookings.read"), async (req, res) => {
+  try {
+    const companyId = (req as any).companyId as number;
+    const scopes: string[] = (req as any).apiScopes ?? [];
+    const updatedSince = req.query.updated_since as string | undefined;
+
+    const granted = await grantedFreelancerIds(companyId);
+
+    const conditions: ReturnType<typeof eq>[] = [eq(bookings.employerId, companyId)];
+    if (updatedSince) {
+      const since = new Date(updatedSince);
+      if (isNaN(since.getTime())) {
+        return res.status(400).json({ error: "Invalid updated_since date" });
+      }
+      conditions.push(gt(bookings.updatedAt, since));
+    }
+
+    const rows = await db
+      .select({
+        id: bookings.id,
+        status: bookings.status,
+        createdAt: bookings.createdAt,
+        updatedAt: bookings.updatedAt,
+        freelancerId: bookings.freelancerId,
+        jobId: bookings.jobId,
+        agreedRate: bookings.agreedRate,
+        callTime: bookings.callTime,
+        venueAddress: bookings.venueAddress,
+        jobTitle: jobs.title,
+        jobEventDate: jobs.event_date,
+        jobLocation: jobs.location,
+        freelancerFirstName: users.first_name,
+        freelancerLastName: users.last_name,
+        freelancerEmail: users.email,
+      })
+      .from(bookings)
+      .innerJoin(jobs, eq(bookings.jobId, jobs.id))
+      .innerJoin(users, eq(bookings.freelancerId, users.id))
+      .where(and(...conditions));
+
+    const hasPersonal = scopes.includes("crew.personal.read");
+
+    const result = rows.map((row) => {
+      const hasGrant = granted.has(row.freelancerId);
+      return {
+        id: row.id,
+        status: row.status,
+        created_at: row.createdAt,
+        updated_at: row.updatedAt,
+        job: {
+          id: row.jobId,
+          title: row.jobTitle,
+          event_date: row.jobEventDate,
+          location: row.jobLocation,
+        },
+        freelancer: {
+          id: row.freelancerId,
+          first_name: row.freelancerFirstName,
+          last_name: row.freelancerLastName,
+          // Email only if personal scope + grant
+          email: hasPersonal && hasGrant ? row.freelancerEmail : null,
+        },
+        agreed_rate: row.agreedRate,
+        call_time: row.callTime,
+        venue_address: row.venueAddress,
+      };
+    });
+
+    return res.json({
+      data: result,
+      meta: { count: result.length, updated_since: updatedSince ?? null },
+    });
+  } catch (error) {
+    console.error("v1/bookings error:", error);
+    return res.status(500).json({ error: "Failed to fetch bookings" });
+  }
+});
+
+// ── GET /api/v1/crew ──────────────────────────────────────────────────────────
+// Returns saved freelancers for this company.
+// Requires crew.read scope; personal details require crew.personal.read + grant.
+// Soft-deleted (removed_at IS NOT NULL) are included so cursors can detect removal.
+router.get("/crew", requireScope("crew.read"), async (req, res) => {
+  try {
+    const companyId = (req as any).companyId as number;
+    const scopes: string[] = (req as any).apiScopes ?? [];
+    const updatedSince = req.query.updated_since as string | undefined;
+
+    const granted = await grantedFreelancerIds(companyId);
+
+    const conditions: ReturnType<typeof eq>[] = [eq(saved_freelancers.recruiter_id, companyId)];
+    if (updatedSince) {
+      const since = new Date(updatedSince);
+      if (isNaN(since.getTime())) {
+        return res.status(400).json({ error: "Invalid updated_since date" });
+      }
+      conditions.push(gt(saved_freelancers.updated_at, since));
+    }
+
+    const rows = await db
+      .select({
+        id: saved_freelancers.id,
+        freelancerId: saved_freelancers.freelancer_id,
+        createdAt: saved_freelancers.created_at,
+        updatedAt: saved_freelancers.updated_at,
+        removedAt: saved_freelancers.removed_at,
+        firstName: users.first_name,
+        lastName: users.last_name,
+        email: users.email,
+        location: freelancer_profiles.location,
+        bio: freelancer_profiles.bio,
+      })
+      .from(saved_freelancers)
+      .innerJoin(users, eq(saved_freelancers.freelancer_id, users.id))
+      .leftJoin(freelancer_profiles, eq(freelancer_profiles.user_id, users.id))
+      .where(and(...conditions));
+
+    const hasPersonal = scopes.includes("crew.personal.read");
+
+    const result = rows.map((row) => {
+      const hasGrant = granted.has(row.freelancerId);
+      return {
+        id: row.freelancerId,
+        saved_at: row.createdAt,
+        updated_at: row.updatedAt,
+        removed_at: row.removedAt,
+        first_name: row.firstName,
+        last_name: row.lastName,
+        // Personal fields: only if scope + grant
+        email: hasPersonal && hasGrant ? row.email : null,
+        location: hasPersonal && hasGrant ? row.location : null,
+        bio: hasPersonal && hasGrant ? row.bio : null,
+      };
+    });
+
+    return res.json({
+      data: result,
+      meta: { count: result.length, updated_since: updatedSince ?? null },
+    });
+  } catch (error) {
+    console.error("v1/crew error:", error);
+    return res.status(500).json({ error: "Failed to fetch crew" });
+  }
+});
+
+// ── GET /api/v1/availability ──────────────────────────────────────────────────
+// Returns availability for granted freelancers only.
+// Requires availability.read scope.
+router.get("/availability", requireScope("availability.read"), async (req, res) => {
+  try {
+    const companyId = (req as any).companyId as number;
+    const updatedSince = req.query.updated_since as string | undefined;
+
+    const granted = await grantedFreelancerIds(companyId);
+
+    if (granted.size === 0) {
+      return res.json({ data: [], meta: { count: 0, updated_since: updatedSince ?? null } });
+    }
+
+    const conditions: ReturnType<typeof eq>[] = [
+      inArray(freelancer_date_availability.freelancer_id, [...granted]),
+    ];
+
+    if (updatedSince) {
+      const since = new Date(updatedSince);
+      if (isNaN(since.getTime())) {
+        return res.status(400).json({ error: "Invalid updated_since date" });
+      }
+      conditions.push(gt(freelancer_date_availability.updated_at, since));
+    }
+
+    const rows = await db
+      .select({
+        freelancer_id: freelancer_date_availability.freelancer_id,
+        date: freelancer_date_availability.date,
+        status: freelancer_date_availability.status,
+        updated_at: freelancer_date_availability.updated_at,
+      })
+      .from(freelancer_date_availability)
+      .where(and(...conditions));
+
+    return res.json({
+      data: rows.map((r) => ({
+        freelancer_id: r.freelancer_id,
+        date: r.date,
+        status: r.status,
+        updated_at: r.updated_at,
+      })),
+      meta: { count: rows.length, updated_since: updatedSince ?? null },
+    });
+  } catch (error) {
+    console.error("v1/availability error:", error);
+    return res.status(500).json({ error: "Failed to fetch availability" });
+  }
+});
+
+export default router;
