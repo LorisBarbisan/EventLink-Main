@@ -94,7 +94,7 @@ export default function HowItWorks() {
                       specialties.
                     </p>
                     <a
-                      href="https://youtu.be/-V_xTPkC8UA"
+                      href="https://youtu.be/thVpf05C9Sc"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="mt-2 self-start text-sm text-blue-600 underline hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
