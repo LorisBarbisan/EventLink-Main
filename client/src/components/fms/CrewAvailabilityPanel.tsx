@@ -11,9 +11,20 @@ import {
 import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { Bell } from "lucide-react";
+import { Bell, Search, Users } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useState, useMemo, useEffect } from "react";
 
 type Status = "available" | "tentative" | "unavailable";
 
@@ -24,6 +35,13 @@ interface CrewRow {
   status: Status;
   note: string | null;
   freelancer_name: string;
+  profile_photo_url: string | null;
+}
+
+interface SavedFreelancer {
+  user_id: number;
+  first_name: string | null;
+  last_name: string | null;
   profile_photo_url: string | null;
 }
 
@@ -39,22 +57,69 @@ export function CrewAvailabilityPanel() {
   const from = format(today, "yyyy-MM-dd");
   const to = format(addDays(today, 83), "yyyy-MM-dd");
 
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+
   const { data: rows = [], isLoading } = useQuery<CrewRow[]>({
     queryKey: ["/api/availability/crew", from, to],
     queryFn: () => apiRequest(`/api/availability/crew?from=${from}&to=${to}`),
     staleTime: 60_000,
   });
 
+  const { data: savedCrew = [] } = useQuery<SavedFreelancer[]>({
+    queryKey: ["/api/my-crew", "saved"],
+    queryFn: () => apiRequest("/api/my-crew?tab=saved"),
+    staleTime: 60_000,
+    enabled: dialogOpen,
+  });
+
+  const filteredCrew = useMemo(() => {
+    const q = search.toLowerCase();
+    return savedCrew.filter((f) => {
+      const name = `${f.first_name ?? ""} ${f.last_name ?? ""}`.toLowerCase();
+      return name.includes(q);
+    });
+  }, [savedCrew, search]);
+
+  // Pre-select all when crew data loads after the dialog opens
+  useEffect(() => {
+    if (dialogOpen && savedCrew.length > 0 && selected.size === 0) {
+      setSelected(new Set(savedCrew.map((f) => f.user_id)));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dialogOpen, savedCrew]);
+
+  function toggleAll() {
+    if (selected.size === filteredCrew.length && filteredCrew.length > 0) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(filteredCrew.map((f) => f.user_id)));
+    }
+  }
+
+  function openDialog() {
+    setSearch("");
+    setSelected(new Set());
+    setDialogOpen(true);
+  }
+
   const inviteMutation = useMutation({
-    mutationFn: () => apiRequest("/api/availability/invite", { method: "POST", body: "{}" }),
+    mutationFn: (freelancerIds: number[]) =>
+      apiRequest("/api/availability/invite", {
+        method: "POST",
+        body: JSON.stringify({ freelancerIds }),
+      }),
     onSuccess: (data: { sent: number }) => {
+      setDialogOpen(false);
       toast({
-        title: "Invitations sent",
-        description: `${data.sent} crew member${data.sent !== 1 ? "s" : ""} notified.`,
+        title: "Bulk invitations sent",
+        description: `${data.sent} crew member${data.sent !== 1 ? "s" : ""} asked to mark their availability.`,
       });
     },
-    onError: () => {
-      toast({ title: "Failed to send invites", variant: "destructive" });
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Failed to send invites";
+      toast({ title: msg, variant: "destructive" });
     },
   });
 
@@ -104,17 +169,111 @@ export function CrewAvailabilityPanel() {
               Availability your saved crew have marked for the next 8 weeks
             </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2"
-            onClick={() => inviteMutation.mutate()}
-            disabled={inviteMutation.isPending}
-          >
+          <Button variant="outline" size="sm" className="gap-2" onClick={openDialog}>
             <Bell className="h-4 w-4" />
-            Invite Crew
+            Send Availability Requests
           </Button>
         </div>
+
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Users className="h-5 w-5" />
+                Send Bulk Availability Requests
+              </DialogTitle>
+              <DialogDescription>
+                Select which saved crew members to ask. Each person will get a notification asking
+                them to mark their availability in EventLink.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Search crew…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+
+              {savedCrew.length === 0 ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">
+                  No saved crew members yet.
+                </p>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 border-b pb-2">
+                    <Checkbox
+                      id="select-all"
+                      checked={filteredCrew.length > 0 && selected.size === filteredCrew.length}
+                      onCheckedChange={toggleAll}
+                    />
+                    <label
+                      htmlFor="select-all"
+                      className="cursor-pointer select-none text-sm font-medium"
+                    >
+                      {selected.size === filteredCrew.length && filteredCrew.length > 0
+                        ? "Deselect all"
+                        : `Select all (${filteredCrew.length})`}
+                    </label>
+                  </div>
+
+                  <div className="max-h-60 space-y-1 overflow-y-auto">
+                    {filteredCrew.map((f) => {
+                      const name =
+                        [f.first_name, f.last_name].filter(Boolean).join(" ") || "Unknown";
+                      return (
+                        <div
+                          key={f.user_id}
+                          className="flex items-center gap-3 rounded-md px-1 py-1.5 hover:bg-muted/50"
+                        >
+                          <Checkbox
+                            id={`crew-${f.user_id}`}
+                            checked={selected.has(f.user_id)}
+                            onCheckedChange={(checked) => {
+                              const next = new Set(selected);
+                              if (checked) next.add(f.user_id);
+                              else next.delete(f.user_id);
+                              setSelected(next);
+                            }}
+                          />
+                          <label
+                            htmlFor={`crew-${f.user_id}`}
+                            className="flex-1 cursor-pointer select-none text-sm"
+                          >
+                            {name}
+                          </label>
+                        </div>
+                      );
+                    })}
+                    {filteredCrew.length === 0 && (
+                      <p className="py-2 text-center text-sm text-muted-foreground">No results</p>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={selected.size === 0 || inviteMutation.isPending}
+                onClick={() => inviteMutation.mutate(Array.from(selected))}
+                className="gap-2"
+              >
+                <Bell className="h-4 w-4" />
+                {inviteMutation.isPending
+                  ? "Sending…"
+                  : `Send to ${selected.size} member${selected.size !== 1 ? "s" : ""}`}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {freelancers.length === 0 ? (
           <div className="rounded-lg border border-dashed p-8 text-center">
