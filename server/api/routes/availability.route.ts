@@ -78,7 +78,7 @@ router.post("/invite", authenticateJWT, async (req, res) => {
           title: "Availability Request",
           message: `${user.first_name ?? "An employer"} has invited you to mark your availability in EventLink FMS.`,
           is_read: false,
-          action_url: "/dashboard?tab=availability",
+          action_url: "/dashboard?tab=calendar",
         })
       )
     );
