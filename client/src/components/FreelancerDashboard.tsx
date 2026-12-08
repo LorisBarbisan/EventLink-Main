@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 
 import MyPostedJobs from "@/pages/freelancer/MyPostedJobs";
+import { MyAvailabilityPanel } from "@/components/fms/MyAvailabilityPanel";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useBadgeCounts } from "@/hooks/useBadgeCounts";
@@ -765,6 +766,11 @@ export default function SimplifiedFreelancerDashboard() {
       shown: true,
       help: "dashboard.tab.freelancerPostedJobs",
     },
+    {
+      id: "availability",
+      label: "My Availability",
+      shown: true,
+    },
   ];
 
   return (
@@ -937,6 +943,7 @@ export default function SimplifiedFreelancerDashboard() {
               </SelectItem>
               <SelectItem value="references">References</SelectItem>
               <SelectItem value="posted-jobs">My Jobs</SelectItem>
+              <SelectItem value="availability">My Availability</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -1212,6 +1219,18 @@ export default function SimplifiedFreelancerDashboard() {
         {/* Post a Job Tab */}
         <TabsContent value="posted-jobs">
           <MyPostedJobs />
+        </TabsContent>
+
+        {/* Availability Tab */}
+        <TabsContent value="availability" className="space-y-6">
+          <div>
+            <h2 className="text-2xl font-bold">My Availability</h2>
+            <p className="text-muted-foreground">
+              Let employers see when you&apos;re free. Click a day to cycle through Available,
+              Tentative, and Unavailable.
+            </p>
+          </div>
+          <MyAvailabilityPanel />
         </TabsContent>
       </Tabs>
 
