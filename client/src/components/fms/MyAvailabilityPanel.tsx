@@ -11,6 +11,7 @@ import {
 import { apiRequest } from "@/lib/queryClient";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useFreelancerJobs } from "@/hooks/useFreelancerJobs";
 
 type Status = "available" | "tentative" | "unavailable";
 
@@ -46,12 +47,24 @@ export function MyAvailabilityPanel() {
     staleTime: 30_000,
   });
 
+  const { data: freelancerJobs = [] } = useFreelancerJobs();
+
+  // Build a map of job-blocked dates → job title
+  // Only upcoming/enquiry jobs (not cancelled/paid) block dates
+  const jobByDate = new Map<string, string>();
+  for (const fj of freelancerJobs) {
+    if (fj.phase === "cancelled" || fj.phase === "paid") continue;
+    const date = fj.job.eventDate ?? fj.booking.entry_work_date;
+    if (!date) continue;
+    jobByDate.set(date, fj.job.title ?? "Job");
+  }
+
   const byDate = Object.fromEntries(rows.map((r) => [r.date, r]));
 
   const mutation = useMutation({
     mutationFn: ({ date, status }: { date: string; status: Status | null }) => {
       if (status === null) {
-        // No DELETE endpoint yet — set to a no-op by re-querying; skip server call
+        // No DELETE endpoint yet — skip server call
         return Promise.resolve();
       }
       return apiRequest("/api/availability/my", {
@@ -82,7 +95,7 @@ export function MyAvailabilityPanel() {
   return (
     <TooltipProvider delayDuration={200}>
       <div className="space-y-3">
-        <div className="flex items-center gap-4 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">My Availability</span>
           <span className="flex items-center gap-1">
             <span className="inline-block h-3 w-3 rounded-sm bg-green-500" /> Available
@@ -92,6 +105,9 @@ export function MyAvailabilityPanel() {
           </span>
           <span className="flex items-center gap-1">
             <span className="inline-block h-3 w-3 rounded-sm bg-red-500" /> Unavailable
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-3 w-3 rounded-sm bg-red-800" /> Job booked
           </span>
           <span className="ml-auto text-[11px]">Click a day to cycle status</span>
         </div>
@@ -108,7 +124,11 @@ export function MyAvailabilityPanel() {
             <div key={wi} className="grid grid-cols-7 gap-1">
               {week.map((day) => {
                 const dateStr = format(day, "yyyy-MM-dd");
-                const status = byDate[dateStr]?.status ?? null;
+                const manualStatus = byDate[dateStr]?.status ?? null;
+                const jobTitle = jobByDate.get(dateStr);
+                // Job blocks the day only when there's no manual entry
+                const isJobBlocked = !manualStatus && !!jobTitle;
+                const status = manualStatus;
                 const isPast = day < today;
                 return (
                   <Tooltip key={dateStr}>
@@ -119,16 +139,25 @@ export function MyAvailabilityPanel() {
                         className={cn(
                           "h-8 w-full rounded-sm text-[10px] font-medium transition-colors",
                           isPast && "cursor-default opacity-30",
-                          !isPast && status === null && "bg-muted hover:bg-muted-foreground/20",
+                          !isPast &&
+                            !status &&
+                            !isJobBlocked &&
+                            "bg-muted hover:bg-muted-foreground/20",
+                          !isPast && isJobBlocked && "bg-red-800 text-white hover:bg-red-900",
                           !isPast && status && STATUS_COLOR[status],
-                          status && "text-white"
+                          (status || isJobBlocked) && "text-white"
                         )}
                       >
                         {format(day, "d")}
                       </button>
                     </TooltipTrigger>
                     <TooltipContent side="top" className="text-xs">
-                      {format(day, "EEE d MMM")} — {status ? STATUS_LABEL[status] : "Not set"}
+                      {format(day, "EEE d MMM")} —{" "}
+                      {isJobBlocked
+                        ? `Job booked: ${jobTitle}`
+                        : status
+                          ? STATUS_LABEL[status]
+                          : "Not set"}
                     </TooltipContent>
                   </Tooltip>
                 );
