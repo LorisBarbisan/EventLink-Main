@@ -767,8 +767,8 @@ export default function SimplifiedFreelancerDashboard() {
       help: "dashboard.tab.freelancerPostedJobs",
     },
     {
-      id: "availability",
-      label: "My Availability",
+      id: "calendar",
+      label: "Calendar",
       shown: true,
     },
   ];
@@ -943,7 +943,7 @@ export default function SimplifiedFreelancerDashboard() {
               </SelectItem>
               <SelectItem value="references">References</SelectItem>
               <SelectItem value="posted-jobs">My Jobs</SelectItem>
-              <SelectItem value="availability">My Availability</SelectItem>
+              <SelectItem value="calendar">Calendar</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -1221,10 +1221,10 @@ export default function SimplifiedFreelancerDashboard() {
           <MyPostedJobs />
         </TabsContent>
 
-        {/* Availability Tab */}
-        <TabsContent value="availability" className="space-y-6">
+        {/* Calendar / Availability Tab */}
+        <TabsContent value="calendar" className="space-y-6">
           <div>
-            <h2 className="text-2xl font-bold">My Availability</h2>
+            <h2 className="text-2xl font-bold">My Calendar</h2>
             <p className="text-muted-foreground">
               Let employers see when you&apos;re free. Click a day to cycle through Available,
               Tentative, and Unavailable.
