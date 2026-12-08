@@ -32,6 +32,7 @@ import { registerSeoRoutes } from "./api/routes/seo.route.js";
 import { registerSavedFreelancerRoutes } from "./api/routes/saved-freelancers.route.js";
 import referenceRouter from "./api/routes/reference.route.js";
 import bookingRouter from "./api/routes/booking.route.js";
+import availabilityRouter from "./api/routes/availability.route.js";
 import teamRouter from "./api/routes/team.route.js";
 import apiKeyRouter from "./api/routes/api-key.route.js";
 import v1Router from "./api/routes/v1.route.js";
@@ -221,6 +222,7 @@ export async function registerRoutes(
   registerSavedFreelancerRoutes(app);
   app.use("/api/references", referenceRouter);
   app.use("/api/bookings", bookingRouter);
+  app.use("/api/availability", availabilityRouter);
   app.use("/api/team", teamRouter);
   app.use("/api/api-keys", apiKeyRouter);
   app.use("/api/grants", grantRouter);
