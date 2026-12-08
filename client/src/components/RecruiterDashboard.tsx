@@ -32,7 +32,6 @@ import { TeamManagementPanel } from "./fms/TeamManagementPanel";
 import { BookingCalendar } from "./fms/BookingCalendar";
 import { CompanyProfilePanel } from "./fms/CompanyProfilePanel";
 import { ApiKeysPanel } from "./fms/ApiKeysPanel";
-import { CrewAvailabilityPanel } from "./fms/CrewAvailabilityPanel";
 import { ExportButton } from "./fms/ExportButton";
 import { ManualToggle } from "@/help/ManualPane";
 import { manualStore } from "@/help/manualStore";
@@ -1801,9 +1800,6 @@ export default function SimplifiedRecruiterDashboard() {
                     setCalendarJobDialogOpen(true);
                   }}
                 />
-                <div className="border-t pt-6">
-                  <CrewAvailabilityPanel />
-                </div>
               </TabsContent>
 
               {/* IR35 Tab */}
@@ -1959,9 +1955,6 @@ export default function SimplifiedRecruiterDashboard() {
                               setCalendarJobDialogOpen(true);
                             }}
                           />
-                          <div className="border-t pt-6">
-                            <CrewAvailabilityPanel />
-                          </div>
                         </div>
                       )}
                       {activeFmsSection === "bookings" && (

@@ -3,9 +3,10 @@ import { format, parse, startOfWeek, getDay } from "date-fns";
 import { enGB } from "date-fns/locale";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { Check, ChevronDown, Loader2, Users } from "lucide-react";
+import { Bell, Check, ChevronDown, Loader2, Users } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -75,11 +76,31 @@ interface BookingCalendarProps {
 
 export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+  const { toast } = useToast();
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [cancelBooking, setCancelBooking] = useState<any>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [selectedCrewIds, setSelectedCrewIds] = useState<number[]>([]);
+  const [nudgedIds, setNudgedIds] = useState<Set<number>>(new Set());
+
+  const nudgeMutation = useMutation({
+    mutationFn: (freelancerId: number) =>
+      apiRequest("/api/availability/invite", {
+        method: "POST",
+        body: JSON.stringify({ freelancerIds: [freelancerId] }),
+      }),
+    onSuccess: (_data, freelancerId) => {
+      setNudgedIds((prev) => new Set(prev).add(freelancerId));
+      toast({
+        title: "Reminder sent",
+        description: "They'll receive a notification to fill in their availability.",
+      });
+    },
+    onError: () => {
+      toast({ title: "Failed to send reminder", variant: "destructive" });
+    },
+  });
 
   const { data: calendarData = [], isLoading } = useQuery({
     queryKey: ["/api/bookings/calendar"],
@@ -147,6 +168,11 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
       colour: STATUS_COLOURS[item.status] ?? "#6B7280",
     };
   });
+
+  // Set of crew IDs that have at least one availability row loaded
+  const crewIdsWithAvailability = new Set(
+    (crewAvailability as any[]).map((r) => r.freelancerId ?? r.freelancer_id)
+  );
 
   // Build a stable colour map so each selected crew member keeps their colour
   const crewColourMap = Object.fromEntries(
@@ -279,6 +305,19 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
                       }}
                     />
                     <span className="flex-1 truncate text-xs">{name}</span>
+                    {selected && !crewIdsWithAvailability.has(id) && (
+                      <button
+                        title={nudgedIds.has(id) ? "Reminder sent" : "Ask to fill in availability"}
+                        disabled={nudgedIds.has(id) || nudgeMutation.isPending}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!nudgedIds.has(id)) nudgeMutation.mutate(id);
+                        }}
+                        className="ml-auto shrink-0 rounded p-0.5 text-amber-500 hover:bg-amber-50 disabled:opacity-40 dark:hover:bg-amber-950"
+                      >
+                        <Bell className="h-3 w-3" />
+                      </button>
+                    )}
                     {selected && <Check className="h-3 w-3 shrink-0 text-primary" />}
                   </DropdownMenuItem>
                 );
