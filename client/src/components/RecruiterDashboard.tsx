@@ -165,11 +165,14 @@ export default function SimplifiedRecruiterDashboard() {
         const FMS_SECTION_IDS_DIRECT = ["calendar", "bookings", "availability", "history", "ir35"];
         // Legacy profile/billing/team → route into company tab
         const COMPANY_ALIASES = ["profile", "billing", "team"];
+        // Legacy section redirects (availability → calendar)
+        const FMS_REDIRECTS: Record<string, string> = { availability: "calendar" };
 
         if (FMS_SECTION_IDS_DIRECT.includes(tabParam)) {
-          setActiveFmsSection(tabParam);
+          const resolved = FMS_REDIRECTS[tabParam] ?? tabParam;
+          setActiveFmsSection(resolved);
           try {
-            sessionStorage.setItem("recruiter_fms_section", tabParam);
+            sessionStorage.setItem("recruiter_fms_section", resolved);
           } catch {
             /* noop */
           }
@@ -183,11 +186,12 @@ export default function SimplifiedRecruiterDashboard() {
 
       // Handle ?section= param (for fms rail deep links)
       const sectionParam = urlParams.get("section");
+      const FMS_SECTION_REDIRECTS: Record<string, string> = { availability: "calendar" };
       if (
         sectionParam &&
         ["calendar", "bookings", "availability", "history", "ir35"].includes(sectionParam)
       ) {
-        setActiveFmsSection(sectionParam);
+        setActiveFmsSection(FMS_SECTION_REDIRECTS[sectionParam] ?? sectionParam);
         try {
           sessionStorage.setItem("recruiter_fms_section", sectionParam);
         } catch {
@@ -1789,7 +1793,7 @@ export default function SimplifiedRecruiterDashboard() {
               </TabsContent>
 
               {/* Calendar Tab */}
-              <TabsContent value="calendar">
+              <TabsContent value="calendar" className="space-y-8">
                 <BookingCalendar
                   onDateClick={(date) => {
                     sessionStorage.removeItem("job_new");
@@ -1797,19 +1801,9 @@ export default function SimplifiedRecruiterDashboard() {
                     setCalendarJobDialogOpen(true);
                   }}
                 />
-              </TabsContent>
-
-              {/* Availability Tab */}
-              <TabsContent value="availability" className="space-y-6">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <h2 className="text-2xl font-bold">Availability Enquiries</h2>
-                    <p className="text-muted-foreground">
-                      Check freelancer availability before confirming a booking
-                    </p>
-                  </div>
+                <div className="border-t pt-6">
+                  <CrewAvailabilityPanel />
                 </div>
-                <CrewAvailabilityPanel />
               </TabsContent>
 
               {/* IR35 Tab */}
@@ -1890,9 +1884,7 @@ export default function SimplifiedRecruiterDashboard() {
                           { group: null, items: fmsSections.filter((s) => s.id === "calendar") },
                           {
                             group: "Schedule",
-                            items: fmsSections.filter((s) =>
-                              ["bookings", "availability"].includes(s.id)
-                            ),
+                            items: fmsSections.filter((s) => s.id === "bookings"),
                           },
                           { group: "People", items: fmsSections.filter((s) => s.id === "history") },
                           {
@@ -1959,29 +1951,23 @@ export default function SimplifiedRecruiterDashboard() {
                     {/* Section content */}
                     <div id="fms-content" tabIndex={-1} className="min-w-0 outline-none">
                       {activeFmsSection === "calendar" && (
-                        <BookingCalendar
-                          onDateClick={(date) => {
-                            sessionStorage.removeItem("job_new");
-                            setCalendarJobDate(date);
-                            setCalendarJobDialogOpen(true);
-                          }}
-                        />
+                        <div className="space-y-8">
+                          <BookingCalendar
+                            onDateClick={(date) => {
+                              sessionStorage.removeItem("job_new");
+                              setCalendarJobDate(date);
+                              setCalendarJobDialogOpen(true);
+                            }}
+                          />
+                          <div className="border-t pt-6">
+                            <CrewAvailabilityPanel />
+                          </div>
+                        </div>
                       )}
                       {activeFmsSection === "bookings" && (
                         <div className="space-y-6">
                           <h2 className="text-2xl font-bold">Bookings</h2>
                           <MyBookings />
-                        </div>
-                      )}
-                      {activeFmsSection === "availability" && (
-                        <div className="space-y-6">
-                          <div>
-                            <h2 className="text-2xl font-bold">Availability Enquiries</h2>
-                            <p className="text-muted-foreground">
-                              Check freelancer availability before confirming a booking
-                            </p>
-                          </div>
-                          <CrewAvailabilityPanel />
                         </div>
                       )}
                       {activeFmsSection === "history" && (

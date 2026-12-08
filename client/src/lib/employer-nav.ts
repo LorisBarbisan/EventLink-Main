@@ -5,7 +5,6 @@ import {
   Clock,
   MessageSquare,
   Scale,
-  Send,
   Users,
   Building2,
 } from "lucide-react";
@@ -84,13 +83,6 @@ export const EMPLOYER_DESTINATIONS: EmployerDestination[] = [
     help: "fms.section.bookings",
   },
   {
-    id: "availability",
-    label: "Availability",
-    icon: Send,
-    tier: "pro",
-    help: "fms.section.availability",
-  },
-  {
     id: "history",
     label: "History Pool",
     icon: Clock,
@@ -117,10 +109,19 @@ export const EMPLOYER_DESTINATIONS: EmployerDestination[] = [
 export const TOP_LEVEL_IDS = ["jobs", "applications", "messages", "crew", "company", "fms"];
 
 /** FMS section destinations (rail) */
-export const FMS_SECTION_IDS = ["calendar", "bookings", "availability", "history", "ir35", "team"];
+export const FMS_SECTION_IDS = ["calendar", "bookings", "history", "ir35", "team"];
 
-/** All valid tab/section ids for URL guard */
-export const ALL_VALID_IDS = [...TOP_LEVEL_IDS, ...FMS_SECTION_IDS];
+/** Legacy section ids that redirect to their canonical destination */
+export const FMS_SECTION_REDIRECTS: Record<string, string> = {
+  availability: "calendar",
+};
+
+/** All valid tab/section ids for URL guard (includes legacy redirect ids) */
+export const ALL_VALID_IDS = [
+  ...TOP_LEVEL_IDS,
+  ...FMS_SECTION_IDS,
+  ...Object.keys(FMS_SECTION_REDIRECTS),
+];
 
 export function isValidEmployerTab(id: string | null | undefined): boolean {
   return !!id && ALL_VALID_IDS.includes(id);

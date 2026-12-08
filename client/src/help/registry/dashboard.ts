@@ -81,7 +81,6 @@ const entries: HelpEntry[] = [
       seeAlso: [
         "fms.section.calendar",
         "fms.section.bookings",
-        "fms.section.availability",
         "fms.section.history",
         "fms.section.ir35",
       ],
@@ -132,7 +131,7 @@ const entries: HelpEntry[] = [
         "Send an availability enquiry to any saved crew member (FMS).",
         "Remove a freelancer from My Crew without affecting any existing bookings.",
       ],
-      seeAlso: ["fms.section.availability"],
+      seeAlso: ["fms.section.calendar"],
     },
   },
   {

@@ -25,7 +25,8 @@ const entries: HelpEntry[] = [
       canDo: [
         "Post a new job for a specific date by clicking that date on the calendar.",
         "Drill into a booking to cancel, edit, or send a brief.",
-        "Overlay crew availability to spot conflicts before confirming.",
+        "See crew availability alongside your jobs to spot conflicts before confirming.",
+        "Ask crew to mark their availability using the button below the grid.",
       ],
       cannotDo: ["Edit a job's date by dragging — use the job form to change the event date."],
     },
@@ -52,31 +53,6 @@ const entries: HelpEntry[] = [
         "Export the full table to CSV for payroll or reporting.",
         "Cancel a booking from the row detail panel.",
       ],
-    },
-  },
-  {
-    key: "fms.section.availability",
-    scope: "feature",
-    title: "Availability Enquiries",
-    body: "Check whether your crew are free before committing to a booking.",
-    audience: ["recruiter", "admin"],
-    priority: 7,
-    oncePerUser: true,
-    minVisits: 2,
-    maxVisits: 10,
-    version: 1,
-    detail: {
-      manualOrder: 0,
-      paragraphs: [
-        "Send an availability enquiry to one or more crew members for a given date and job. They reply Yes or No on their dashboard without you needing to call or message each one.",
-        "Once you have responses, turn a Yes into a booking in one click. Unanswered enquiries expire after 48 hours.",
-      ],
-      canDo: [
-        "Send enquiries to any freelancer in My Crew.",
-        "Convert a positive response into a confirmed booking immediately.",
-        "Archive or delete an enquiry once it has served its purpose.",
-      ],
-      cannotDo: ["Send enquiries to freelancers outside My Crew — save them first."],
     },
   },
   {
