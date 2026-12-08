@@ -29,10 +29,11 @@ interface BookingRow {
     ir35Status: Ir35Status | null;
     ir35Notes: string | null;
   };
-  freelancerFirstName: string | null;
-  freelancerLastName: string | null;
-  freelancerTitle: string | null;
-  jobTitle: string | null;
+  job: { title: string | null } | null;
+  freelancer: {
+    firstName: string | null;
+    lastName: string | null;
+  } | null;
 }
 
 interface RowState {
@@ -55,9 +56,9 @@ export function Ir35BookingTable() {
   const [rowState, setRowState] = useState<Record<number, RowState>>({});
 
   const { data: allBookings = [], isLoading } = useQuery<BookingRow[]>({
-    queryKey: ["/api/bookings/calendar"],
-    queryFn: () => apiRequest("/api/bookings/calendar"),
-    select: (data) => data.filter((r: BookingRow) => ACTIVE_STATUSES.has(r.booking.status)),
+    queryKey: ["/api/bookings/employer"],
+    queryFn: () => apiRequest("/api/bookings/employer"),
+    select: (data: BookingRow[]) => data.filter((r) => ACTIVE_STATUSES.has(r.booking.status)),
   });
 
   const getRow = (b: BookingRow): RowState =>
@@ -97,7 +98,7 @@ export function Ir35BookingTable() {
       }),
     onSuccess: (_, vars) => {
       toast({ title: "IR35 status saved" });
-      queryClient.invalidateQueries({ queryKey: ["/api/bookings/calendar"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/employer"] });
       setRowState((prev) => ({
         ...prev,
         [vars.bookingId]: { ...prev[vars.bookingId], dirty: false, saved: true },
@@ -169,10 +170,11 @@ export function Ir35BookingTable() {
                     : "—"}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 font-medium text-gray-900">
-                  {`${row.freelancerFirstName ?? ""} ${row.freelancerLastName ?? ""}`.trim() || "—"}
+                  {`${row.freelancer?.firstName ?? ""} ${row.freelancer?.lastName ?? ""}`.trim() ||
+                    "—"}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-gray-600">
-                  {row.freelancerTitle ?? row.jobTitle ?? "—"}
+                  {row.job?.title ?? "—"}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3">
                   {statusCfg && (
