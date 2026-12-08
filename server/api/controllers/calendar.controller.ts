@@ -1,7 +1,12 @@
 import type { Request, Response } from "express";
 import { db } from "../config/db";
-import { bookings, calendar_connections, freelancer_date_availability } from "@shared/schema";
-import { and, eq, gte, isNotNull, lte, ne } from "drizzle-orm";
+import {
+  bookings,
+  calendar_connections,
+  earnings_entries,
+  freelancer_date_availability,
+} from "@shared/schema";
+import { and, eq, gte, isNull, lte, ne } from "drizzle-orm";
 import { createOAuthState, verifyOAuthState } from "../lib/oauth-state";
 import {
   getGoogleAuthUrl,
@@ -191,22 +196,37 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
         .from(freelancer_date_availability)
         .where(eq(freelancer_date_availability.freelancer_id, userId)));
 
-  // Merge booking dates as synthetic "unavailable" where no manual entry exists
+  // Merge job dates (Books entries + EventLink bookings) as synthetic "unavailable"
   if (from && to) {
     const manualDates = new Set(rows.map((r) => r.date));
-    const booked = await db
+
+    // Books earnings entries (the primary source for the calendar)
+    const gigDates = await db
+      .select({ date: earnings_entries.work_date })
+      .from(earnings_entries)
+      .where(
+        and(
+          eq(earnings_entries.freelancer_id, userId),
+          isNull(earnings_entries.archived_at),
+          gte(earnings_entries.work_date, from),
+          lte(earnings_entries.work_date, to)
+        )
+      );
+
+    // EventLink FMS bookings
+    const bookingDates = await db
       .select({ date: bookings.eventDate })
       .from(bookings)
       .where(
         and(
           eq(bookings.freelancerId, userId),
           ne(bookings.status, "cancelled"),
-          isNotNull(bookings.eventDate),
           gte(bookings.eventDate, from),
           lte(bookings.eventDate, to)
         )
       );
-    for (const { date } of booked) {
+
+    for (const { date } of [...gigDates, ...bookingDates]) {
       if (date && !manualDates.has(date)) {
         rows.push({
           id: 0,
