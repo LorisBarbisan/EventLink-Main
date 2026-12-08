@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/select";
 
 import MyPostedJobs from "@/pages/freelancer/MyPostedJobs";
-import { MyAvailabilityPanel } from "@/components/fms/MyAvailabilityPanel";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useBadgeCounts } from "@/hooks/useBadgeCounts";
@@ -426,6 +425,15 @@ export default function SimplifiedFreelancerDashboard() {
       : window.location.search.replace(/^\?/, "");
     const urlParams = new URLSearchParams(search);
     const tabParam = urlParams.get("tab");
+    if (tabParam === "calendar") {
+      // Calendar is a shortcut into Books → calendar section
+      try {
+        sessionStorage.setItem("booksTab.section", "calendar");
+      } catch {
+        /* sessionStorage unavailable */
+      }
+      return "books";
+    }
     if (tabParam) return tabParam;
     // Landing on the dashboard opens Books on its Overview, not the last section visited.
     if (!urlParams.get("section")) {
@@ -665,6 +673,21 @@ export default function SimplifiedFreelancerDashboard() {
   });
 
   const handleTabChange = (tab: string) => {
+    // Calendar tab is a shortcut into Books → calendar section
+    if (tab === "calendar") {
+      setActiveTab("books");
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", "books");
+      url.searchParams.set("section", "calendar");
+      window.history.pushState({}, "", url.toString());
+      try {
+        sessionStorage.setItem("booksTab.section", "calendar");
+      } catch {
+        /* sessionStorage unavailable */
+      }
+      return;
+    }
+
     setActiveTab(tab);
 
     // Update URL to reflect tab change so polling doesn't revert it
@@ -1219,18 +1242,6 @@ export default function SimplifiedFreelancerDashboard() {
         {/* Post a Job Tab */}
         <TabsContent value="posted-jobs">
           <MyPostedJobs />
-        </TabsContent>
-
-        {/* Calendar / Availability Tab */}
-        <TabsContent value="calendar" className="space-y-6">
-          <div>
-            <h2 className="text-2xl font-bold">My Calendar</h2>
-            <p className="text-muted-foreground">
-              Let employers see when you&apos;re free. Click a day to cycle through Available,
-              Tentative, and Unavailable.
-            </p>
-          </div>
-          <MyAvailabilityPanel />
         </TabsContent>
       </Tabs>
 
