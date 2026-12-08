@@ -113,7 +113,7 @@ export function CrewAvailabilityPanel() {
     onSuccess: (data: { sent: number }) => {
       setDialogOpen(false);
       toast({
-        title: "Bulk invitations sent",
+        title: "Reminders sent",
         description: `${data.sent} crew member${data.sent !== 1 ? "s" : ""} asked to mark their availability.`,
       });
     },
@@ -171,7 +171,7 @@ export function CrewAvailabilityPanel() {
           </div>
           <Button variant="outline" size="sm" className="gap-2" onClick={openDialog}>
             <Bell className="h-4 w-4" />
-            Send Availability Requests
+            Ask crew to mark availability
           </Button>
         </div>
 
@@ -180,11 +180,11 @@ export function CrewAvailabilityPanel() {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Users className="h-5 w-5" />
-                Send Bulk Availability Requests
+                Ask crew to mark their availability
               </DialogTitle>
               <DialogDescription>
-                Select which saved crew members to ask. Each person will get a notification asking
-                them to mark their availability in EventLink.
+                Select which crew members to remind. Each person will get a notification asking them
+                to mark their available and unavailable dates in their calendar.
               </DialogDescription>
             </DialogHeader>
 
