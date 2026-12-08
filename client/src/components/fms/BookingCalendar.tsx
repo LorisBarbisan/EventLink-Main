@@ -236,15 +236,18 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
         {/* Crew overlay selector */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="gap-2 text-xs">
+            <Button
+              size="sm"
+              className="gap-2 border-0 bg-gradient-to-r from-purple-500 to-pink-500 text-xs text-white shadow-md transition-all hover:from-purple-600 hover:to-pink-600"
+            >
               <Users className="h-3.5 w-3.5" />
               Overlay crew
               {selectedCrewIds.length > 0 && (
-                <span className="ml-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                <span className="ml-1 rounded-full bg-white/25 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                   {selectedCrewIds.length}
                 </span>
               )}
-              <ChevronDown className="h-3 w-3 opacity-60" />
+              <ChevronDown className="h-3 w-3 opacity-80" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-h-64 w-56 overflow-y-auto">
