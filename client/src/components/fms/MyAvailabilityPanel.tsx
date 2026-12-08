@@ -11,8 +11,6 @@ import {
 import { apiRequest } from "@/lib/queryClient";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { useFreelancerJobs } from "@/hooks/useFreelancerJobs";
-
 type Status = "available" | "tentative" | "unavailable";
 
 interface AvailabilityRow {
@@ -46,18 +44,6 @@ export function MyAvailabilityPanel() {
     queryFn: () => apiRequest(`/api/availability/my?from=${from}&to=${to}`),
     staleTime: 30_000,
   });
-
-  const { data: freelancerJobs = [] } = useFreelancerJobs();
-
-  // Build a map of job-blocked dates → job title
-  // Only upcoming/enquiry jobs (not cancelled/paid) block dates
-  const jobByDate = new Map<string, string>();
-  for (const fj of freelancerJobs) {
-    if (fj.phase === "cancelled" || fj.phase === "paid") continue;
-    const date = fj.job.eventDate ?? fj.booking.entry_work_date;
-    if (!date) continue;
-    jobByDate.set(date, fj.job.title ?? "Job");
-  }
 
   const byDate = Object.fromEntries(rows.map((r) => [r.date, r]));
 
@@ -124,18 +110,15 @@ export function MyAvailabilityPanel() {
             <div key={wi} className="grid grid-cols-7 gap-1">
               {week.map((day) => {
                 const dateStr = format(day, "yyyy-MM-dd");
-                const manualStatus = byDate[dateStr]?.status ?? null;
-                const jobTitle = jobByDate.get(dateStr);
-                // Job blocks the day only when there's no manual entry
-                const isJobBlocked = !manualStatus && !!jobTitle;
-                const status = manualStatus;
+                const status = byDate[dateStr]?.status ?? null;
+                const isJobBlocked = byDate[dateStr]?.id === 0 && status === "unavailable";
                 const isPast = day < today;
                 return (
                   <Tooltip key={dateStr}>
                     <TooltipTrigger asChild>
                       <button
-                        onClick={() => !isPast && handleClick(dateStr)}
-                        disabled={isPast}
+                        onClick={() => !isPast && !isJobBlocked && handleClick(dateStr)}
+                        disabled={isPast || isJobBlocked}
                         className={cn(
                           "h-8 w-full rounded-sm text-[10px] font-medium transition-colors",
                           isPast && "cursor-default opacity-30",
@@ -153,11 +136,7 @@ export function MyAvailabilityPanel() {
                     </TooltipTrigger>
                     <TooltipContent side="top" className="text-xs">
                       {format(day, "EEE d MMM")} —{" "}
-                      {isJobBlocked
-                        ? `Job booked: ${jobTitle}`
-                        : status
-                          ? STATUS_LABEL[status]
-                          : "Not set"}
+                      {isJobBlocked ? "Job booked" : status ? STATUS_LABEL[status] : "Not set"}
                     </TooltipContent>
                   </Tooltip>
                 );
