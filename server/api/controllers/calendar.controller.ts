@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { db } from "../config/db";
-import { calendar_connections, freelancer_date_availability } from "@shared/schema";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { bookings, calendar_connections, freelancer_date_availability } from "@shared/schema";
+import { and, eq, gte, isNotNull, lte, ne } from "drizzle-orm";
 import { createOAuthState, verifyOAuthState } from "../lib/oauth-state";
 import {
   getGoogleAuthUrl,
@@ -175,11 +175,6 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
 
   const { from, to } = req.query as { from?: string; to?: string };
 
-  const query = db
-    .select()
-    .from(freelancer_date_availability)
-    .where(eq(freelancer_date_availability.freelancer_id, userId));
-
   const rows = await (from && to
     ? db
         .select()
@@ -191,7 +186,40 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
             lte(freelancer_date_availability.date, to)
           )
         )
-    : query);
+    : db
+        .select()
+        .from(freelancer_date_availability)
+        .where(eq(freelancer_date_availability.freelancer_id, userId)));
+
+  // Merge booking dates as synthetic "unavailable" where no manual entry exists
+  if (from && to) {
+    const manualDates = new Set(rows.map((r) => r.date));
+    const booked = await db
+      .select({ date: bookings.eventDate })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.freelancerId, userId),
+          ne(bookings.status, "cancelled"),
+          isNotNull(bookings.eventDate),
+          gte(bookings.eventDate, from),
+          lte(bookings.eventDate, to)
+        )
+      );
+    for (const { date } of booked) {
+      if (date && !manualDates.has(date)) {
+        rows.push({
+          id: 0,
+          freelancer_id: userId,
+          date,
+          status: "unavailable",
+          note: null,
+          updated_at: new Date(0),
+        });
+        manualDates.add(date);
+      }
+    }
+  }
 
   res.json(rows);
 }
