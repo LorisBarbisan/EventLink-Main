@@ -55,14 +55,23 @@ router.get("/crew", authenticateJWT, async (req, res) => {
   }
 });
 
-// Employer: invite all saved freelancers to mark their availability
+// Employer: invite selected (or all) saved freelancers to mark their availability
 router.post("/invite", authenticateJWT, async (req, res) => {
   try {
     const user = (req as any).user;
     if (user.role !== "recruiter") return res.status(403).json({ error: "Recruiters only" });
-    const savedIds = await storage.getSavedFreelancerIds(user.id);
+    const { freelancerIds } = req.body as { freelancerIds?: number[] };
+    let targetIds: number[];
+    if (Array.isArray(freelancerIds) && freelancerIds.length > 0) {
+      // Validate all requested ids are actually saved by this recruiter
+      const savedIds = await storage.getSavedFreelancerIds(user.id);
+      const savedSet = new Set(savedIds);
+      targetIds = freelancerIds.filter((id) => savedSet.has(id));
+    } else {
+      targetIds = await storage.getSavedFreelancerIds(user.id);
+    }
     const results = await Promise.allSettled(
-      savedIds.map((freelancerId) =>
+      targetIds.map((freelancerId) =>
         storage.createNotification({
           user_id: freelancerId,
           type: "system",
