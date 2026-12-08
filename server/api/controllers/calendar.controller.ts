@@ -1,7 +1,13 @@
 import type { Request, Response } from "express";
 import { db } from "../config/db";
-import { calendar_connections, freelancer_date_availability } from "@shared/schema";
-import { and, eq, gte, lte } from "drizzle-orm";
+import {
+  bookings,
+  calendar_connections,
+  earnings_entries,
+  freelancer_date_availability,
+  jobs,
+} from "@shared/schema";
+import { and, eq, gte, isNull, lte, ne } from "drizzle-orm";
 import { createOAuthState, verifyOAuthState } from "../lib/oauth-state";
 import {
   getGoogleAuthUrl,
@@ -175,11 +181,6 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
 
   const { from, to } = req.query as { from?: string; to?: string };
 
-  const query = db
-    .select()
-    .from(freelancer_date_availability)
-    .where(eq(freelancer_date_availability.freelancer_id, userId));
-
   const rows = await (from && to
     ? db
         .select()
@@ -191,7 +192,54 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
             lte(freelancer_date_availability.date, to)
           )
         )
-    : query);
+    : db
+        .select()
+        .from(freelancer_date_availability)
+        .where(eq(freelancer_date_availability.freelancer_id, userId)));
+
+  // Merge job dates (Books entries + EventLink bookings) as synthetic "unavailable"
+  if (from && to) {
+    const manualDates = new Set(rows.map((r) => r.date));
+
+    const gigDates = await db
+      .select({ date: earnings_entries.work_date })
+      .from(earnings_entries)
+      .where(
+        and(
+          eq(earnings_entries.freelancer_id, userId),
+          isNull(earnings_entries.archived_at),
+          gte(earnings_entries.work_date, from),
+          lte(earnings_entries.work_date, to)
+        )
+      );
+
+    const bookingDates = await db
+      .select({ date: jobs.event_date })
+      .from(bookings)
+      .innerJoin(jobs, eq(jobs.id, bookings.jobId))
+      .where(
+        and(
+          eq(bookings.freelancerId, userId),
+          ne(bookings.status, "cancelled"),
+          gte(jobs.event_date, from),
+          lte(jobs.event_date, to)
+        )
+      );
+
+    for (const { date } of [...gigDates, ...bookingDates]) {
+      if (date && !manualDates.has(date)) {
+        rows.push({
+          id: 0,
+          freelancer_id: userId,
+          date,
+          status: "unavailable",
+          note: null,
+          updated_at: new Date(0),
+        });
+        manualDates.add(date);
+      }
+    }
+  }
 
   res.json(rows);
 }
