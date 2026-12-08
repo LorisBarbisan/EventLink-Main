@@ -9394,8 +9394,21 @@ export class DatabaseStorage implements IStorage {
         )
       );
 
-    // Booking dates without a manual entry become synthetic "unavailable" rows
+    // Job dates (Books entries + EventLink bookings) without a manual entry become synthetic "unavailable"
     const manualDates = new Set(manual.map((r) => r.date));
+
+    const gigDates = await db
+      .select({ date: earnings_entries.work_date })
+      .from(earnings_entries)
+      .where(
+        and(
+          eq(earnings_entries.freelancer_id, freelancerId),
+          isNull(earnings_entries.archived_at),
+          gte(earnings_entries.work_date, fromDate),
+          lte(earnings_entries.work_date, toDate)
+        )
+      );
+
     const bookedDates = await db
       .select({ date: bookings.eventDate })
       .from(bookings)
@@ -9409,16 +9422,19 @@ export class DatabaseStorage implements IStorage {
         )
       );
 
-    const synthetic: FreelancerDateAvailability[] = bookedDates
+    const synthetic: FreelancerDateAvailability[] = [...gigDates, ...bookedDates]
       .filter((r) => r.date && !manualDates.has(r.date!))
-      .map((r) => ({
-        id: 0,
-        freelancer_id: freelancerId,
-        date: r.date!,
-        status: "unavailable" as const,
-        note: null,
-        updated_at: new Date(0),
-      }));
+      .map((r) => {
+        manualDates.add(r.date!);
+        return {
+          id: 0,
+          freelancer_id: freelancerId,
+          date: r.date!,
+          status: "unavailable" as const,
+          note: null,
+          updated_at: new Date(0),
+        };
+      });
 
     return [...manual, ...synthetic];
   }
