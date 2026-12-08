@@ -9383,7 +9383,7 @@ export class DatabaseStorage implements IStorage {
     fromDate: string,
     toDate: string
   ): Promise<FreelancerDateAvailability[]> {
-    return db
+    const manual = await db
       .select()
       .from(freelancer_date_availability)
       .where(
@@ -9393,6 +9393,34 @@ export class DatabaseStorage implements IStorage {
           lte(freelancer_date_availability.date, toDate)
         )
       );
+
+    // Booking dates without a manual entry become synthetic "unavailable" rows
+    const manualDates = new Set(manual.map((r) => r.date));
+    const bookedDates = await db
+      .select({ date: bookings.eventDate })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.freelancerId, freelancerId),
+          ne(bookings.status, "cancelled"),
+          isNotNull(bookings.eventDate),
+          gte(bookings.eventDate, fromDate),
+          lte(bookings.eventDate, toDate)
+        )
+      );
+
+    const synthetic: FreelancerDateAvailability[] = bookedDates
+      .filter((r) => r.date && !manualDates.has(r.date!))
+      .map((r) => ({
+        id: 0,
+        freelancer_id: freelancerId,
+        date: r.date!,
+        status: "unavailable" as const,
+        note: null,
+        updated_at: new Date(0),
+      }));
+
+    return [...manual, ...synthetic];
   }
 
   async getCrewAvailability(
@@ -9430,7 +9458,42 @@ export class DatabaseStorage implements IStorage {
           lte(freelancer_date_availability.date, toDate)
         )
       );
-    return rows;
+
+    // Merge in booking dates as synthetic "unavailable" rows
+    const manualKeys = new Set(rows.map((r) => `${r.freelancer_id}:${r.date}`));
+    const bookedRows = await db
+      .select({
+        freelancer_id: bookings.freelancerId,
+        date: bookings.eventDate,
+        freelancer_name: sql<string>`concat(${users.first_name}, ' ', ${users.last_name})`,
+        profile_photo_url: users.profile_photo_url,
+      })
+      .from(bookings)
+      .innerJoin(users, eq(users.id, bookings.freelancerId))
+      .where(
+        and(
+          inArray(bookings.freelancerId, ids),
+          ne(bookings.status, "cancelled"),
+          isNotNull(bookings.eventDate),
+          gte(bookings.eventDate, fromDate),
+          lte(bookings.eventDate, toDate)
+        )
+      );
+
+    const syntheticCrew = bookedRows
+      .filter((r) => r.date && !manualKeys.has(`${r.freelancer_id}:${r.date}`))
+      .map((r) => ({
+        id: 0,
+        freelancer_id: r.freelancer_id!,
+        date: r.date!,
+        status: "unavailable" as const,
+        note: null,
+        updated_at: new Date(0),
+        freelancer_name: r.freelancer_name,
+        profile_photo_url: r.profile_photo_url,
+      }));
+
+    return [...rows, ...syntheticCrew];
   }
 
   // ── Freelancer History Pool ──────────────────────────────────────────────
