@@ -9397,8 +9397,23 @@ export class DatabaseStorage implements IStorage {
     // Job dates (Books entries + EventLink bookings) without a manual entry become synthetic "unavailable"
     const manualDates = new Set(manual.map((r) => r.date));
 
-    const gigDates = await db
-      .select({ date: earnings_entries.work_date })
+    const expandDates = (start: string, end: string | null | undefined): string[] => {
+      if (!end || end <= start) return [start];
+      const dates: string[] = [];
+      const cur = new Date(start + "T00:00:00Z");
+      const last = new Date(end + "T00:00:00Z");
+      while (cur <= last) {
+        const y = cur.getUTCFullYear();
+        const m = String(cur.getUTCMonth() + 1).padStart(2, "0");
+        const d = String(cur.getUTCDate()).padStart(2, "0");
+        dates.push(`${y}-${m}-${d}`);
+        cur.setUTCDate(cur.getUTCDate() + 1);
+      }
+      return dates;
+    };
+
+    const gigs = await db
+      .select({ date: earnings_entries.work_date, endDate: earnings_entries.work_end_date })
       .from(earnings_entries)
       .where(
         and(
@@ -9409,7 +9424,7 @@ export class DatabaseStorage implements IStorage {
         )
       );
 
-    const bookedDates = await db
+    const booked = await db
       .select({ date: bookings.eventDate })
       .from(bookings)
       .where(
@@ -9422,19 +9437,27 @@ export class DatabaseStorage implements IStorage {
         )
       );
 
-    const synthetic: FreelancerDateAvailability[] = [...gigDates, ...bookedDates]
-      .filter((r) => r.date && !manualDates.has(r.date!))
-      .map((r) => {
-        manualDates.add(r.date!);
-        return {
-          id: 0,
-          freelancer_id: freelancerId,
-          date: r.date!,
-          status: "unavailable" as const,
-          note: null,
-          updated_at: new Date(0),
-        };
-      });
+    const synthetic: FreelancerDateAvailability[] = [];
+    const allRanges = [
+      ...gigs,
+      ...booked.map((b) => ({ date: b.date, endDate: null as string | null })),
+    ];
+    for (const { date, endDate } of allRanges) {
+      if (!date) continue;
+      for (const d of expandDates(date, endDate)) {
+        if (!manualDates.has(d)) {
+          synthetic.push({
+            id: 0,
+            freelancer_id: freelancerId,
+            date: d,
+            status: "unavailable" as const,
+            note: null,
+            updated_at: new Date(0),
+          });
+          manualDates.add(d);
+        }
+      }
+    }
 
     return [...manual, ...synthetic];
   }
