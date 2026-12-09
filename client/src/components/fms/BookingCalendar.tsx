@@ -152,9 +152,9 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
     };
   });
 
-  // Set of crew IDs that have at least one availability row loaded
+  // Set of crew user-IDs that have at least one availability row loaded
   const crewIdsWithAvailability = new Set(
-    (crewAvailability as any[]).map((r) => r.freelancerId ?? r.freelancer_id)
+    (crewAvailability as any[]).map((r) => r.freelancer_id as number)
   );
 
   // Build a stable colour map so each selected crew member keeps their colour
@@ -165,10 +165,10 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   const crewOverlayEvents =
     selectedCrewIds.length > 0
       ? (crewAvailability as any[])
-          .filter((row) => selectedCrewIds.includes(row.freelancerId ?? row.freelancer_id))
+          .filter((row) => selectedCrewIds.includes(row.freelancer_id as number))
           .map((row) => {
-            const fid = row.freelancerId ?? row.freelancer_id;
-            const member = (crewList as any[]).find((m) => m.id === fid);
+            const fid = row.freelancer_id as number;
+            const member = (crewList as any[]).find((m) => (m.user_id ?? m.userId) === fid);
             const name = member
               ? `${member.firstName ?? member.first_name ?? ""} ${member.lastName ?? member.last_name ?? ""}`.trim()
               : `Crew #${fid}`;
@@ -264,7 +264,7 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
               <div className="px-3 py-2 text-xs text-muted-foreground">No crew members yet</div>
             ) : (
               (crewList as any[]).map((member: any) => {
-                const id = member.id as number;
+                const id = (member.user_id ?? member.userId ?? member.id) as number;
                 const name =
                   `${member.firstName ?? member.first_name ?? ""} ${member.lastName ?? member.last_name ?? ""}`.trim() ||
                   `#${id}`;
