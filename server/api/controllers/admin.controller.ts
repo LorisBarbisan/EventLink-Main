@@ -11,6 +11,8 @@ import { storage } from "../../storage";
 import { sendContactReplyEmail } from "../utils/emailService";
 import { emailService } from "../utils/emailNotificationService";
 import { resolveBroadcastAudience } from "../services/broadcast-audience.service";
+import { postFeedbackReplyAsMessage } from "../services/feedback-message.service";
+import { SITE_URL } from "../config/site";
 import { db } from "../config/db";
 import { teamMembers, users } from "../../../shared/schema";
 import { eq } from "drizzle-orm";
@@ -79,6 +81,18 @@ export async function addFeedbackResponse(req: Request, res: Response) {
 
     await storage.addAdminResponse(feedbackId, response, (req as any).user!.id);
 
+    // Also post it in Messages, so a signed-in user can answer and the admin
+    // sees their answer in the admin dashboard's Messages tab.
+    const conversationId = await postFeedbackReplyAsMessage({
+      adminId: (req as any).user!.id,
+      feedbackUserId: feedback.user_id,
+      feedbackText: feedback.message,
+      response,
+    });
+    const replyHint = conversationId
+      ? `\n\nTo reply, open Messages in your EventLink dashboard: ${SITE_URL}/dashboard?tab=messages&conversation=${conversationId}`
+      : "";
+
     // Send email notification to user if email is available
     const userEmail = feedback.user_email;
     // If no direct email, try to find linked user
@@ -97,7 +111,7 @@ export async function addFeedbackResponse(req: Request, res: Response) {
         await sendContactReplyEmail(
           emailToSend,
           `Response to your feedback: ${feedback.feedback_type}`,
-          `Hello ${feedback.user_name || "there"},\n\nThank you for your feedback regarding "${feedback.message.substring(0, 50)}${feedback.message.length > 50 ? "..." : ""}".\n\nOur team has reviewed it and here is our response:\n\n${response}\n\nBest regards,\nEventLink Team`
+          `Hello ${feedback.user_name || "there"},\n\nThank you for your feedback regarding "${feedback.message.substring(0, 50)}${feedback.message.length > 50 ? "..." : ""}".\n\nOur team has reviewed it and here is our response:\n\n${response}${replyHint}\n\nBest regards,\nEventLink Team`
         );
         console.log(`✅ Feedback response email sent successfully to ${emailToSend}`);
       } catch (emailError: any) {
@@ -113,7 +127,7 @@ export async function addFeedbackResponse(req: Request, res: Response) {
       );
     }
 
-    res.json({ message: "Admin response added successfully" });
+    res.json({ message: "Admin response added successfully", conversationId });
   } catch (error) {
     console.error("Add feedback response error:", error);
     res.status(500).json({ error: "Internal server error" });
