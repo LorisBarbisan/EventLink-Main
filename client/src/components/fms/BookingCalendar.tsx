@@ -175,9 +175,9 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
               ? `${member.firstName ?? member.first_name ?? ""} ${member.lastName ?? member.last_name ?? ""}`.trim()
               : `Crew #${fid}`;
             const baseColour = crewColourMap[fid] ?? "#7C3AED";
-            // Unavailable/busy days rendered at lower opacity via a muted variant
+            // Available = crew colour, busy = amber, unavailable = vivid red
             const colour =
-              avStatus === "available" ? baseColour : avStatus === "busy" ? "#9CA3AF" : "#EF4444";
+              avStatus === "available" ? baseColour : avStatus === "busy" ? "#F59E0B" : "#DC2626";
             return {
               id: `crew-${fid}-${row.date}`,
               title: name,

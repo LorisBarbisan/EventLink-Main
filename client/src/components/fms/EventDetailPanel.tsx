@@ -1,4 +1,4 @@
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -68,15 +68,15 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
           ? "bg-yellow-100 text-yellow-700 border-yellow-200"
           : "bg-red-100 text-red-700 border-red-200";
     return (
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle className="flex items-center gap-2">
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
               <Users className="h-4 w-4 text-muted-foreground" />
               Crew Availability
-            </SheetTitle>
-          </SheetHeader>
-          <div className="mt-6 space-y-5">
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
             <div>
               <h3 className="text-lg font-semibold leading-tight">
                 {event.title ?? event.resource?.freelancerName ?? "Crew member"}
@@ -95,22 +95,22 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
               <div className="rounded-md bg-muted p-3 text-sm">{event.resource.note}</div>
             )}
           </div>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
     );
   }
 
   if (isJob) {
     return (
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle className="flex items-center gap-2">
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
               <Briefcase className="h-4 w-4 text-muted-foreground" />
               Job Event
-            </SheetTitle>
-          </SheetHeader>
-          <div className="mt-6 space-y-5">
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-5">
             <div>
               <h3 className="text-lg font-semibold leading-tight">{event.title}</h3>
               {event.company_name && (
@@ -218,8 +218,8 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
               </Button>
             </div>
           </div>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
     );
   }
 
@@ -228,15 +228,15 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
 
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle className="flex items-center gap-2">
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
               <User className="h-4 w-4 text-muted-foreground" />
               Booking Details
-            </SheetTitle>
-          </SheetHeader>
-          <div className="mt-6 space-y-5">
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-5">
             <div>
               {freelancerId ? (
                 <button
@@ -381,8 +381,8 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
               )}
             </div>
           </div>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
       <CancelBookingConfirmModal open={cancelOpen} onOpenChange={setCancelOpen} booking={event} />
     </>
   );
