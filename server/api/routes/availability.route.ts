@@ -1,6 +1,7 @@
 import express from "express";
 import { authenticateJWT } from "../middleware/auth.middleware.js";
 import { requireFmsAccess } from "../middleware/subscription.middleware.js";
+import { resolveCompanyId } from "../middleware/team.middleware.js";
 import { storage } from "../../storage.js";
 import { format, addDays } from "date-fns";
 
@@ -43,13 +44,14 @@ router.put("/my", authenticateJWT, async (req, res) => {
 });
 
 // Employer: get crew (saved freelancers) availability
-router.get("/crew", authenticateJWT, requireFmsAccess(), async (req, res) => {
+router.get("/crew", authenticateJWT, resolveCompanyId, requireFmsAccess(), async (req, res) => {
   try {
     const user = (req as any).user;
     if (user.role !== "recruiter") return res.status(403).json({ error: "Recruiters only" });
+    const employerId = (req as any).companyId ?? user.id;
     const from = (req.query.from as string) || format(new Date(), "yyyy-MM-dd");
-    const to = (req.query.to as string) || format(addDays(new Date(), 90), "yyyy-MM-dd");
-    const rows = await storage.getCrewAvailability(user.id, from, to);
+    const to = (req.query.to as string) || format(addDays(new Date(), 180), "yyyy-MM-dd");
+    const rows = await storage.getCrewAvailability(employerId, from, to);
     res.json(rows);
   } catch {
     res.status(500).json({ error: "Failed to fetch crew availability" });
