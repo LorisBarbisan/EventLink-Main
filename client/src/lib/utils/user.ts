@@ -46,9 +46,14 @@ export interface Conversation {
 
 export const isUserDeleted = (user: User | undefined) => !!user?.deleted_at;
 
+/** Admins speak as the team in Messages: no personal name, email or profile. */
+export const ADMIN_DISPLAY_NAME = "EventLink Team";
+export const isAdminUser = (user: User | undefined) => user?.role === "admin";
+
 export const getDisplayName = (user: User) => {
   if (isUserDeleted(user))
     return `[Deleted ${user.role === "freelancer" ? "Freelancer" : "Company"}]`;
+  if (isAdminUser(user)) return ADMIN_DISPLAY_NAME;
   if (user.first_name && user.last_name) return `${user.first_name} ${user.last_name}`;
   if (user.company_name) return user.company_name;
   return user.email;
@@ -56,6 +61,7 @@ export const getDisplayName = (user: User) => {
 
 export const getAvatarInitials = (user: User) => {
   if (isUserDeleted(user)) return user.role === "freelancer" ? "DF" : "DC";
+  if (isAdminUser(user)) return "EL";
   if (user.first_name && user.last_name)
     return `${user.first_name[0]}${user.last_name[0]}`.toUpperCase();
   if (user.company_name) return user.company_name.substring(0, 2).toUpperCase();
@@ -67,5 +73,6 @@ export const getUserHeadline = (user: User): string => {
   if (user.title) return user.title;
   if (user.role === "recruiter") return "Employer";
   if (user.role === "freelancer") return "Freelancer";
+  if (isAdminUser(user)) return "EventLink support";
   return "";
 };

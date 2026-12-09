@@ -13,6 +13,7 @@ import {
   getAvatarInitials,
   getDisplayName,
   getUserHeadline,
+  isAdminUser,
   isUserDeleted,
   Message,
 } from "@/lib/utils/user";
@@ -349,7 +350,8 @@ export function MessagingInterface({ initialConversationId }: Props) {
 
             {activeConv ? (
               <>
-                {isUserDeleted(activeConv.otherUser) ? (
+                {isUserDeleted(activeConv.otherUser) || isAdminUser(activeConv.otherUser) ? (
+                  // No profile to open: a deleted account, or the EventLink team
                   <div className="flex min-w-0 items-center gap-3">
                     <ConversationAvatar
                       photoUrl={activeConv.otherUser.profile_photo_url}
@@ -357,9 +359,16 @@ export function MessagingInterface({ initialConversationId }: Props) {
                       size="lg"
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold leading-tight text-muted-foreground">
+                      <p
+                        className={`truncate text-sm font-semibold leading-tight ${isAdminUser(activeConv.otherUser) ? "" : "text-muted-foreground"}`}
+                      >
                         {getDisplayName(activeConv.otherUser)}
                       </p>
+                      {isAdminUser(activeConv.otherUser) && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          {getUserHeadline(activeConv.otherUser)}
+                        </p>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -386,7 +395,7 @@ export function MessagingInterface({ initialConversationId }: Props) {
                     </div>
                   </a>
                 )}
-                {!isUserDeleted(activeConv.otherUser) && (
+                {!isUserDeleted(activeConv.otherUser) && !isAdminUser(activeConv.otherUser) && (
                   <SafetyMenu
                     userId={activeConv.otherUser.id}
                     name={getDisplayName(activeConv.otherUser)}

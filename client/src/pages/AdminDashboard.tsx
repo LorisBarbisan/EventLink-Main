@@ -88,7 +88,8 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { BookOpen, Flag } from "lucide-react";
+import { BookOpen, Flag, Inbox } from "lucide-react";
+import { MessagingInterface } from "@/components/MessagingInterface";
 import { UserReportsPanel } from "@/components/admin/UserReportsPanel";
 import { BooksUsagePanel } from "@/components/admin/BooksUsagePanel";
 import { useLocation } from "wouter";
@@ -359,7 +360,25 @@ function AdminDashboardContent() {
   const { user } = useAuth();
   // const { subscribe } = useWebSocket();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(() => {
+    // /dashboard?tab=messages&conversation=… (a message notification) lands here
+    try {
+      return new URLSearchParams(window.location.search).get("tab") === "messages"
+        ? "messages"
+        : "overview";
+    } catch {
+      return "overview";
+    }
+  });
+  // The conversation a notification pointed at, opened when Messages first shows
+  const [messagesConversationId] = useState<number | null>(() => {
+    try {
+      const id = Number(new URLSearchParams(window.location.search).get("conversation"));
+      return Number.isInteger(id) && id > 0 ? id : null;
+    } catch {
+      return null;
+    }
+  });
   const [csvDownloading, setCsvDownloading] = useState(false);
 
   const handleDownloadCSV = async () => {
@@ -679,6 +698,7 @@ function AdminDashboardContent() {
         "jobs",
         "feedback",
         "contact",
+        "messages",
         "teams",
         "admin-management",
         "tax-rates",
@@ -1274,6 +1294,8 @@ function AdminDashboardContent() {
       markCategoryAsRead("feedback");
     } else if (activeTab === "contact" && (counts as any)?.contact_messages > 0) {
       markCategoryAsRead("contact_messages");
+    } else if (activeTab === "messages" && (counts as any)?.messages > 0) {
+      markCategoryAsRead("messages");
     }
   }, [activeTab, counts, user?.id, markCategoryAsRead]);
 
@@ -1434,6 +1456,9 @@ function AdminDashboardContent() {
               <SelectItem value="contact">
                 Contact{counts.contact_messages > 0 ? ` (${counts.contact_messages})` : ""}
               </SelectItem>
+              <SelectItem value="messages">
+                Messages{counts.messages > 0 ? ` (${counts.messages})` : ""}
+              </SelectItem>
               <SelectItem value="jobs">Jobs</SelectItem>
               <SelectItem value="users">Users</SelectItem>
               <SelectItem value="teams">Teams</SelectItem>
@@ -1473,6 +1498,11 @@ function AdminDashboardContent() {
             <Mail className="h-4 w-4" />
             Contact
             <TabBadge count={counts.contact_messages} />
+          </TabsTrigger>
+          <TabsTrigger value="messages" className="flex items-center justify-center gap-2 text-sm">
+            <Inbox className="h-4 w-4" />
+            Messages
+            <TabBadge count={counts.messages} />
           </TabsTrigger>
           <TabsTrigger value="jobs" className="flex items-center justify-center gap-2 text-sm">
             <Briefcase className="h-4 w-4" />
@@ -1609,6 +1639,15 @@ function AdminDashboardContent() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Messages: conversations with users, e.g. replies to a feedback answer */}
+        <TabsContent value="messages" className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Conversations with users. When you reply to feedback from someone with an account, your
+            reply appears here and in their Messages, so they can answer.
+          </p>
+          {user && <MessagingInterface initialConversationId={messagesConversationId} />}
         </TabsContent>
 
         {/* Feedback Management Tab */}

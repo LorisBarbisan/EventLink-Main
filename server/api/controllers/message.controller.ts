@@ -207,7 +207,9 @@ export async function startConversation(req: Request, res: Response) {
     // Create notification for recipient (only if not deleted)
     if (!(await storage.isUserDeleted(userTwoId))) {
       // Get sender's display name (company name for recruiters, name for freelancers)
-      let senderDisplayName = (req as any).user.email; // fallback
+      // Admins write as the team, never as their own email address
+      let senderDisplayName =
+        (req as any).user.role === "admin" ? "EventLink Team" : (req as any).user.email; // fallback
 
       try {
         if ((req as any).user.role === "recruiter") {
@@ -454,7 +456,9 @@ export async function sendMessage(req: Request, res: Response) {
     if (conversation.otherUser && !(await storage.isUserDeleted(conversation.otherUser.id))) {
       const notificationStartTime = Date.now();
       // Get sender's display name (company name for recruiters, name for freelancers)
-      let senderDisplayName = (req as any).user.email; // fallback
+      // Admins write as the team, never as their own email address
+      let senderDisplayName =
+        (req as any).user.role === "admin" ? "EventLink Team" : (req as any).user.email; // fallback
 
       try {
         if ((req as any).user.role === "recruiter") {
