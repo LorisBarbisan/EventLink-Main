@@ -42,32 +42,15 @@ export const STATUS_COLOURS: Record<string, string> = {
   cancelled: "#EF4444",
 };
 
-const JOB_STATUS_COLOURS: Record<string, string> = {
-  enquiry_quote: "#F59E0B", // amber
-  pencil: "#38BDF8", // sky
-  provisional: "#3B82F6", // blue
-  confirmed: "#16A34A", // green
-  in_progress: "#7C3AED", // purple
-  completed: "#6B7280", // gray
-  cancelled: "#EF4444", // red
-};
-const JOB_STATUS_LABELS: Record<string, string> = {
-  enquiry_quote: "Enquiry / Quote",
-  pencil: "Pencil",
-  provisional: "Provisional",
-  confirmed: "Confirmed",
-  in_progress: "In Progress",
-  completed: "Completed",
-  cancelled: "Cancelled",
-};
-const JOB_DEFAULT_COLOUR = "#E8610A";
+// Jobs appear on the calendar in a neutral colour — booking status carries the semantic colour.
+const JOB_DEFAULT_COLOUR = "#94A3B8"; // slate-400
 
 const STATUS_LABELS: Record<string, string> = {
-  enquired: "Enquired (booking)",
-  confirmed: "Confirmed (booking)",
-  briefed: "Briefed (booking)",
-  completed: "Completed (booking)",
-  cancelled: "Cancelled (booking)",
+  enquired: "Enquired",
+  confirmed: "Confirmed",
+  briefed: "Briefed",
+  completed: "Completed",
+  cancelled: "Cancelled",
 };
 
 interface BookingCalendarProps {
@@ -153,7 +136,7 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
         allDay: true,
         resource: item,
         calendarType: "job",
-        colour: JOB_STATUS_COLOURS[item.status] ?? JOB_DEFAULT_COLOUR,
+        colour: JOB_DEFAULT_COLOUR,
       };
     }
     return {
@@ -169,9 +152,9 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
     };
   });
 
-  // Set of crew IDs that have at least one availability row loaded
+  // Set of crew user-IDs that have at least one availability row loaded
   const crewIdsWithAvailability = new Set(
-    (crewAvailability as any[]).map((r) => r.freelancerId ?? r.freelancer_id)
+    (crewAvailability as any[]).map((r) => r.freelancer_id as number)
   );
 
   // Build a stable colour map so each selected crew member keeps their colour
@@ -182,10 +165,10 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   const crewOverlayEvents =
     selectedCrewIds.length > 0
       ? (crewAvailability as any[])
-          .filter((row) => selectedCrewIds.includes(row.freelancerId ?? row.freelancer_id))
+          .filter((row) => selectedCrewIds.includes(row.freelancer_id as number))
           .map((row) => {
-            const fid = row.freelancerId ?? row.freelancer_id;
-            const member = (crewList as any[]).find((m) => m.id === fid);
+            const fid = row.freelancer_id as number;
+            const member = (crewList as any[]).find((m) => (m.user_id ?? m.userId) === fid);
             const name = member
               ? `${member.firstName ?? member.first_name ?? ""} ${member.lastName ?? member.last_name ?? ""}`.trim()
               : `Crew #${fid}`;
@@ -281,7 +264,7 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
               <div className="px-3 py-2 text-xs text-muted-foreground">No crew members yet</div>
             ) : (
               (crewList as any[]).map((member: any) => {
-                const id = member.id as number;
+                const id = (member.user_id ?? member.userId ?? member.id) as number;
                 const name =
                   `${member.firstName ?? member.first_name ?? ""} ${member.lastName ?? member.last_name ?? ""}`.trim() ||
                   `#${id}`;
@@ -340,15 +323,6 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {Object.entries(JOB_STATUS_COLOURS).map(([status, colour]) => (
-          <div key={`job-${status}`} className="flex items-center gap-1.5">
-            <div
-              className="h-3 w-3 rounded-sm"
-              style={{ backgroundColor: colour, border: "2px dashed rgba(0,0,0,0.2)" }}
-            />
-            <span className="text-xs text-muted-foreground">{JOB_STATUS_LABELS[status]}</span>
-          </div>
-        ))}
         {Object.entries(STATUS_COLOURS).map(([status, colour]) => (
           <div key={status} className="flex items-center gap-1.5">
             <div className="h-3 w-3 rounded-full" style={{ backgroundColor: colour }} />
