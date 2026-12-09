@@ -163,7 +163,6 @@ export async function seedEntryFromBooking(booking: Booking, job: JobRow): Promi
     }
   } catch (err) {
     console.error(`seedEntryFromBooking failed for booking ${booking.id}:`, err);
-    throw err;
   }
 }
 

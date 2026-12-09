@@ -23,8 +23,7 @@ export async function resolveCompanyId(req: Request, res: Response, next: NextFu
     req.teamRole = ctx.teamRole;
   } catch (err) {
     console.error("resolveCompanyId error:", err);
-    req.companyId = req.user.id;
-    req.teamRole = "owner";
+    return res.status(503).json({ error: "Service temporarily unavailable — please retry" });
   }
 
   next();

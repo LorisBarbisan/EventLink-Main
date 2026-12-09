@@ -8578,6 +8578,13 @@ export class DatabaseStorage implements IStorage {
       .update(availability_responses)
       .set({ convertedToBookingId: booking.id, convertedAt: new Date() })
       .where(eq(availability_responses.id, responseId));
+    await db.insert(bookingStatusHistory).values({
+      bookingId: booking.id,
+      fromStatus: null,
+      toStatus: "confirmed",
+      changedById: employerId,
+      note: `Created from availability enquiry #${enquiry.id}`,
+    });
     return booking;
   }
 

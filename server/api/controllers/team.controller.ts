@@ -140,6 +140,20 @@ export async function inviteTeamMember(req: Request, res: Response) {
       return res.status(400).json({ error: "Role must be admin or manager" });
     }
 
+    // Enforce seat limit before creating a new invitation
+    const sub = await storage.getSubscription(companyId);
+    const tier = sub?.tier ?? "pro";
+    const seatLimit = tier === "teams" ? 10 : 1;
+    const activeMembers = await db
+      .select()
+      .from(teamMembers)
+      .where(and(eq(teamMembers.companyId, companyId), eq(teamMembers.inviteAccepted, true)));
+    if (activeMembers.length >= seatLimit) {
+      return res.status(403).json({
+        error: `Seat limit reached (${seatLimit}). Upgrade your plan to invite more members.`,
+      });
+    }
+
     // Check for existing invitation
     const [existing] = await db
       .select()
@@ -579,6 +593,9 @@ export async function removeTeamMember(req: Request, res: Response) {
 export async function grantDelegateAccess(req: Request, res: Response) {
   try {
     const companyId = req.companyId!;
+    if (!isOwnerOrAdmin(req.teamRole)) {
+      return res.status(403).json({ error: "Only owners and admins can manage delegate access" });
+    }
     const { delegatorUserId, delegateUserId } = req.body;
     if (!delegatorUserId || !delegateUserId) {
       return res.status(400).json({ error: "delegatorUserId and delegateUserId are required" });
@@ -599,6 +616,9 @@ export async function grantDelegateAccess(req: Request, res: Response) {
 export async function revokeDelegateAccess(req: Request, res: Response) {
   try {
     const companyId = req.companyId!;
+    if (!isOwnerOrAdmin(req.teamRole)) {
+      return res.status(403).json({ error: "Only owners and admins can manage delegate access" });
+    }
     const { delegatorUserId, delegateUserId } = req.body;
     if (!delegatorUserId || !delegateUserId) {
       return res.status(400).json({ error: "delegatorUserId and delegateUserId are required" });
