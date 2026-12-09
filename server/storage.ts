@@ -1,6 +1,7 @@
 import { normaliseRecordWrite } from "@shared/record-writes";
 import { NON_PUBLIC_BADGE_RESULTS } from "@shared/references";
 import { ukToday } from "@shared/job-dates";
+import { datesBetween } from "@shared/public-availability";
 import { messagingAllowed } from "@shared/safety";
 import { billableOvertime, computeOvertime, type BillableOvertime } from "@shared/overtime";
 import { user_blocks, user_reports } from "@shared/schema";
@@ -9577,13 +9578,9 @@ export class DatabaseStorage implements IStorage {
       if (!r.work_date) continue;
       const start = r.work_date;
       const end = r.work_end_date ?? r.work_date;
-      // expand multi-day entries
-      let cur = start;
-      while (cur <= end) {
-        addSynthetic(r.freelancer_id!, cur, r.freelancer_name, r.profile_photo_url);
-        const d = new Date(cur);
-        d.setUTCDate(d.getUTCDate() + 1);
-        cur = d.toISOString().slice(0, 10);
+      // expand multi-day entries using the shared safe helper
+      for (const date of datesBetween(start, end)) {
+        addSynthetic(r.freelancer_id!, date, r.freelancer_name, r.profile_photo_url);
       }
     }
 
