@@ -2578,6 +2578,7 @@ export const quotes = pgTable("quotes", {
   notes: text("notes"),
   terms: text("terms"),
   sentAt: timestamp("sent_at", { withTimezone: true }),
+  acceptanceToken: text("acceptance_token"),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   acceptedByName: text("accepted_by_name"),
   acceptedByIp: text("accepted_by_ip"),

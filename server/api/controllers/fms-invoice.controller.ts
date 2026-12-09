@@ -141,42 +141,71 @@ export async function updateQuote(req: Request, res: Response) {
 }
 
 export async function deleteQuote(req: Request, res: Response) {
-  const employerId = req.companyId ?? req.user!.id;
-  const id = parseInt(req.params.id);
-  await db.delete(quotes).where(and(eq(quotes.id, id), eq(quotes.employerId, employerId)));
-  return res.json({ success: true });
+  try {
+    const employerId = req.companyId ?? req.user!.id;
+    const id = parseInt(req.params.id);
+    const deleted = await db
+      .delete(quotes)
+      .where(and(eq(quotes.id, id), eq(quotes.employerId, employerId)))
+      .returning({ id: quotes.id });
+    if (deleted.length === 0) return res.status(404).json({ error: "Quote not found" });
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error("deleteQuote error:", err.message);
+    return res.status(500).json({ error: "Failed to delete quote" });
+  }
 }
 
 export async function sendQuote(req: Request, res: Response) {
-  const employerId = req.companyId ?? req.user!.id;
-  const id = parseInt(req.params.id);
-  const [updated] = await db
-    .update(quotes)
-    .set({ status: "sent", sentAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(quotes.id, id), eq(quotes.employerId, employerId)))
-    .returning();
-  if (!updated) return res.status(404).json({ error: "Quote not found" });
-  return res.json(updated);
+  try {
+    const employerId = req.companyId ?? req.user!.id;
+    const id = parseInt(req.params.id);
+    const { randomBytes } = await import("crypto");
+    const acceptanceToken = randomBytes(24).toString("hex");
+    const [updated] = await db
+      .update(quotes)
+      .set({ status: "sent", sentAt: new Date(), acceptanceToken, updatedAt: new Date() })
+      .where(and(eq(quotes.id, id), eq(quotes.employerId, employerId)))
+      .returning();
+    if (!updated) return res.status(404).json({ error: "Quote not found" });
+    return res.json(updated);
+  } catch (err: any) {
+    console.error("sendQuote error:", err.message);
+    return res.status(500).json({ error: "Failed to send quote" });
+  }
 }
 
-// Public acceptance endpoint — no auth required, uses quote ID
+// Public acceptance endpoint — requires the acceptance token generated on send
 export async function acceptQuote(req: Request, res: Response) {
   try {
     const id = parseInt(req.params.id);
-    const { name, ip } = req.body;
+    const { name, token } = req.body;
     const realIp = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.ip ?? "";
-    const [updated] = await db
+
+    if (!token) return res.status(400).json({ error: "Acceptance token required" });
+
+    const [quote] = await db.select().from(quotes).where(eq(quotes.id, id));
+    if (!quote) return res.status(404).json({ error: "Quote not found" });
+
+    if (quote.acceptanceToken !== token) {
+      return res.status(403).json({ error: "Invalid acceptance token" });
+    }
+
+    const finalised: string[] = ["accepted", "declined", "expired"];
+    if (finalised.includes(quote.status)) {
+      return res.status(409).json({ error: `Quote is already ${quote.status}` });
+    }
+
+    await db
       .update(quotes)
       .set({
         status: "accepted",
         acceptedAt: new Date(),
         acceptedByName: name ?? null,
-        acceptedByIp: ip ?? realIp,
+        acceptedByIp: realIp,
         updatedAt: new Date(),
       })
-      .where(eq(quotes.id, id))
-      .returning();
-    if (!updated) return res.status(404).json({ error: "Quote not found" });
+      .where(eq(quotes.id, id));
     return res.json({ success: true });
   } catch {
     return res.status(500).json({ error: "Failed to accept quote" });
