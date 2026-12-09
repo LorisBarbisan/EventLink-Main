@@ -49,7 +49,7 @@ router.get("/crew", authenticateJWT, resolveCompanyId, requireFmsAccess(), async
     const user = (req as any).user;
     if (user.role !== "recruiter") return res.status(403).json({ error: "Recruiters only" });
     const employerId = (req as any).companyId ?? user.id;
-    const from = (req.query.from as string) || format(new Date(), "yyyy-MM-dd");
+    const from = (req.query.from as string) || format(addDays(new Date(), -60), "yyyy-MM-dd");
     const to = (req.query.to as string) || format(addDays(new Date(), 180), "yyyy-MM-dd");
     const rows = await storage.getCrewAvailability(employerId, from, to);
     res.json(rows);

@@ -9523,18 +9523,69 @@ export class DatabaseStorage implements IStorage {
         )
       );
 
-    const syntheticCrew = bookedRows
-      .filter((r) => r.date && !manualKeys.has(`${r.freelancer_id}:${r.date}`))
-      .map((r) => ({
-        id: 0,
-        freelancer_id: r.freelancer_id!,
-        date: r.date!,
-        status: "unavailable" as const,
-        note: null,
-        updated_at: new Date(0),
-        freelancer_name: r.freelancer_name,
-        profile_photo_url: r.profile_photo_url,
-      }));
+    // Also pull Books earnings entries that are not linked to a booking (same logic as publicAvailabilityForFreelancer)
+    const booksRows = await db
+      .select({
+        freelancer_id: earnings_entries.freelancer_id,
+        work_date: earnings_entries.work_date,
+        work_end_date: earnings_entries.work_end_date,
+        freelancer_name: sql<string>`concat(${users.first_name}, ' ', ${users.last_name})`,
+        profile_photo_url: users.profile_photo_url,
+      })
+      .from(earnings_entries)
+      .innerJoin(users, eq(users.id, earnings_entries.freelancer_id))
+      .where(
+        and(
+          inArray(earnings_entries.freelancer_id, ids),
+          eq(earnings_entries.archived, false),
+          isNull(earnings_entries.booking_id),
+          inArray(earnings_entries.work_status, ["confirmed", "completed"] as any),
+          lte(earnings_entries.work_date, toDate)
+        )
+      );
+
+    const syntheticKeys = new Set(manualKeys);
+    const syntheticCrew: typeof rows = [];
+
+    const addSynthetic = (
+      freelancer_id: number,
+      date: string,
+      freelancer_name: string,
+      profile_photo_url: string | null
+    ) => {
+      const key = `${freelancer_id}:${date}`;
+      if (!syntheticKeys.has(key) && date >= fromDate && date <= toDate) {
+        syntheticKeys.add(key);
+        syntheticCrew.push({
+          id: 0,
+          freelancer_id,
+          date,
+          status: "unavailable",
+          note: null,
+          updated_at: new Date(0),
+          freelancer_name,
+          profile_photo_url,
+        });
+      }
+    };
+
+    for (const r of bookedRows) {
+      if (r.date) addSynthetic(r.freelancer_id!, r.date, r.freelancer_name, r.profile_photo_url);
+    }
+
+    for (const r of booksRows) {
+      if (!r.work_date) continue;
+      const start = r.work_date;
+      const end = r.work_end_date ?? r.work_date;
+      // expand multi-day entries
+      let cur = start;
+      while (cur <= end) {
+        addSynthetic(r.freelancer_id!, cur, r.freelancer_name, r.profile_photo_url);
+        const d = new Date(cur);
+        d.setUTCDate(d.getUTCDate() + 1);
+        cur = d.toISOString().slice(0, 10);
+      }
+    }
 
     return [...rows, ...syntheticCrew];
   }
