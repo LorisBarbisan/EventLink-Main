@@ -65,9 +65,10 @@ function ConversationAvatar({
 
 interface Props {
   initialConversationId?: number | null;
+  adminOnly?: boolean;
 }
 
-export function MessagingInterface({ initialConversationId }: Props) {
+export function MessagingInterface({ initialConversationId, adminOnly }: Props) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { subscribe } = useWebSocket();
@@ -95,8 +96,8 @@ export function MessagingInterface({ initialConversationId }: Props) {
 
   // --- FETCH CONVERSATIONS ---
   const { data: conversations = [] } = useQuery<Conversation[]>({
-    queryKey: ["/api/conversations"],
-    queryFn: () => apiRequest("/api/conversations"),
+    queryKey: ["/api/conversations", adminOnly ? "admin" : "all"],
+    queryFn: () => apiRequest(adminOnly ? "/api/conversations?adminOnly=1" : "/api/conversations"),
     refetchOnMount: "always",
     refetchOnWindowFocus: true,
     staleTime: 0,

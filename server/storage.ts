@@ -396,9 +396,14 @@ export interface IStorage {
   getRecruiterHiddenApplications(recruiterId: number): Promise<JobApplication[]>;
 
   // Messaging management
-  getOrCreateConversation(userOneId: number, userTwoId: number): Promise<Conversation>;
+  getOrCreateConversation(
+    userOneId: number,
+    userTwoId: number,
+    opts?: { isSupport?: boolean }
+  ): Promise<Conversation>;
   getConversationsByUserId(
-    userId: number
+    userId: number,
+    opts?: { supportOnly?: boolean }
   ): Promise<Array<Conversation & { otherUser: MessagingUser }>>;
   sendMessage(message: InsertMessage): Promise<Message>;
   getConversationMessages(
@@ -3275,7 +3280,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Messaging methods
-  async getOrCreateConversation(userOneId: number, userTwoId: number): Promise<Conversation> {
+  async getOrCreateConversation(
+    userOneId: number,
+    userTwoId: number,
+    opts: { isSupport?: boolean } = {}
+  ): Promise<Conversation> {
     // Find existing conversation (including soft-deleted ones)
     const existing = await db
       .select()
@@ -3335,6 +3344,7 @@ export class DatabaseStorage implements IStorage {
       .values({
         participant_one_id: userOneId,
         participant_two_id: userTwoId,
+        is_support_conversation: opts.isSupport ?? false,
       })
       .returning();
 
@@ -3346,8 +3356,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getConversationsByUserId(
-    userId: number
+    userId: number,
+    opts: { supportOnly?: boolean } = {}
   ): Promise<Array<Conversation & { otherUser: MessagingUser }>> {
+    const supportCond = opts.supportOnly
+      ? eq(conversations.is_support_conversation, true)
+      : undefined;
     const result = await db
       .select({
         id: conversations.id,
@@ -3359,6 +3373,7 @@ export class DatabaseStorage implements IStorage {
         participant_two_deleted_at: conversations.participant_two_deleted_at,
         last_message_at: conversations.last_message_at,
         created_at: conversations.created_at,
+        is_support_conversation: conversations.is_support_conversation,
         otherUserId: sql<number>`CASE
         WHEN ${conversations.participant_one_id} = ${userId} THEN ${conversations.participant_two_id}
         ELSE ${conversations.participant_one_id}
@@ -3433,7 +3448,8 @@ export class DatabaseStorage implements IStorage {
               eq(conversations.participant_two_id, userId),
               eq(conversations.participant_two_deleted, false)
             )
-          )
+          ),
+          supportCond
         )
       )
       .orderBy(desc(conversations.last_message_at));
@@ -3448,6 +3464,7 @@ export class DatabaseStorage implements IStorage {
       participant_two_deleted_at: row.participant_two_deleted_at,
       last_message_at: row.last_message_at,
       created_at: row.created_at,
+      is_support_conversation: row.is_support_conversation,
       otherUser: {
         id: row.otherUserId,
         email: row.otherUserEmail || "",

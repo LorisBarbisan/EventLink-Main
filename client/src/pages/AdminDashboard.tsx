@@ -1647,7 +1647,7 @@ function AdminDashboardContent() {
             Conversations with users. When you reply to feedback from someone with an account, your
             reply appears here and in their Messages, so they can answer.
           </p>
-          {user && <MessagingInterface initialConversationId={messagesConversationId} />}
+          {user && <MessagingInterface initialConversationId={messagesConversationId} adminOnly />}
         </TabsContent>
 
         {/* Feedback Management Tab */}

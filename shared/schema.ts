@@ -319,6 +319,7 @@ export const conversations = pgTable("conversations", {
   participant_two_deleted_at: timestamp("participant_two_deleted_at", { withTimezone: true }), // Timestamp when participant two deleted (null = not deleted)
   last_message_at: timestamp("last_message_at", { withTimezone: true }).defaultNow().notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  is_support_conversation: boolean("is_support_conversation").default(false).notNull(),
 });
 
 export const messages = pgTable(

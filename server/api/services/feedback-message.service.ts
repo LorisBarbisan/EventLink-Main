@@ -28,7 +28,9 @@ export async function postFeedbackReplyAsMessage(input: {
     const allowed = await storage.canSendMessageToUser(adminId, feedbackUserId);
     if (!allowed.canSend) return null;
 
-    const conversation = await storage.getOrCreateConversation(adminId, feedbackUserId);
+    const conversation = await storage.getOrCreateConversation(adminId, feedbackUserId, {
+      isSupport: true,
+    });
     const message = await storage.sendMessage({
       conversation_id: conversation.id,
       sender_id: adminId,
