@@ -319,6 +319,10 @@ export const conversations = pgTable("conversations", {
   participant_two_deleted_at: timestamp("participant_two_deleted_at", { withTimezone: true }), // Timestamp when participant two deleted (null = not deleted)
   last_message_at: timestamp("last_message_at", { withTimezone: true }).defaultNow().notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  // null = an ordinary conversation; "support" = an admin's replies to that
+  // user's feedback or contact messages, kept apart from broadcasts and shown
+  // in the admin dashboard's Messages tab (migration 0057)
+  kind: text("kind").$type<"support">(),
 });
 
 export const messages = pgTable(

@@ -65,9 +65,16 @@ function ConversationAvatar({
 
 interface Props {
   initialConversationId?: number | null;
+  /** "support": only support threads (the admin dashboard's Messages tab). */
+  kind?: "support";
 }
 
-export function MessagingInterface({ initialConversationId }: Props) {
+/** What a conversation with the EventLink team is about, shown under its name. */
+function teamThreadLabel(c: Conversation): string {
+  return c.kind === "support" ? "Support" : "Announcements";
+}
+
+export function MessagingInterface({ initialConversationId, kind }: Props) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { subscribe } = useWebSocket();
@@ -95,8 +102,9 @@ export function MessagingInterface({ initialConversationId }: Props) {
 
   // --- FETCH CONVERSATIONS ---
   const { data: conversations = [] } = useQuery<Conversation[]>({
-    queryKey: ["/api/conversations"],
-    queryFn: () => apiRequest("/api/conversations"),
+    // Starts with "/api/conversations", so the refreshes below cover this list too
+    queryKey: kind ? ["/api/conversations", { kind }] : ["/api/conversations"],
+    queryFn: () => apiRequest(kind ? `/api/conversations?kind=${kind}` : "/api/conversations"),
     refetchOnMount: "always",
     refetchOnWindowFocus: true,
     staleTime: 0,
@@ -312,7 +320,9 @@ export function MessagingInterface({ initialConversationId }: Props) {
 
                         {!isDeleted && (
                           <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                            {getUserHeadline(c.otherUser)}
+                            {isAdminUser(c.otherUser)
+                              ? teamThreadLabel(c)
+                              : getUserHeadline(c.otherUser)}
                           </p>
                         )}
 
@@ -366,7 +376,7 @@ export function MessagingInterface({ initialConversationId }: Props) {
                       </p>
                       {isAdminUser(activeConv.otherUser) && (
                         <p className="truncate text-xs text-muted-foreground">
-                          {getUserHeadline(activeConv.otherUser)}
+                          {teamThreadLabel(activeConv)}
                         </p>
                       )}
                     </div>

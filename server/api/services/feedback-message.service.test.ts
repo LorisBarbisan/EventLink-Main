@@ -66,7 +66,7 @@ describe("postFeedbackReplyAsMessage", () => {
 
   it("posts the reply in a conversation from the admin and notifies the user", async () => {
     expect(await postFeedbackReplyAsMessage(input)).toBe(77);
-    expect(getOrCreateConversation).toHaveBeenCalledWith(1, 18);
+    expect(getOrCreateConversation).toHaveBeenCalledWith(1, 18, "support");
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ conversation_id: 77, sender_id: 1, is_system_message: false })
     );
@@ -98,5 +98,13 @@ describe("postFeedbackReplyAsMessage", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await postFeedbackReplyAsMessage(input)).toBeNull();
     spy.mockRestore();
+  });
+});
+
+describe("support topics", () => {
+  it("labels a contact reply as about their message", () => {
+    expect(feedbackReplyMessage("Can I change my email?", "Yes", "contact")).toBe(
+      "About your message: “Can I change my email?”\n\nYes"
+    );
   });
 });

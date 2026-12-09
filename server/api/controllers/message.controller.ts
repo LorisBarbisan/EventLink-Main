@@ -14,7 +14,9 @@ export async function getConversations(req: Request, res: Response) {
     }
 
     console.log(`📋 Fetching conversations for user ${(req as any).user.id}`);
-    const conversations = await storage.getConversationsByUserId((req as any).user.id);
+    // ?kind=support: only support threads (the admin dashboard's Messages tab)
+    const kind = req.query.kind === "support" ? "support" : undefined;
+    const conversations = await storage.getConversationsByUserId((req as any).user.id, { kind });
     console.log(`✅ Found ${conversations.length} conversations for user ${(req as any).user.id}`);
     res.set("Cache-Control", "no-store"); // Prevent caching
     res.json(conversations);

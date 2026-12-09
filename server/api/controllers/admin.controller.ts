@@ -181,7 +181,19 @@ export async function sendContactReply(req: Request, res: Response) {
       await storage.updateContactMessageStatus(messageId, "replied");
       console.log(`✅ Message status updated to 'replied' for ID: ${messageId}`);
 
-      res.json({ message: "Reply sent successfully" });
+      // If they have an account, also post the reply in their support thread
+      // so they can answer in Messages. After the email, so a retried send
+      // can't post it twice. Never fails the reply.
+      const account = await storage.getUserByEmail(message.email).catch(() => undefined);
+      const conversationId = await postFeedbackReplyAsMessage({
+        adminId: (req as any).user!.id,
+        feedbackUserId: account?.id,
+        feedbackText: message.message,
+        response: reply,
+        topic: "contact",
+      });
+
+      res.json({ message: "Reply sent successfully", conversationId });
     } catch (emailError: any) {
       console.error("❌ Failed to send reply email:", emailError?.message || emailError);
       if (emailError?.response?.body) {
