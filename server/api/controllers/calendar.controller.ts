@@ -201,8 +201,23 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
   if (from && to) {
     const manualDates = new Set(rows.map((r) => r.date));
 
-    const gigDates = await db
-      .select({ date: earnings_entries.work_date })
+    const expandDates = (start: string, end: string | null | undefined): string[] => {
+      if (!end || end <= start) return [start];
+      const dates: string[] = [];
+      const cur = new Date(start + "T00:00:00Z");
+      const last = new Date(end + "T00:00:00Z");
+      while (cur <= last) {
+        const y = cur.getUTCFullYear();
+        const mo = String(cur.getUTCMonth() + 1).padStart(2, "0");
+        const dy = String(cur.getUTCDate()).padStart(2, "0");
+        dates.push(`${y}-${mo}-${dy}`);
+        cur.setUTCDate(cur.getUTCDate() + 1);
+      }
+      return dates;
+    };
+
+    const gigs = await db
+      .select({ date: earnings_entries.work_date, endDate: earnings_entries.work_end_date })
       .from(earnings_entries)
       .where(
         and(
@@ -214,7 +229,7 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
       );
 
     const bookingDates = await db
-      .select({ date: jobs.event_date })
+      .select({ date: jobs.event_date, endDate: jobs.end_date })
       .from(bookings)
       .innerJoin(jobs, eq(jobs.id, bookings.jobId))
       .where(
@@ -226,17 +241,20 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
         )
       );
 
-    for (const { date } of [...gigDates, ...bookingDates]) {
-      if (date && !manualDates.has(date)) {
-        rows.push({
-          id: 0,
-          freelancer_id: userId,
-          date,
-          status: "unavailable",
-          note: null,
-          updated_at: new Date(0),
-        });
-        manualDates.add(date);
+    for (const { date, endDate } of [...gigs, ...bookingDates]) {
+      if (!date) continue;
+      for (const d of expandDates(date, endDate)) {
+        if (!manualDates.has(d)) {
+          rows.push({
+            id: 0,
+            freelancer_id: userId,
+            date: d,
+            status: "unavailable",
+            note: null,
+            updated_at: new Date(0),
+          });
+          manualDates.add(d);
+        }
       }
     }
   }
