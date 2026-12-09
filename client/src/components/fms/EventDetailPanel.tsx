@@ -53,8 +53,52 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
   if (!event) return null;
 
   const isJob = event.calendarType === "job";
-  const date = event.eventDate || event.event_date;
+  const isCrew = event.calendarType === "crew";
+  const date = event.eventDate || event.event_date || event.start;
   const formattedDate = date ? format(new Date(date), "EEEE, d MMMM yyyy") : null;
+
+  if (isCrew) {
+    const avStatus: string = event.availabilityStatus ?? event.resource?.status ?? "available";
+    const statusLabel =
+      avStatus === "available" ? "Available" : avStatus === "busy" ? "Busy" : "Unavailable";
+    const statusClass =
+      avStatus === "available"
+        ? "bg-green-100 text-green-700 border-green-200"
+        : avStatus === "busy"
+          ? "bg-yellow-100 text-yellow-700 border-yellow-200"
+          : "bg-red-100 text-red-700 border-red-200";
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-muted-foreground" />
+              Crew Availability
+            </SheetTitle>
+          </SheetHeader>
+          <div className="mt-6 space-y-5">
+            <div>
+              <h3 className="text-lg font-semibold leading-tight">
+                {event.title ?? event.resource?.freelancerName ?? "Crew member"}
+              </h3>
+            </div>
+            {formattedDate && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Calendar className="h-4 w-4 shrink-0" />
+                {formattedDate}
+              </div>
+            )}
+            <Badge className={`border text-xs ${statusClass}`} variant="outline">
+              {statusLabel}
+            </Badge>
+            {event.resource?.note && (
+              <div className="rounded-md bg-muted p-3 text-sm">{event.resource.note}</div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+    );
+  }
 
   if (isJob) {
     return (

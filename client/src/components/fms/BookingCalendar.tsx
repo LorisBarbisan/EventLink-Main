@@ -168,19 +168,25 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
           .filter((row) => selectedCrewIds.includes(row.freelancer_id as number))
           .map((row) => {
             const fid = row.freelancer_id as number;
+            const avStatus: string = row.status ?? "available";
             const member = (crewList as any[]).find((m) => (m.user_id ?? m.userId) === fid);
             const name = member
               ? `${member.firstName ?? member.first_name ?? ""} ${member.lastName ?? member.last_name ?? ""}`.trim()
               : `Crew #${fid}`;
+            const baseColour = crewColourMap[fid] ?? "#7C3AED";
+            // Unavailable/busy days rendered at lower opacity via a muted variant
+            const colour =
+              avStatus === "available" ? baseColour : avStatus === "busy" ? "#9CA3AF" : "#EF4444";
             return {
               id: `crew-${fid}-${row.date}`,
-              title: `${name} — available`,
+              title: name,
               start: new Date(row.date),
               end: new Date(row.date),
               allDay: true,
-              resource: row,
+              resource: { ...row, freelancerName: name },
               calendarType: "crew",
-              colour: crewColourMap[fid] ?? "#7C3AED",
+              availabilityStatus: avStatus,
+              colour,
             };
           })
       : [];
@@ -200,13 +206,22 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
       color: "#ffffff",
       fontSize: "12px",
       padding: "2px 6px",
-      cursor: event.calendarType === "crew" ? "default" : "pointer",
-      opacity: event.status === "cancelled" ? 0.5 : event.calendarType === "crew" ? 0.75 : 1,
+      cursor: "pointer",
+      opacity:
+        event.status === "cancelled"
+          ? 0.5
+          : event.calendarType === "crew" && event.availabilityStatus !== "available"
+            ? 0.65
+            : 1,
     },
   });
 
   const handleSelectEvent = (event: any) => {
-    if (event.calendarType === "crew") return;
+    if (event.calendarType === "crew") {
+      setSelectedEvent(event);
+      setDetailOpen(true);
+      return;
+    }
     const jobId =
       event.calendarType === "job"
         ? event.resource.id
@@ -217,7 +232,11 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   };
 
   const handleDoubleClickEvent = (event: any) => {
-    if (event.calendarType === "crew") return;
+    if (event.calendarType === "crew") {
+      setSelectedEvent(event);
+      setDetailOpen(true);
+      return;
+    }
     const jobId =
       event.calendarType === "job"
         ? event.resource.id
@@ -323,6 +342,16 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
           </DropdownMenuContent>
         </DropdownMenu>
 
+        <div className="flex items-center gap-1.5">
+          <div
+            className="h-3 w-3 rounded-sm"
+            style={{
+              backgroundColor: JOB_DEFAULT_COLOUR,
+              border: "2px dashed rgba(0,0,0,0.2)",
+            }}
+          />
+          <span className="text-xs text-muted-foreground">Job</span>
+        </div>
         {Object.entries(STATUS_COLOURS).map(([status, colour]) => (
           <div key={status} className="flex items-center gap-1.5">
             <div className="h-3 w-3 rounded-full" style={{ backgroundColor: colour }} />
@@ -363,7 +392,7 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
               event.calendarType === "job"
                 ? `Job: ${event.title}`
                 : event.calendarType === "crew"
-                  ? event.title
+                  ? `${event.title} — ${event.availabilityStatus ?? "available"}`
                   : `${event.title} — ${event.status}`
             }
           />
