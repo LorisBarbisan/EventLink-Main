@@ -169,7 +169,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { randomBytes } from "crypto";
 import { db } from "./api/config/db";
 import { cache } from "./api/utils/cache.util";
-import { countryCondition } from "./api/utils/country-filter";
+import { countryCondition, countrySelectionCondition } from "./api/utils/country-filter";
 import {
   freelancerKeywordCondition,
   freelancerLocationCondition,
@@ -2926,10 +2926,12 @@ export class DatabaseStorage implements IStorage {
         conditions.push(sql`LOWER(${jobs.location}) LIKE ${locationTerm}`);
       }
 
-      // Country filter. The UK also takes jobs with no country (see
-      // countryCondition), as the board starts filtered to the UK.
+      // Country filter: one or more countries and regions ("United Kingdom|
+      // region:benelux"), matching any. The UK also takes jobs with no country
+      // (see countryCondition).
       if (country?.trim() && country !== "all") {
-        conditions.push(countryCondition(jobs.country, country));
+        const byCountry = countrySelectionCondition(jobs.country, country);
+        if (byCountry) conditions.push(byCountry);
       }
 
       // Date range filter on event_date

@@ -12,7 +12,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { CountrySelect, countryCodeFor } from "@/components/ui/country-select";
+import { countryCodeFor } from "@/components/ui/country-select";
+import { MultiCountrySelect } from "@/components/ui/multi-country-select";
+import { decodeCountryFilter, encodeCountryFilter, regionFor } from "@shared/world-regions";
 import { GlobalLocationInput } from "@/components/ui/global-location-input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -35,6 +37,12 @@ import {
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { usePageSeo } from "@/hooks/usePageSeo";
+
+/** Location search narrows to a country only when exactly one country is chosen. */
+function singleCountryCode(filter: string): string | undefined {
+  const sel = decodeCountryFilter(filter);
+  return sel.length === 1 && !regionFor(sel[0]) ? countryCodeFor(sel[0]) : undefined;
+}
 
 export default function Jobs() {
   usePageSeo(
@@ -424,10 +432,9 @@ export default function Jobs() {
                   />
                 </div>
                 <div data-help="jobs.filter.country">
-                  <CountrySelect
-                    value={countryFilter}
-                    onChange={setCountryFilter}
-                    placeholder="All countries"
+                  <MultiCountrySelect
+                    value={decodeCountryFilter(countryFilter)}
+                    onChange={(sel) => setCountryFilter(encodeCountryFilter(sel))}
                   />
                 </div>
                 <div>
@@ -435,7 +442,7 @@ export default function Jobs() {
                     placeholder="Filter by location..."
                     value={locationFilter}
                     onChange={(value) => setLocationFilter(value)}
-                    countryCode={countryCodeFor(countryFilter)}
+                    countryCode={singleCountryCode(countryFilter)}
                     data-testid="input-location-filter"
                   />
                 </div>
