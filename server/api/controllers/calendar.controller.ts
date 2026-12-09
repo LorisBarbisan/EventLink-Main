@@ -5,6 +5,7 @@ import {
   calendar_connections,
   earnings_entries,
   freelancer_date_availability,
+  jobs,
 } from "@shared/schema";
 import { and, eq, gte, isNull, lte, ne } from "drizzle-orm";
 import { createOAuthState, verifyOAuthState } from "../lib/oauth-state";
@@ -229,23 +230,21 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
         )
       );
 
-    // EventLink FMS bookings
+    // EventLink FMS bookings — use jobs.event_date as the canonical date
     const bookings_ = await db
-      .select({ date: bookings.eventDate })
+      .select({ date: jobs.event_date, endDate: jobs.end_date })
       .from(bookings)
+      .innerJoin(jobs, eq(jobs.id, bookings.jobId))
       .where(
         and(
           eq(bookings.freelancerId, userId),
           ne(bookings.status, "cancelled"),
-          gte(bookings.eventDate, from),
-          lte(bookings.eventDate, to)
+          gte(jobs.event_date, from),
+          lte(jobs.event_date, to)
         )
       );
 
-    const allRanges = [
-      ...gigs,
-      ...bookings_.map((b) => ({ date: b.date, endDate: null as string | null })),
-    ];
+    const allRanges = [...gigs, ...bookings_];
     for (const { date, endDate } of allRanges) {
       if (!date) continue;
       for (const d of expandDates(date, endDate)) {

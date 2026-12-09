@@ -9425,23 +9425,20 @@ export class DatabaseStorage implements IStorage {
       );
 
     const booked = await db
-      .select({ date: bookings.eventDate })
+      .select({ date: jobs.event_date, endDate: jobs.end_date })
       .from(bookings)
+      .innerJoin(jobs, eq(jobs.id, bookings.jobId))
       .where(
         and(
           eq(bookings.freelancerId, freelancerId),
           ne(bookings.status, "cancelled"),
-          isNotNull(bookings.eventDate),
-          gte(bookings.eventDate, fromDate),
-          lte(bookings.eventDate, toDate)
+          gte(jobs.event_date, fromDate),
+          lte(jobs.event_date, toDate)
         )
       );
 
     const synthetic: FreelancerDateAvailability[] = [];
-    const allRanges = [
-      ...gigs,
-      ...booked.map((b) => ({ date: b.date, endDate: null as string | null })),
-    ];
+    const allRanges = [...gigs, ...booked];
     for (const { date, endDate } of allRanges) {
       if (!date) continue;
       for (const d of expandDates(date, endDate)) {
