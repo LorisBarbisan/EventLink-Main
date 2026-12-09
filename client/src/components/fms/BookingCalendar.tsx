@@ -216,35 +216,24 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
     },
   });
 
-  const handleSelectEvent = (event: any) => {
-    if (event.calendarType === "crew") {
-      setSelectedEvent(event);
+  const openEventDetail = (event: any) => {
+    if (event.calendarType === "job") {
+      window.dispatchEvent(
+        new CustomEvent("job:open-detail", { detail: { jobId: event.resource.id } })
+      );
+    } else {
+      // booking or crew — open the detail panel directly
+      setSelectedEvent({
+        ...event.resource,
+        calendarType: event.calendarType,
+        availabilityStatus: event.availabilityStatus,
+      });
       setDetailOpen(true);
-      return;
-    }
-    const jobId =
-      event.calendarType === "job"
-        ? event.resource.id
-        : (event.resource.jobId ?? event.resource.job_id);
-    if (jobId) {
-      window.dispatchEvent(new CustomEvent("job:open-detail", { detail: { jobId } }));
     }
   };
 
-  const handleDoubleClickEvent = (event: any) => {
-    if (event.calendarType === "crew") {
-      setSelectedEvent(event);
-      setDetailOpen(true);
-      return;
-    }
-    const jobId =
-      event.calendarType === "job"
-        ? event.resource.id
-        : (event.resource.jobId ?? event.resource.job_id);
-    if (jobId) {
-      window.dispatchEvent(new CustomEvent("job:open-detail", { detail: { jobId } }));
-    }
-  };
+  const handleSelectEvent = (event: any) => openEventDetail(event);
+  const handleDoubleClickEvent = (event: any) => openEventDetail(event);
 
   const handleSelectSlot = ({ start }: { start: Date }) => {
     onDateClick?.(start);
