@@ -99,6 +99,7 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
     queryKey: ["/api/availability/crew"],
     queryFn: () => apiRequest("/api/availability/crew"),
     enabled: selectedCrewIds.length > 0,
+    staleTime: 0,
   });
 
   const toggleCrewMember = (id: number) => {
