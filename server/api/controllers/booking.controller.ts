@@ -21,7 +21,7 @@ import {
   type BookingStatus,
   bookingStatusValues,
 } from "../../../shared/schema";
-import { eq, and, desc, or, isNull } from "drizzle-orm";
+import { eq, and, desc, or, isNull, count } from "drizzle-orm";
 import { seedEntryFromBooking } from "../services/earnings.service";
 import { storage } from "../../storage";
 
@@ -365,6 +365,18 @@ export async function updateBookingStatus(req: Request, res: Response) {
       });
     }
 
+    // Role enforcement: only the employer can advance the booking forward;
+    // either party may cancel (except from completed).
+    const isEmployer = userId === booking.employerId;
+    const isFreelancer = userId === booking.freelancerId;
+    const EMPLOYER_ONLY_TRANSITIONS: BookingStatus[] = ["confirmed", "briefed", "completed"];
+    if (EMPLOYER_ONLY_TRANSITIONS.includes(toStatus) && !isEmployer) {
+      return res.status(403).json({ error: "Only the employer can perform this status change" });
+    }
+    if (!isEmployer && !isFreelancer) {
+      return res.status(403).json({ error: "Access denied" });
+    }
+
     const cancelledBy =
       toStatus === "cancelled" ? (userId === booking.employerId ? "employer" : "freelancer") : null;
 
@@ -430,6 +442,75 @@ export async function updateBookingStatus(req: Request, res: Response) {
   } catch (error) {
     console.error("updateBookingStatus error:", error);
     return res.status(500).json({ error: "Failed to update booking status" });
+  }
+}
+
+// ── IR35 assessment (employer only) ───────────────────────
+export async function updateIr35(req: Request, res: Response) {
+  try {
+    const employerId = req.companyId ?? req.user!.id;
+    const bookingId = parseInt(req.params.id);
+    const { ir35Status, ir35Notes } = req.body as {
+      ir35Status?: "inside" | "outside" | "undetermined";
+      ir35Notes?: string;
+    };
+
+    if (!ir35Status) return res.status(400).json({ error: "ir35Status is required" });
+    if (!["inside", "outside", "undetermined"].includes(ir35Status)) {
+      return res.status(400).json({ error: "ir35Status must be inside, outside, or undetermined" });
+    }
+
+    const [booking] = await db
+      .select()
+      .from(bookings)
+      .where(and(eq(bookings.id, bookingId), eq(bookings.employerId, employerId)));
+
+    if (!booking) return res.status(404).json({ error: "Booking not found or access denied" });
+
+    const [updated] = await db
+      .update(bookings)
+      .set({
+        ir35Status,
+        ir35AssessedAt: new Date(),
+        ir35Notes: ir35Notes ?? null,
+        updatedAt: new Date(),
+      })
+      .where(eq(bookings.id, bookingId))
+      .returning();
+
+    return res.json(updated);
+  } catch (error) {
+    console.error("updateIr35 error:", error);
+    return res.status(500).json({ error: "Failed to update IR35 status" });
+  }
+}
+
+export async function getIr35Summary(req: Request, res: Response) {
+  try {
+    const employerId = req.companyId ?? req.user!.id;
+
+    const rows = await db
+      .select({
+        id: bookings.id,
+        jobId: bookings.jobId,
+        freelancerId: bookings.freelancerId,
+        status: bookings.status,
+        ir35Status: bookings.ir35Status,
+        ir35AssessedAt: bookings.ir35AssessedAt,
+        ir35Notes: bookings.ir35Notes,
+        jobTitle: jobs.title,
+        freelancerName: users.first_name,
+      })
+      .from(bookings)
+      .innerJoin(jobs, eq(jobs.id, bookings.jobId))
+      .innerJoin(users, eq(users.id, bookings.freelancerId))
+      .where(eq(bookings.employerId, employerId))
+      .orderBy(desc(bookings.updatedAt));
+
+    return res.json(rows);
+  } catch (error) {
+    console.error("getIr35Summary error:", error);
+    return res.status(500).json({ error: "Failed to fetch IR35 summary" });
   }
 }
 
@@ -608,18 +689,20 @@ export async function getBookingsSummary(req: Request, res: Response) {
   try {
     const employerId = req.companyId ?? req.user!.id;
 
-    const allBookings = await db
-      .select({ status: bookings.status })
+    const rows = await db
+      .select({ status: bookings.status, count: count() })
       .from(bookings)
-      .where(eq(bookings.employerId, employerId));
+      .where(eq(bookings.employerId, employerId))
+      .groupBy(bookings.status);
 
+    const byStatus = Object.fromEntries(rows.map((r) => [r.status, Number(r.count)]));
     const summary = {
-      total: allBookings.length,
-      enquired: allBookings.filter((b) => b.status === "enquired").length,
-      confirmed: allBookings.filter((b) => b.status === "confirmed").length,
-      briefed: allBookings.filter((b) => b.status === "briefed").length,
-      completed: allBookings.filter((b) => b.status === "completed").length,
-      cancelled: allBookings.filter((b) => b.status === "cancelled").length,
+      total: rows.reduce((s, r) => s + Number(r.count), 0),
+      enquired: byStatus.enquired ?? 0,
+      confirmed: byStatus.confirmed ?? 0,
+      briefed: byStatus.briefed ?? 0,
+      completed: byStatus.completed ?? 0,
+      cancelled: byStatus.cancelled ?? 0,
     };
 
     return res.json(summary);

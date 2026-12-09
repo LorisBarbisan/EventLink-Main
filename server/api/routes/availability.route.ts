@@ -1,5 +1,6 @@
 import express from "express";
 import { authenticateJWT } from "../middleware/auth.middleware.js";
+import { requireFmsAccess } from "../middleware/subscription.middleware.js";
 import { storage } from "../../storage.js";
 import { format, addDays } from "date-fns";
 
@@ -42,7 +43,7 @@ router.put("/my", authenticateJWT, async (req, res) => {
 });
 
 // Employer: get crew (saved freelancers) availability
-router.get("/crew", authenticateJWT, async (req, res) => {
+router.get("/crew", authenticateJWT, requireFmsAccess(), async (req, res) => {
   try {
     const user = (req as any).user;
     if (user.role !== "recruiter") return res.status(403).json({ error: "Recruiters only" });
@@ -56,7 +57,7 @@ router.get("/crew", authenticateJWT, async (req, res) => {
 });
 
 // Employer: invite selected (or all) saved freelancers to mark their availability
-router.post("/invite", authenticateJWT, async (req, res) => {
+router.post("/invite", authenticateJWT, requireFmsAccess(), async (req, res) => {
   try {
     const user = (req as any).user;
     if (user.role !== "recruiter") return res.status(403).json({ error: "Recruiters only" });
