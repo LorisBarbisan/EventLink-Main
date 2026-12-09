@@ -187,6 +187,9 @@ export type SafeUser = Omit<
   | "unsubscribe_token"
 >;
 
+/** An ordinary conversation, or an admin support thread (see conversations.kind). */
+export type ConversationKind = "direct" | "support";
+
 export interface IStorage {
   // User management
   getUser(id: number): Promise<User | undefined>;
@@ -396,9 +399,14 @@ export interface IStorage {
   getRecruiterHiddenApplications(recruiterId: number): Promise<JobApplication[]>;
 
   // Messaging management
-  getOrCreateConversation(userOneId: number, userTwoId: number): Promise<Conversation>;
+  getOrCreateConversation(
+    userOneId: number,
+    userTwoId: number,
+    kind?: ConversationKind
+  ): Promise<Conversation>;
   getConversationsByUserId(
-    userId: number
+    userId: number,
+    opts?: { kind?: "support" }
   ): Promise<Array<Conversation & { otherUser: MessagingUser }>>;
   sendMessage(message: InsertMessage): Promise<Message>;
   getConversationMessages(
@@ -3277,21 +3285,29 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Messaging methods
-  async getOrCreateConversation(userOneId: number, userTwoId: number): Promise<Conversation> {
-    // Find existing conversation (including soft-deleted ones)
+  async getOrCreateConversation(
+    userOneId: number,
+    userTwoId: number,
+    kind: ConversationKind = "direct"
+  ): Promise<Conversation> {
+    // Find existing conversation (including soft-deleted ones) of this kind:
+    // a pair can have one ordinary conversation and one support thread
     const existing = await db
       .select()
       .from(conversations)
       .where(
-        or(
-          and(
-            eq(conversations.participant_one_id, userOneId),
-            eq(conversations.participant_two_id, userTwoId)
+        and(
+          or(
+            and(
+              eq(conversations.participant_one_id, userOneId),
+              eq(conversations.participant_two_id, userTwoId)
+            ),
+            and(
+              eq(conversations.participant_one_id, userTwoId),
+              eq(conversations.participant_two_id, userOneId)
+            )
           ),
-          and(
-            eq(conversations.participant_one_id, userTwoId),
-            eq(conversations.participant_two_id, userOneId)
-          )
+          kind === "support" ? eq(conversations.kind, "support") : isNull(conversations.kind)
         )
       )
       .limit(1);
@@ -3337,6 +3353,7 @@ export class DatabaseStorage implements IStorage {
       .values({
         participant_one_id: userOneId,
         participant_two_id: userTwoId,
+        kind: kind === "support" ? "support" : null,
       })
       .returning();
 
@@ -3348,7 +3365,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getConversationsByUserId(
-    userId: number
+    userId: number,
+    opts: { kind?: "support" } = {}
   ): Promise<Array<Conversation & { otherUser: MessagingUser }>> {
     const result = await db
       .select({
@@ -3361,6 +3379,7 @@ export class DatabaseStorage implements IStorage {
         participant_two_deleted_at: conversations.participant_two_deleted_at,
         last_message_at: conversations.last_message_at,
         created_at: conversations.created_at,
+        kind: conversations.kind,
         otherUserId: sql<number>`CASE
         WHEN ${conversations.participant_one_id} = ${userId} THEN ${conversations.participant_two_id}
         ELSE ${conversations.participant_one_id}
@@ -3435,7 +3454,8 @@ export class DatabaseStorage implements IStorage {
               eq(conversations.participant_two_id, userId),
               eq(conversations.participant_two_deleted, false)
             )
-          )
+          ),
+          opts.kind === "support" ? eq(conversations.kind, "support") : undefined
         )
       )
       .orderBy(desc(conversations.last_message_at));
@@ -3450,6 +3470,7 @@ export class DatabaseStorage implements IStorage {
       participant_two_deleted_at: row.participant_two_deleted_at,
       last_message_at: row.last_message_at,
       created_at: row.created_at,
+      kind: row.kind ?? null,
       otherUser: {
         id: row.otherUserId,
         email: row.otherUserEmail || "",

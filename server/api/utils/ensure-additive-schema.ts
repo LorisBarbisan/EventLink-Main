@@ -216,6 +216,8 @@ const STATEMENTS = [
      updated_at timestamptz NOT NULL DEFAULT now()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS vat_payments_freelancer_period_key ON vat_payments (freelancer_id, period_end)`,
+  // Support threads (migration 0057)
+  `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS kind text`,
 ];
 
 export async function ensureAdditiveSchema(): Promise<void> {

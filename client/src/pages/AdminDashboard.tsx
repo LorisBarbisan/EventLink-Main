@@ -1644,10 +1644,13 @@ function AdminDashboardContent() {
         {/* Messages: conversations with users, e.g. replies to a feedback answer */}
         <TabsContent value="messages" className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Conversations with users. When you reply to feedback from someone with an account, your
-            reply appears here and in their Messages, so they can answer.
+            Replies to feedback and contact messages. When you reply to someone with an account,
+            your reply appears here and in their Messages, so they can answer. Announcements you
+            broadcast are not shown here.
           </p>
-          {user && <MessagingInterface initialConversationId={messagesConversationId} />}
+          {user && (
+            <MessagingInterface initialConversationId={messagesConversationId} kind="support" />
+          )}
         </TabsContent>
 
         {/* Feedback Management Tab */}

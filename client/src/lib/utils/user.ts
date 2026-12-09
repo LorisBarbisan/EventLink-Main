@@ -42,6 +42,8 @@ export interface Conversation {
   otherUser: User;
   last_message_preview?: string | null;
   unread_count?: number;
+  /** null: an ordinary conversation; "support": replies to feedback / contact. */
+  kind?: "support" | null;
 }
 
 export const isUserDeleted = (user: User | undefined) => !!user?.deleted_at;
