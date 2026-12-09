@@ -1473,8 +1473,10 @@ function AdminDashboardContent() {
 
         {/* Desktop: tab bar */}
         {/* flex-wrap, not a fixed column count: the row reflows as tabs are
-            added, so a new TabsTrigger can never fall off the end again. */}
-        <TabsList className="hidden w-full flex-wrap gap-1 p-1 sm:flex [&>*]:grow [&>*]:basis-32">
+            added. h-auto + overflow-visible override TabsList's h-10 and
+            overflow-y-hidden, which otherwise clip every wrapped row — that is
+            how Books usage and Tax rates vanished when Messages was added. */}
+        <TabsList className="hidden h-auto w-full flex-wrap gap-1 overflow-visible p-1 sm:flex [&>*]:grow [&>*]:basis-32">
           <TabsTrigger value="overview" className="flex items-center justify-center gap-2 text-sm">
             <TrendingUp className="h-4 w-4" />
             Overview
