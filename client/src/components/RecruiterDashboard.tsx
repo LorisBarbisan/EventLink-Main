@@ -803,6 +803,7 @@ export default function SimplifiedRecruiterDashboard() {
       created_at: string;
       application_count: number;
       hired_count: number;
+      job_number?: string | null;
     };
     applications: Array<{
       id: number;
@@ -1961,8 +1962,19 @@ export default function SimplifiedRecruiterDashboard() {
               >
                 <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
                   <DialogHeader>
-                    <DialogTitle className="text-xl">
-                      {jobDetailLoading ? "Loading..." : jobDetailData?.job?.title || "Job Details"}
+                    <DialogTitle className="flex items-center gap-2 text-xl">
+                      {jobDetailLoading ? (
+                        "Loading..."
+                      ) : (
+                        <>
+                          {jobDetailData?.job?.job_number && (
+                            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm font-normal text-muted-foreground">
+                              {jobDetailData.job.job_number}
+                            </span>
+                          )}
+                          {jobDetailData?.job?.title || "Job Details"}
+                        </>
+                      )}
                     </DialogTitle>
                   </DialogHeader>
                   {jobDetailLoading ? (
