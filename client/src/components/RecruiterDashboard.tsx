@@ -52,6 +52,8 @@ import {
   Zap,
   Briefcase,
   ClipboardList,
+  ChevronDown,
+  ChevronRight,
   Loader2,
   MapPin,
   Plus,
@@ -71,6 +73,195 @@ import { InvitedFreelancersDialog } from "./InvitedFreelancersDialog";
 import { JobCard } from "./JobCard";
 import { JobForm } from "./JobForm";
 import { MessagingInterface } from "./MessagingInterface";
+
+const APP_STATUS_COLOURS: Record<string, string> = {
+  applied: "bg-blue-100 text-blue-700",
+  invited: "bg-purple-100 text-purple-700",
+  hired: "bg-green-100 text-green-700",
+  declined: "bg-red-100 text-red-700",
+};
+
+function ApplicationsGroupedByJob({
+  applications,
+  appSearch,
+  appStatusFilter,
+  userId,
+}: {
+  applications: JobApplication[];
+  appSearch: string;
+  appStatusFilter: string;
+  userId: number;
+}) {
+  const [expandedJobs, setExpandedJobs] = useState<Set<number>>(new Set());
+  const [expandedApps, setExpandedApps] = useState<Set<number>>(new Set());
+
+  const filtered = applications.filter((app: JobApplication) => {
+    const q = appSearch.toLowerCase().trim();
+    const name =
+      `${app.freelancer_profile?.first_name || ""} ${app.freelancer_profile?.last_name || ""}`.toLowerCase();
+    const matchesSearch = !q || name.includes(q) || (app.job_title || "").toLowerCase().includes(q);
+    const matchesStatus = appStatusFilter === "all" || app.status === appStatusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  // Group by job
+  const groups = new Map<number, { jobTitle: string; apps: JobApplication[] }>();
+  filtered.forEach((app) => {
+    if (!groups.has(app.job_id)) {
+      groups.set(app.job_id, { jobTitle: app.job_title ?? `Job #${app.job_id}`, apps: [] });
+    }
+    groups.get(app.job_id)!.apps.push(app);
+  });
+
+  function toggleJob(id: number) {
+    setExpandedJobs((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleApp(id: number) {
+    setExpandedApps((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  if (applications.length === 0) {
+    return (
+      <Card>
+        <CardContent className="p-8 text-center">
+          <Users className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
+          <h3 className="mb-2 text-lg font-medium">No Applications Yet</h3>
+          <p className="text-muted-foreground">
+            Job applications will appear here when freelancers apply to your posted jobs.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (groups.size === 0) {
+    return (
+      <Card>
+        <CardContent className="p-8 text-center">
+          <Search className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
+          <h3 className="mb-2 text-lg font-medium">No Matching Applications</h3>
+          <p className="text-muted-foreground">Try adjusting your search or filters.</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {Array.from(groups.entries()).map(([jobId, { jobTitle, apps }]) => {
+        const isOpen = expandedJobs.has(jobId);
+        const statusCounts = apps.reduce(
+          (acc, a) => {
+            acc[a.status] = (acc[a.status] ?? 0) + 1;
+            return acc;
+          },
+          {} as Record<string, number>
+        );
+        return (
+          <Card key={jobId} className="overflow-hidden">
+            {/* Job header — click to expand/collapse */}
+            <button
+              className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40"
+              onClick={() => toggleJob(jobId)}
+            >
+              {isOpen ? (
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+              <span className="flex-1 font-semibold">{jobTitle}</span>
+              <div className="flex items-center gap-1.5 text-xs">
+                {Object.entries(statusCounts).map(([status, count]) => (
+                  <span
+                    key={status}
+                    className={`rounded-full px-2 py-0.5 font-medium ${APP_STATUS_COLOURS[status] ?? "bg-gray-100 text-gray-600"}`}
+                  >
+                    {count} {status}
+                  </span>
+                ))}
+              </div>
+            </button>
+
+            {/* Applicant rows */}
+            {isOpen && (
+              <div className="divide-y border-t">
+                {apps.map((app) => {
+                  const name = [
+                    app.freelancer_profile?.first_name,
+                    app.freelancer_profile?.last_name,
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
+                  const photo = app.freelancer_profile?.profile_photo_url;
+                  const isAppOpen = expandedApps.has(app.id);
+                  return (
+                    <div key={app.id}>
+                      {/* Compact applicant row */}
+                      <div className="flex items-center gap-3 px-4 py-2.5">
+                        {photo ? (
+                          <img
+                            src={photo}
+                            alt={name}
+                            className="h-8 w-8 shrink-0 rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-100 text-sm font-semibold text-orange-600">
+                            {name[0] ?? "?"}
+                          </div>
+                        )}
+                        <a
+                          href={`/profile/${app.freelancer_id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex-1 text-sm font-medium text-blue-600 hover:underline"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {name || "Unknown"}
+                        </a>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${APP_STATUS_COLOURS[app.status] ?? "bg-gray-100 text-gray-600"}`}
+                        >
+                          {app.status.charAt(0).toUpperCase() + app.status.slice(1)}
+                        </span>
+                        <button
+                          className="ml-1 text-xs text-muted-foreground hover:text-foreground"
+                          onClick={() => toggleApp(app.id)}
+                        >
+                          {isAppOpen ? "Less" : "More"}
+                        </button>
+                      </div>
+                      {/* Expanded applicant detail — full ApplicationCard */}
+                      {isAppOpen && (
+                        <div className="border-t bg-muted/20 px-4 py-3">
+                          <ApplicationCard
+                            application={app}
+                            userType="recruiter"
+                            currentUserId={userId}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function SimplifiedRecruiterDashboard() {
   const { user } = useAuth();
@@ -1737,54 +1928,12 @@ export default function SimplifiedRecruiterDashboard() {
                     <div>Loading applications...</div>
                   </div>
                 ) : (
-                  (() => {
-                    const filteredApps = applications.filter((app: JobApplication) => {
-                      const searchLower = appSearch.toLowerCase().trim();
-                      const freelancerName =
-                        `${app.freelancer_profile?.first_name || ""} ${app.freelancer_profile?.last_name || ""}`.toLowerCase();
-                      const matchesSearch =
-                        !searchLower ||
-                        freelancerName.includes(searchLower) ||
-                        (app.job_title || "").toLowerCase().includes(searchLower) ||
-                        (app.job_company || "").toLowerCase().includes(searchLower);
-                      const matchesStatus =
-                        appStatusFilter === "all" || app.status === appStatusFilter;
-                      return matchesSearch && matchesStatus;
-                    });
-                    return filteredApps.length > 0 ? (
-                      <div className="space-y-4">
-                        {filteredApps.map((application: JobApplication) => (
-                          <ApplicationCard
-                            key={application.id}
-                            application={application}
-                            userType="recruiter"
-                            currentUserId={user.id}
-                          />
-                        ))}
-                      </div>
-                    ) : applications.length > 0 ? (
-                      <Card>
-                        <CardContent className="p-8 text-center">
-                          <Search className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-                          <h3 className="mb-2 text-lg font-medium">No Matching Applications</h3>
-                          <p className="text-muted-foreground">
-                            Try adjusting your search or filters.
-                          </p>
-                        </CardContent>
-                      </Card>
-                    ) : (
-                      <Card>
-                        <CardContent className="p-8 text-center">
-                          <Users className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-                          <h3 className="mb-2 text-lg font-medium">No Applications Yet</h3>
-                          <p className="text-muted-foreground">
-                            Job applications will appear here when freelancers apply to your posted
-                            jobs.
-                          </p>
-                        </CardContent>
-                      </Card>
-                    );
-                  })()
+                  <ApplicationsGroupedByJob
+                    applications={applications}
+                    appSearch={appSearch}
+                    appStatusFilter={appStatusFilter}
+                    userId={user.id}
+                  />
                 )}
               </TabsContent>
 
