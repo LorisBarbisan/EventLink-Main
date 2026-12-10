@@ -90,10 +90,24 @@ export async function createCheckoutSession(
   return session.url;
 }
 
-export async function createPortalSession(stripeCustomerId: string): Promise<string> {
+export async function createPortalSession(
+  stripeCustomerId: string,
+  flow?: "payment_method_update" | "subscription_cancel",
+  stripeSubscriptionId?: string | null
+): Promise<string> {
   const session = await stripe.billingPortal.sessions.create({
     customer: stripeCustomerId,
     return_url: `${process.env.APP_URL}/dashboard?tab=billing`,
+    ...(flow === "payment_method_update" && {
+      flow_data: { type: "payment_method_update" },
+    }),
+    ...(flow === "subscription_cancel" &&
+      stripeSubscriptionId && {
+        flow_data: {
+          type: "subscription_cancel",
+          subscription_cancel: { subscription: stripeSubscriptionId },
+        },
+      }),
   });
   return session.url;
 }

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -6,6 +6,13 @@ import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   CheckCircle2,
@@ -17,6 +24,9 @@ import {
   ExternalLink,
   ArrowRightLeft,
   Ban,
+  Users,
+  Calendar,
+  BarChart2,
 } from "lucide-react";
 import { planName, planPrice, intervalLabel } from "@/lib/fms-plans";
 
@@ -63,6 +73,7 @@ function formatAmount(amountPence: number, currency: string): string {
 export function BillingPanel() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
 
   const { data: sub, isLoading } = useQuery<SubStatus>({
     queryKey: ["/api/subscription/status"],
@@ -76,7 +87,12 @@ export function BillingPanel() {
   });
 
   const portalMutation = useMutation({
-    mutationFn: () => apiRequest("/api/subscription/portal", { method: "POST" }),
+    mutationFn: (flow?: "payment_method_update" | "subscription_cancel") =>
+      apiRequest("/api/subscription/portal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: flow ? JSON.stringify({ flow }) : undefined,
+      }),
     onSuccess: (data: any) => {
       if (data?.url) window.location.href = data.url;
     },
@@ -96,7 +112,8 @@ export function BillingPanel() {
     }
   }, [sub]);
 
-  const openPortal = () => portalMutation.mutate();
+  const openPortalFlow = (flow?: "payment_method_update" | "subscription_cancel") =>
+    portalMutation.mutate(flow);
   const isPortalPending = portalMutation.isPending;
 
   const InvoiceHistory = () => {
@@ -214,7 +231,7 @@ export function BillingPanel() {
           </div>
           <CardContent className="p-6">
             <Button
-              onClick={openPortal}
+              onClick={() => openPortalFlow("payment_method_update")}
               disabled={isPortalPending}
               className="bg-red-600 hover:bg-red-700"
             >
@@ -339,10 +356,10 @@ export function BillingPanel() {
           </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 pt-0 sm:grid-cols-2 lg:grid-cols-3">
+          {/* Change plan → in-app pricing page */}
           <button
-            onClick={openPortal}
-            disabled={isPortalPending}
-            className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:bg-muted/50 disabled:opacity-50"
+            onClick={() => setLocation("/fms-pricing")}
+            className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:bg-muted/50"
           >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-900/30">
               <ArrowRightLeft className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -355,8 +372,9 @@ export function BillingPanel() {
             </div>
           </button>
 
+          {/* Payment method → Stripe portal (payment_method_update flow) */}
           <button
-            onClick={openPortal}
+            onClick={() => openPortalFlow("payment_method_update")}
             disabled={isPortalPending}
             className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:bg-muted/50 disabled:opacity-50"
           >
@@ -369,19 +387,21 @@ export function BillingPanel() {
             </div>
           </button>
 
-          <button
-            onClick={openPortal}
-            disabled={isPortalPending}
-            className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:bg-muted/50 disabled:opacity-50"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted">
-              <Ban className="h-4 w-4 text-muted-foreground" />
-            </div>
-            <div>
-              <p className="text-sm font-medium">Cancel subscription</p>
-              <p className="text-xs text-muted-foreground">Cancel at end of current period</p>
-            </div>
-          </button>
+          {/* Cancel → in-app confirmation dialog first */}
+          {!sub?.cancelAtPeriodEnd && (
+            <button
+              onClick={() => setCancelDialogOpen(true)}
+              className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 text-left transition-colors hover:bg-muted/50"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted">
+                <Ban className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <div>
+                <p className="text-sm font-medium">Cancel subscription</p>
+                <p className="text-xs text-muted-foreground">Cancel at end of current period</p>
+              </div>
+            </button>
+          )}
         </CardContent>
         {isPortalPending && (
           <div className="flex items-center gap-2 border-t border-border px-6 py-3 text-sm text-muted-foreground">
@@ -392,6 +412,55 @@ export function BillingPanel() {
       </Card>
 
       <InvoiceHistory />
+
+      {/* Cancel confirmation dialog */}
+      <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl">We&apos;re sad to see you go</DialogTitle>
+            <DialogDescription asChild>
+              <div className="mt-2 space-y-4 text-sm text-foreground">
+                <p className="text-muted-foreground">
+                  Cancelling will end your access to EventLink FMS at the end of your current
+                  billing period. Here&apos;s what you&apos;ll lose:
+                </p>
+                <ul className="space-y-2">
+                  {[
+                    { icon: Users, text: "Your crew roster and all saved contacts" },
+                    { icon: Calendar, text: "Booking calendar, history and scheduling tools" },
+                    { icon: BarChart2, text: "Analytics, IR35 records and payment history" },
+                  ].map(({ icon: Icon, text }) => (
+                    <li key={text} className="flex items-start gap-2">
+                      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-orange-400" />
+                      <span className="text-muted-foreground">{text}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                  Your data is kept for 90 days after cancellation — you can resubscribe any time to
+                  pick up where you left off.
+                </p>
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => setCancelDialogOpen(false)}>
+              Keep my subscription
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={isPortalPending}
+              onClick={() => {
+                setCancelDialogOpen(false);
+                openPortalFlow("subscription_cancel");
+              }}
+            >
+              {isPortalPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Continue cancelling
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
