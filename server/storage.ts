@@ -9621,15 +9621,20 @@ export class DatabaseStorage implements IStorage {
 
     const allBookings = await db
       .select({
+        id: bookings.id,
         freelancerId: bookings.freelancerId,
         employerNotes: bookings.employerNotes,
         status: bookings.status,
         createdAt: bookings.createdAt,
+        eventDate: bookings.eventDate,
+        jobTitle: jobs.title,
       })
       .from(bookings)
+      .leftJoin(jobs, eq(jobs.id, bookings.jobId))
       .where(
         and(eq(bookings.employerId, employerId), inArray(bookings.freelancerId, freelancerIds))
-      );
+      )
+      .orderBy(sql`${bookings.eventDate} desc nulls last`);
 
     const ratingRows = await db
       .select()
@@ -9679,6 +9684,13 @@ export class DatabaseStorage implements IStorage {
           confirmed: fBookings.filter((b) => b.status === "confirmed").length,
           cancelled: fBookings.filter((b) => b.status === "cancelled").length,
         },
+        bookingHistory: fBookings.map((b) => ({
+          id: b.id,
+          status: b.status,
+          jobTitle: b.jobTitle ?? null,
+          eventDate: b.eventDate ?? null,
+          createdAt: b.createdAt.toISOString(),
+        })),
       };
     });
   }

@@ -1158,17 +1158,13 @@ export default function SimplifiedRecruiterDashboard() {
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {crewFreelancers.map((freelancer: any) => (
-                      <Card
-                        key={freelancer.user_id}
-                        className="cursor-pointer transition-shadow hover:shadow-md"
-                        onClick={() => setSelectedFreelancerId(freelancer.user_id)}
-                      >
+                      <Card key={freelancer.user_id} className="transition-shadow hover:shadow-md">
                         <CardContent className="p-4">
                           <div className="mb-3 flex items-start justify-between">
                             <div className="flex items-center gap-3">
-                              {freelancer.profile_image_url ? (
+                              {freelancer.profile_image_url || freelancer.profile_photo_url ? (
                                 <img
-                                  src={freelancer.profile_image_url}
+                                  src={freelancer.profile_image_url ?? freelancer.profile_photo_url}
                                   alt={`${freelancer.first_name} ${freelancer.last_name}`}
                                   className="h-12 w-12 rounded-full object-cover"
                                 />
@@ -1178,9 +1174,15 @@ export default function SimplifiedRecruiterDashboard() {
                                 </div>
                               )}
                               <div>
-                                <h3 className="text-sm font-semibold">
+                                <a
+                                  href={`/profile/${freelancer.user_id}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-sm font-semibold text-blue-600 hover:underline"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
                                   {freelancer.first_name} {freelancer.last_name}
-                                </h3>
+                                </a>
                                 {freelancer.title && (
                                   <p className="text-xs text-muted-foreground">
                                     {freelancer.title}
