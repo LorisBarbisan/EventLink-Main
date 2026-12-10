@@ -23,10 +23,10 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { PaywallModal } from "./PaywallModal";
 
-type ExportType = "bookings" | "crew" | "availability";
+type ExportType = "bookings" | "crew" | "ir35";
 type ExportFormat = "excel" | "csv";
 
-const FORMAT_EXT: Record<ExportFormat, string> = { excel: "xlsx", csv: "csv" };
+const FORMAT_EXT: Record<ExportFormat, string> = { excel: "excel", csv: "csv" };
 
 export function ExportButton() {
   const { toast } = useToast();
@@ -145,12 +145,12 @@ export function ExportButton() {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-            Availability
+            IR35 Register
           </DropdownMenuLabel>
-          <DropdownMenuItem onClick={() => handleExportClick("availability", "excel")}>
+          <DropdownMenuItem onClick={() => handleExportClick("ir35", "excel")}>
             Excel (.xlsx)
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => handleExportClick("availability", "csv")}>
+          <DropdownMenuItem onClick={() => handleExportClick("ir35", "csv")}>
             CSV (.csv)
           </DropdownMenuItem>
         </DropdownMenuContent>

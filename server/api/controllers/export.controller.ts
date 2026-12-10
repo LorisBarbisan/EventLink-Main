@@ -5,8 +5,8 @@ import {
   generateBookingsCsv,
   generateCrewListExcel,
   generateCrewListCsv,
-  generateAvailabilityExcel,
-  generateAvailabilityCsv,
+  generateIr35Excel,
+  generateIr35Csv,
 } from "../services/export.service.js";
 
 function getDateRange(req: Request): { dateFrom?: string; dateTo?: string } {
@@ -53,7 +53,7 @@ export const exportBookingsCsv = async (req: Request, res: Response) => {
     const name = buildFilename("EventLink_Bookings", "csv", dateFrom, dateTo);
     res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    return res.send("\uFEFF" + csv);
+    return res.send("﻿" + csv);
   } catch (err: any) {
     console.error("exportBookingsCsv error:", err.message);
     return res.status(500).json({ error: "Export failed" });
@@ -88,23 +88,23 @@ export const exportCrewCsv = async (req: Request, res: Response) => {
     const csv = await generateCrewListCsv(data);
     res.setHeader("Content-Disposition", 'attachment; filename="EventLink_Crew_List.csv"');
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    return res.send("\uFEFF" + csv);
+    return res.send("﻿" + csv);
   } catch (err: any) {
     console.error("exportCrewCsv error:", err.message);
     return res.status(500).json({ error: "Export failed" });
   }
 };
 
-// ── Availability ───────────────────────────────────────────
+// ── IR35 Register ──────────────────────────────────────────
 
-export const exportAvailabilityExcel = async (req: Request, res: Response) => {
+export const exportIr35Excel = async (req: Request, res: Response) => {
   try {
     const employerId = req.companyId ?? req.user?.id;
     if (!employerId) return res.status(401).json({ error: "Unauthorised" });
     const { dateFrom, dateTo } = getDateRange(req);
-    const data = await storage.getAvailabilityForExport(employerId, dateFrom, dateTo);
-    const buffer = await generateAvailabilityExcel(data);
-    const name = buildFilename("EventLink_Availability", "xlsx", dateFrom, dateTo);
+    const data = await storage.getIr35RegisterForExport(employerId, dateFrom, dateTo);
+    const buffer = await generateIr35Excel(data);
+    const name = buildFilename("EventLink_IR35_Register", "xlsx", dateFrom, dateTo);
     res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
     res.setHeader(
       "Content-Type",
@@ -112,24 +112,24 @@ export const exportAvailabilityExcel = async (req: Request, res: Response) => {
     );
     return res.send(buffer);
   } catch (err: any) {
-    console.error("exportAvailabilityExcel error:", err.message);
+    console.error("exportIr35Excel error:", err.message);
     return res.status(500).json({ error: "Export failed" });
   }
 };
 
-export const exportAvailabilityCsv = async (req: Request, res: Response) => {
+export const exportIr35Csv = async (req: Request, res: Response) => {
   try {
     const employerId = req.companyId ?? req.user?.id;
     if (!employerId) return res.status(401).json({ error: "Unauthorised" });
     const { dateFrom, dateTo } = getDateRange(req);
-    const data = await storage.getAvailabilityForExport(employerId, dateFrom, dateTo);
-    const csv = await generateAvailabilityCsv(data);
-    const name = buildFilename("EventLink_Availability", "csv", dateFrom, dateTo);
+    const data = await storage.getIr35RegisterForExport(employerId, dateFrom, dateTo);
+    const csv = await generateIr35Csv(data);
+    const name = buildFilename("EventLink_IR35_Register", "csv", dateFrom, dateTo);
     res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    return res.send("\uFEFF" + csv);
+    return res.send("﻿" + csv);
   } catch (err: any) {
-    console.error("exportAvailabilityCsv error:", err.message);
+    console.error("exportIr35Csv error:", err.message);
     return res.status(500).json({ error: "Export failed" });
   }
 };

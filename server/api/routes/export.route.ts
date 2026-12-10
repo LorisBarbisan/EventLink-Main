@@ -7,8 +7,8 @@ import {
   exportBookingsCsv,
   exportCrewExcel,
   exportCrewCsv,
-  exportAvailabilityExcel,
-  exportAvailabilityCsv,
+  exportIr35Excel,
+  exportIr35Csv,
 } from "../controllers/export.controller.js";
 
 const exportRouter = express.Router();
@@ -19,7 +19,7 @@ exportRouter.get("/bookings/excel", ...auth, exportBookingsExcel);
 exportRouter.get("/bookings/csv", ...auth, exportBookingsCsv);
 exportRouter.get("/crew/excel", ...auth, exportCrewExcel);
 exportRouter.get("/crew/csv", ...auth, exportCrewCsv);
-exportRouter.get("/availability/excel", ...auth, exportAvailabilityExcel);
-exportRouter.get("/availability/csv", ...auth, exportAvailabilityCsv);
+exportRouter.get("/ir35/excel", ...auth, exportIr35Excel);
+exportRouter.get("/ir35/csv", ...auth, exportIr35Csv);
 
 export default exportRouter;
