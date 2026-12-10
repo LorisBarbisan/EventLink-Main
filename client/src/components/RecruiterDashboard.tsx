@@ -49,11 +49,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Bookmark,
-  Zap,
   Briefcase,
-  ClipboardList,
+  CheckCircle,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
   Loader2,
   MapPin,
   Plus,
@@ -63,6 +63,7 @@ import {
   User,
   Users,
   X,
+  Zap,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useEffect, useState } from "react";
@@ -254,6 +255,246 @@ function ApplicationsGroupedByJob({
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+const JOB_STATUS_GROUPS: {
+  key: string;
+  label: string;
+  colour: string;
+  headerBg: string;
+  match: (j: Job) => boolean;
+}[] = [
+  {
+    key: "confirmed",
+    label: "Confirmed",
+    colour: "text-green-700",
+    headerBg: "bg-green-50 border-green-200",
+    match: (j) => j.status === "confirmed",
+  },
+  {
+    key: "provisional",
+    label: "Provisional",
+    colour: "text-blue-700",
+    headerBg: "bg-blue-50 border-blue-200",
+    match: (j) => j.status === "provisional",
+  },
+  {
+    key: "pencil",
+    label: "Pencil",
+    colour: "text-sky-700",
+    headerBg: "bg-sky-50 border-sky-200",
+    match: (j) => j.status === "pencil",
+  },
+  {
+    key: "enquiry_quote",
+    label: "Enquiry / Quote",
+    colour: "text-amber-700",
+    headerBg: "bg-amber-50 border-amber-200",
+    match: (j) => j.status === "enquiry_quote",
+  },
+  {
+    key: "in_progress",
+    label: "In Progress",
+    colour: "text-purple-700",
+    headerBg: "bg-purple-50 border-purple-200",
+    match: (j) => j.status === "in_progress",
+  },
+  {
+    key: "published",
+    label: "Posted (no status)",
+    colour: "text-orange-700",
+    headerBg: "bg-orange-50 border-orange-200",
+    match: (j) =>
+      j.is_published &&
+      (j.status === null ||
+        !["confirmed", "provisional", "pencil", "enquiry_quote", "in_progress"].includes(
+          j.status as string
+        )),
+  },
+  {
+    key: "unpublished",
+    label: "Draft",
+    colour: "text-gray-600",
+    headerBg: "bg-gray-50 border-gray-200",
+    match: (j) => !j.is_published && j.status !== "cancelled" && j.status !== "completed",
+  },
+  {
+    key: "completed",
+    label: "Completed",
+    colour: "text-gray-500",
+    headerBg: "bg-gray-50 border-gray-200",
+    match: (j) => j.status === "completed",
+  },
+  {
+    key: "cancelled",
+    label: "Cancelled",
+    colour: "text-red-600",
+    headerBg: "bg-red-50 border-red-200",
+    match: (j) => j.status === "cancelled",
+  },
+];
+
+function JobsGroupedByStatus({
+  jobs,
+  jobSearch,
+  jobStatusFilter,
+  onEdit,
+  onDelete,
+  onPublish,
+  onUnpublish,
+  onInvite,
+  onClose,
+  onReopen,
+  onDuplicate,
+  onComplete,
+  onViewDetail,
+  onViewInvited,
+  onExpandToggle,
+  expandedJobs,
+  getHiredApplicants,
+  getApplicantCount,
+  getInvitedCount,
+  hasFmsAccess,
+  currentUserId,
+}: {
+  jobs: Job[];
+  jobSearch: string;
+  jobStatusFilter: string;
+  onEdit: (id: number) => void;
+  onDelete: (id: number) => void;
+  onPublish: (id: number) => void;
+  onUnpublish: (id: number) => void;
+  onInvite: (id: number) => void;
+  onClose: (id: number) => void;
+  onReopen: (id: number) => void;
+  onDuplicate?: (job: Job) => void;
+  onComplete?: (id: number) => void;
+  onViewDetail: (id: number) => void;
+  onViewInvited: (id: number) => void;
+  onExpandToggle: (id: number) => void;
+  expandedJobs: Set<number>;
+  getHiredApplicants: (id: number) => JobApplication[];
+  getApplicantCount: (id: number) => number;
+  getInvitedCount: (id: number) => number;
+  hasFmsAccess: boolean;
+  currentUserId: number;
+}) {
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+
+  function toggleGroup(key: string) {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  const filtered = jobs.filter((job) => {
+    const q = jobSearch.toLowerCase().trim();
+    const matchesSearch =
+      !q ||
+      job.title.toLowerCase().includes(q) ||
+      job.location.toLowerCase().includes(q) ||
+      job.company.toLowerCase().includes(q) ||
+      (job.job_number ?? "").toLowerCase().includes(q);
+    const matchesStatus =
+      jobStatusFilter === "all" ||
+      (jobStatusFilter === "published" && job.is_published) ||
+      (jobStatusFilter === "unpublished" &&
+        !job.is_published &&
+        job.status !== "cancelled" &&
+        job.status !== "completed") ||
+      (jobStatusFilter === "closed" && (job.status === "cancelled" || job.status === "completed"));
+    return matchesSearch && matchesStatus;
+  });
+
+  if (jobs.length === 0) {
+    return (
+      <Card>
+        <CardContent className="p-8 text-center">
+          <Briefcase className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
+          <h3 className="mb-2 text-lg font-medium">No jobs yet</h3>
+          <p className="text-muted-foreground">Post your first job to get started.</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (filtered.length === 0) {
+    return (
+      <Card>
+        <CardContent className="p-8 text-center">
+          <Search className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
+          <h3 className="mb-2 text-lg font-medium">No matching jobs</h3>
+          <p className="text-muted-foreground">Try adjusting your search or filter.</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const groups = JOB_STATUS_GROUPS.map((g) => ({
+    ...g,
+    jobs: filtered.filter(g.match),
+  })).filter((g) => g.jobs.length > 0);
+
+  return (
+    <div className="space-y-3">
+      {groups.map((group) => {
+        const isCollapsed = collapsedGroups.has(group.key);
+        return (
+          <Card key={group.key} className="overflow-hidden">
+            <button
+              className={`flex w-full items-center gap-3 border-b px-4 py-3 text-left ${group.headerBg}`}
+              onClick={() => toggleGroup(group.key)}
+            >
+              {isCollapsed ? (
+                <ChevronRight className={`h-4 w-4 shrink-0 ${group.colour}`} />
+              ) : (
+                <ChevronDown className={`h-4 w-4 shrink-0 ${group.colour}`} />
+              )}
+              <span className={`flex-1 text-sm font-semibold ${group.colour}`}>{group.label}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-medium ${group.headerBg} ${group.colour} border`}
+              >
+                {group.jobs.length}
+              </span>
+            </button>
+            {!isCollapsed && (
+              <div className="divide-y">
+                {group.jobs.map((job) => (
+                  <div key={job.id} className="px-2 py-2">
+                    <JobCard
+                      job={job}
+                      hiredApplicants={getHiredApplicants(job.id)}
+                      applicantCount={getApplicantCount(job.id)}
+                      invitedCount={getInvitedCount(job.id)}
+                      onEdit={onEdit}
+                      onDelete={onDelete}
+                      onPublish={onPublish}
+                      onUnpublish={onUnpublish}
+                      onInvite={onInvite}
+                      onClose={onClose}
+                      onReopen={onReopen}
+                      onDuplicate={onDuplicate}
+                      onComplete={onComplete}
+                      onViewDetail={onViewDetail}
+                      onViewInvited={onViewInvited}
+                      onExpandToggle={onExpandToggle}
+                      isExpanded={expandedJobs.has(job.id)}
+                      showHiredSection={true}
+                      showFmsFeatures={hasFmsAccess}
+                      currentUserId={currentUserId}
+                    />
+                  </div>
+                ))}
               </div>
             )}
           </Card>
@@ -1125,6 +1366,51 @@ export default function SimplifiedRecruiterDashboard() {
           </div>
         </div>
 
+        {/* FMS stat banner — Pro / Teams only */}
+        {isSubscribed && (
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              {
+                label: "Active jobs",
+                value: myJobs.filter(
+                  (j: Job) => j.status !== "cancelled" && j.status !== "completed"
+                ).length,
+                colour: "from-orange-500 to-amber-400",
+                icon: Briefcase,
+              },
+              {
+                label: "Open applications",
+                value: applications.filter(
+                  (a: JobApplication) => a.status === "applied" || a.status === "invited"
+                ).length,
+                colour: "from-blue-500 to-cyan-400",
+                icon: Users,
+              },
+              {
+                label: "Hired",
+                value: applications.filter((a: JobApplication) => a.status === "hired").length,
+                colour: "from-green-500 to-emerald-400",
+                icon: CheckCircle,
+              },
+              {
+                label: "Unread messages",
+                value: roleSpecificCounts.messages ?? 0,
+                colour: "from-purple-500 to-violet-400",
+                icon: Send,
+              },
+            ].map(({ label, value, colour, icon: Icon }) => (
+              <div
+                key={label}
+                className={`relative overflow-hidden rounded-xl bg-gradient-to-br ${colour} p-4 text-white shadow-sm`}
+              >
+                <Icon className="absolute right-3 top-3 h-8 w-8 opacity-20" />
+                <p className="text-3xl font-bold">{value}</p>
+                <p className="mt-0.5 text-sm font-medium opacity-90">{label}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Accounting details incomplete banner */}
         {!profileBannerDismissed &&
           profile &&
@@ -1521,6 +1807,30 @@ export default function SimplifiedRecruiterDashboard() {
                 <div className="space-y-4">
                   {jobsLoading ? (
                     <div className="flex justify-center p-8">Loading jobs...</div>
+                  ) : hasFmsAccess ? (
+                    <JobsGroupedByStatus
+                      jobs={myJobs}
+                      jobSearch={jobSearch}
+                      jobStatusFilter={jobStatusFilter}
+                      onEdit={handleJobEdit}
+                      onDelete={handleJobDelete}
+                      onPublish={handlePublishJob}
+                      onUnpublish={handleJobUnpublish}
+                      onInvite={handleJobInvite}
+                      onClose={handleJobClose}
+                      onReopen={handleJobReopen}
+                      onDuplicate={handleJobDuplicate}
+                      onComplete={handleMarkComplete}
+                      onViewDetail={setSelectedJobDetailId}
+                      onViewInvited={handleViewInvited}
+                      onExpandToggle={toggleJobExpansion}
+                      expandedJobs={expandedJobs}
+                      getHiredApplicants={getHiredApplicantsForJob}
+                      getApplicantCount={getApplicantCountForJob}
+                      getInvitedCount={getInvitedCountForJob}
+                      hasFmsAccess={hasFmsAccess}
+                      currentUserId={user?.id || 0}
+                    />
                   ) : (
                     (() => {
                       const filteredJobs = myJobs.filter((job: Job) => {
