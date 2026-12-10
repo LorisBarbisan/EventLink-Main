@@ -59,7 +59,8 @@ export const openPortal = async (req: Request, res: Response) => {
     if (!employerId) return res.status(401).json({ error: "Unauthorised" });
     const sub = await storage.getSubscription(employerId);
     if (!sub) return res.status(404).json({ error: "No subscription found" });
-    const url = await createPortalSession(sub.stripeCustomerId);
+    const flow = req.body?.flow as "payment_method_update" | "subscription_cancel" | undefined;
+    const url = await createPortalSession(sub.stripeCustomerId, flow, sub.stripeSubscriptionId);
     return res.json({ url });
   } catch (err: any) {
     console.error("openPortal error:", err.message);
