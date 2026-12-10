@@ -104,6 +104,8 @@ export interface Job {
   external_source?: string;
   external_url?: string;
   posted_date?: string;
+  job_number?: string | null;
+  external_job_ref?: string | null;
   created_at: string;
   updated_at: string;
   // enriched by getFreelancerPostedJobs

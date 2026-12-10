@@ -197,6 +197,7 @@ export const recruiter_profiles = pgTable("recruiter_profiles", {
   facebook_url: text("facebook_url"),
   company_logo_url: text("company_logo_url"), // No character limit for base64 image data
   slug: text("slug"), // SEO-friendly URL slug e.g. live-nation
+  next_job_number: integer("next_job_number").notNull().default(1), // Per-employer job number counter
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -253,6 +254,8 @@ export const jobs = pgTable("jobs", {
   external_url: text("external_url"), // URL to original job posting
   posted_date: text("posted_date"), // Original posting date from external source
   slug: text("slug"), // SEO-friendly URL slug e.g. sound-engineer-london-4821
+  job_number: text("job_number"), // Auto-assigned employer-scoped reference e.g. J-0001
+  external_job_ref: text("external_job_ref"), // Reference from an external system connecting via API
   last_notified_at: timestamp("last_notified_at", { withTimezone: true }), // When admin last sent "Notify Freelancers" for this job
   notification_batch_window: text("notification_batch_window").$type<
     "morning" | "afternoon" | null

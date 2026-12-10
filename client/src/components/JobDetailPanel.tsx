@@ -59,6 +59,8 @@ export interface JobDetailResponse {
     created_at: string;
     application_count: number;
     hired_count: number;
+    job_number?: string | null;
+    external_job_ref?: string | null;
   };
   applications: Array<{
     id: number;
@@ -104,7 +106,14 @@ export function JobDetailPanel({ jobId }: { jobId: number | null }) {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-xl font-bold">{jobDetailData.job.title || "Job Details"}</h2>
+      <div className="flex items-center gap-2">
+        {jobDetailData.job.job_number && (
+          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+            {jobDetailData.job.job_number}
+          </span>
+        )}
+        <h2 className="text-xl font-bold">{jobDetailData.job.title || "Job Details"}</h2>
+      </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
