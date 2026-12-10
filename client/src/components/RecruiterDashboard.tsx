@@ -87,14 +87,21 @@ function ApplicationsGroupedByJob({
   appSearch,
   appStatusFilter,
   userId,
+  jobs,
 }: {
   applications: JobApplication[];
   appSearch: string;
   appStatusFilter: string;
   userId: number;
+  jobs: Job[];
 }) {
   const [expandedJobs, setExpandedJobs] = useState<Set<number>>(new Set());
   const [expandedApps, setExpandedApps] = useState<Set<number>>(new Set());
+  const [sortOrder, setSortOrder] = useState<"recent" | "alpha" | "count">("recent");
+
+  const jobNumberMap = new Map<number, string | null>(
+    jobs.map((j) => [j.id, j.job_number ?? null])
+  );
 
   const filtered = applications.filter((app: JobApplication) => {
     const q = appSearch.toLowerCase().trim();
@@ -106,12 +113,25 @@ function ApplicationsGroupedByJob({
   });
 
   // Group by job
-  const groups = new Map<number, { jobTitle: string; apps: JobApplication[] }>();
+  const groups = new Map<
+    number,
+    { jobTitle: string; jobNumber: string | null; apps: JobApplication[] }
+  >();
   filtered.forEach((app) => {
     if (!groups.has(app.job_id)) {
-      groups.set(app.job_id, { jobTitle: app.job_title ?? `Job #${app.job_id}`, apps: [] });
+      groups.set(app.job_id, {
+        jobTitle: app.job_title ?? `Job #${app.job_id}`,
+        jobNumber: jobNumberMap.get(app.job_id) ?? null,
+        apps: [],
+      });
     }
     groups.get(app.job_id)!.apps.push(app);
+  });
+
+  const sortedEntries = Array.from(groups.entries()).sort(([, a], [, b]) => {
+    if (sortOrder === "alpha") return a.jobTitle.localeCompare(b.jobTitle);
+    if (sortOrder === "count") return b.apps.length - a.apps.length;
+    return 0; // "recent" keeps insertion order (most recent first from server)
   });
 
   function toggleJob(id: number) {
@@ -160,7 +180,23 @@ function ApplicationsGroupedByJob({
 
   return (
     <div className="space-y-3">
-      {Array.from(groups.entries()).map(([jobId, { jobTitle, apps }]) => {
+      <div className="flex items-center justify-end gap-2">
+        <span className="text-xs text-muted-foreground">Sort by</span>
+        {(["recent", "alpha", "count"] as const).map((s) => (
+          <button
+            key={s}
+            onClick={() => setSortOrder(s)}
+            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              sortOrder === s
+                ? "bg-orange-500 text-white"
+                : "bg-muted text-muted-foreground hover:bg-muted/80"
+            }`}
+          >
+            {s === "recent" ? "Recent" : s === "alpha" ? "A–Z" : "Most applications"}
+          </button>
+        ))}
+      </div>
+      {sortedEntries.map(([jobId, { jobTitle, jobNumber, apps }]) => {
         const isOpen = expandedJobs.has(jobId);
         const statusCounts = apps.reduce(
           (acc, a) => {
@@ -181,7 +217,14 @@ function ApplicationsGroupedByJob({
               ) : (
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
               )}
-              <span className="flex-1 font-semibold">{jobTitle}</span>
+              <span className="flex flex-1 items-center gap-2 font-semibold">
+                {jobNumber && (
+                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-normal text-muted-foreground">
+                    {jobNumber}
+                  </span>
+                )}
+                {jobTitle}
+              </span>
               <div className="flex items-center gap-1.5 text-xs">
                 {Object.entries(statusCounts).map(([status, count]) => (
                   <span
@@ -1375,7 +1418,7 @@ export default function SimplifiedRecruiterDashboard() {
                 value: myJobs.filter(
                   (j: Job) => j.status !== "cancelled" && j.status !== "completed"
                 ).length,
-                colour: "from-orange-500 to-amber-400",
+                accent: "text-orange-400",
                 icon: Briefcase,
               },
               {
@@ -1383,29 +1426,29 @@ export default function SimplifiedRecruiterDashboard() {
                 value: applications.filter(
                   (a: JobApplication) => a.status === "applied" || a.status === "invited"
                 ).length,
-                colour: "from-blue-500 to-cyan-400",
+                accent: "text-sky-400",
                 icon: Users,
               },
               {
                 label: "Hired",
                 value: applications.filter((a: JobApplication) => a.status === "hired").length,
-                colour: "from-green-500 to-emerald-400",
+                accent: "text-emerald-400",
                 icon: CheckCircle,
               },
               {
                 label: "Unread messages",
                 value: roleSpecificCounts.messages ?? 0,
-                colour: "from-purple-500 to-violet-400",
+                accent: "text-violet-400",
                 icon: Send,
               },
-            ].map(({ label, value, colour, icon: Icon }) => (
+            ].map(({ label, value, accent, icon: Icon }) => (
               <div
                 key={label}
-                className={`relative overflow-hidden rounded-xl bg-gradient-to-br ${colour} p-4 text-white shadow-sm`}
+                className="relative overflow-hidden rounded-xl bg-[#192743] p-4 shadow-sm"
               >
-                <Icon className="absolute right-3 top-3 h-8 w-8 opacity-20" />
-                <p className="text-3xl font-bold">{value}</p>
-                <p className="mt-0.5 text-sm font-medium opacity-90">{label}</p>
+                <Icon className={`absolute right-3 top-3 h-7 w-7 opacity-30 ${accent}`} />
+                <p className={`text-3xl font-bold ${accent}`}>{value}</p>
+                <p className="mt-0.5 text-sm font-medium text-white/70">{label}</p>
               </div>
             ))}
           </div>
@@ -2243,6 +2286,7 @@ export default function SimplifiedRecruiterDashboard() {
                     appSearch={appSearch}
                     appStatusFilter={appStatusFilter}
                     userId={user.id}
+                    jobs={myJobs}
                   />
                 )}
               </TabsContent>
