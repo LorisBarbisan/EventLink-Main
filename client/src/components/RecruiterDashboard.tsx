@@ -1679,56 +1679,57 @@ export default function SimplifiedRecruiterDashboard() {
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {crewFreelancers.map((freelancer: any) => (
-                      <Card key={freelancer.user_id} className="transition-shadow hover:shadow-md">
-                        <CardContent className="p-4">
-                          <div className="mb-3 flex items-start justify-between">
-                            <div className="flex items-center gap-3">
-                              {freelancer.profile_image_url || freelancer.profile_photo_url ? (
-                                <img
-                                  src={freelancer.profile_image_url ?? freelancer.profile_photo_url}
-                                  alt={`${freelancer.first_name} ${freelancer.last_name}`}
-                                  className="h-12 w-12 rounded-full object-cover"
-                                />
-                              ) : (
-                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-orange-100">
-                                  <User className="h-6 w-6 text-orange-600" />
-                                </div>
-                              )}
-                              <div>
-                                <a
-                                  href={`/profile/${freelancer.user_id}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-sm font-semibold text-blue-600 hover:underline"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  {freelancer.first_name} {freelancer.last_name}
-                                </a>
-                                {freelancer.title && (
-                                  <p className="text-xs text-muted-foreground">
-                                    {freelancer.title}
-                                  </p>
-                                )}
-                              </div>
+                      <Card
+                        key={freelancer.user_id}
+                        className="overflow-hidden transition-shadow hover:shadow-md"
+                      >
+                        {/* Dark navy header strip with avatar */}
+                        <div className="flex items-center gap-3 bg-[#192743] px-4 py-3">
+                          {freelancer.profile_image_url || freelancer.profile_photo_url ? (
+                            <img
+                              src={freelancer.profile_image_url ?? freelancer.profile_photo_url}
+                              alt={`${freelancer.first_name} ${freelancer.last_name}`}
+                              className="h-11 w-11 rounded-full object-cover ring-2 ring-white/20"
+                            />
+                          ) : (
+                            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-orange-500 text-sm font-bold text-white ring-2 ring-white/20">
+                              {(freelancer.first_name?.[0] ?? "") +
+                                (freelancer.last_name?.[0] ?? "")}
                             </div>
-                            <div className="flex gap-1">
-                              {freelancer.isSaved && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-orange-500"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    unsaveCrewMutation.mutate(freelancer.user_id);
-                                  }}
-                                  aria-label="Remove from My Crew"
-                                  data-help="crew.remove"
-                                >
-                                  <Bookmark className="h-4 w-4 fill-current" />
-                                </Button>
-                              )}
-                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <a
+                              href={`/profile/${freelancer.user_id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="block truncate text-sm font-semibold text-white hover:underline"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {freelancer.first_name} {freelancer.last_name}
+                            </a>
+                            {freelancer.title && (
+                              <p className="truncate text-xs text-white/60">{freelancer.title}</p>
+                            )}
                           </div>
+                        </div>
+                        <CardContent className="p-4">
+                          {freelancer.isSaved && (
+                            <div className="mb-3 flex justify-end">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-orange-500"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  unsaveCrewMutation.mutate(freelancer.user_id);
+                                }}
+                                aria-label="Remove from My Crew"
+                                data-help="crew.remove"
+                              >
+                                <Bookmark className="h-4 w-4 fill-current" />
+                              </Button>
+                            </div>
+                          )}
 
                           {freelancer.location && (
                             <div className="mb-2 flex items-center gap-1 text-xs text-muted-foreground">
@@ -2258,9 +2259,51 @@ export default function SimplifiedRecruiterDashboard() {
 
               {/* Applications Tab */}
               <TabsContent value="applications" className="space-y-6">
-                <div>
-                  <h2 className="text-2xl font-bold">Applications</h2>
-                  <p className="text-muted-foreground">Review and manage job applications</p>
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h2 className="text-2xl font-bold">Applications</h2>
+                    <p className="text-muted-foreground">Review and manage job applications</p>
+                  </div>
+                  {applications.length > 0 && (
+                    <div className="flex flex-wrap gap-2 text-xs font-medium">
+                      {(
+                        [
+                          { status: "applied", label: "Applied", cls: "bg-blue-100 text-blue-700" },
+                          {
+                            status: "invited",
+                            label: "Invited",
+                            cls: "bg-purple-100 text-purple-700",
+                          },
+                          {
+                            status: "hired",
+                            label: "Hired",
+                            cls: "bg-green-100 text-green-700",
+                          },
+                          {
+                            status: "declined",
+                            label: "Declined",
+                            cls: "bg-red-100 text-red-700",
+                          },
+                          {
+                            status: "completed",
+                            label: "Completed",
+                            cls: "bg-gray-100 text-gray-600",
+                          },
+                        ] as const
+                      )
+                        .map(({ status, label, cls }) => {
+                          const n = applications.filter(
+                            (a: JobApplication) => a.status === status
+                          ).length;
+                          return n > 0 ? (
+                            <span key={status} className={`rounded-full px-3 py-1 ${cls}`}>
+                              {n} {label}
+                            </span>
+                          ) : null;
+                        })
+                        .filter(Boolean)}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-3 sm:flex-row">
