@@ -64,7 +64,14 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   const [detailOpen, setDetailOpen] = useState(false);
   const [cancelBooking, setCancelBooking] = useState<any>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [selectedCrewIds, setSelectedCrewIds] = useState<number[]>([]);
+  const [selectedCrewIds, setSelectedCrewIds] = useState<number[]>(() => {
+    try {
+      const stored = localStorage.getItem("fms-overlay-crew");
+      return stored ? (JSON.parse(stored) as number[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [nudgedIds, setNudgedIds] = useState<Set<number>>(new Set());
 
   const nudgeMutation = useMutation({
@@ -103,9 +110,15 @@ export function BookingCalendar({ onDateClick }: BookingCalendarProps = {}) {
   });
 
   const toggleCrewMember = (id: number) => {
-    setSelectedCrewIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedCrewIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      try {
+        localStorage.setItem("fms-overlay-crew", JSON.stringify(next));
+      } catch {
+        /* ignore — localStorage unavailable */
+      }
+      return next;
+    });
   };
 
   // Listen for context menu custom events
