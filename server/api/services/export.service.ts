@@ -181,58 +181,73 @@ export async function generateCrewListExcel(data: any[]): Promise<Buffer> {
   return wb.xlsx.writeBuffer() as Promise<Buffer>;
 }
 
-// ── Availability Excel ─────────────────────────────────────
+// ── IR35 Register Excel ────────────────────────────────────
 
-export async function generateAvailabilityExcel(data: any[]): Promise<Buffer> {
+export async function generateIr35Excel(data: any[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "EventLink FMS";
-  const ws = wb.addWorksheet("Availability Enquiries");
+  wb.created = new Date();
+  const ws = wb.addWorksheet("IR35 Register");
 
   ws.columns = [
-    { header: "Enquiry ID", key: "id", width: 12 },
+    { header: "Booking ID", key: "id", width: 12 },
+    { header: "Freelancer Name", key: "freelancerName", width: 24 },
+    { header: "Freelancer Email", key: "freelancerEmail", width: 30 },
+    { header: "Role", key: "role", width: 20 },
     { header: "Event Title", key: "eventTitle", width: 30 },
     { header: "Event Date", key: "eventDate", width: 14 },
-    { header: "Role Required", key: "role", width: 20 },
-    { header: "Venue", key: "venue", width: 30 },
-    { header: "Rate", key: "rate", width: 14 },
-    { header: "Enquiry Status", key: "status", width: 16 },
-    { header: "Total Sent", key: "total", width: 12 },
-    { header: "Yes", key: "yes", width: 8 },
-    { header: "Maybe", key: "maybe", width: 8 },
-    { header: "No", key: "no", width: 8 },
-    { header: "Pending", key: "pending", width: 10 },
-    { header: "Sent At", key: "sentAt", width: 14 },
+    { header: "Booking Status", key: "bookingStatus", width: 16 },
+    { header: "Agreed Rate", key: "rate", width: 14 },
+    { header: "IR35 Status", key: "ir35Status", width: 18 },
+    { header: "IR35 Assessed At", key: "ir35AssessedAt", width: 20 },
+    { header: "IR35 Notes", key: "ir35Notes", width: 40 },
   ];
 
   const headerRow = ws.getRow(1);
   headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
   headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
+  headerRow.alignment = { vertical: "middle" };
   headerRow.height = 20;
 
+  const IR35_COLOURS: Record<string, string> = {
+    inside: "FFFDE8E8",
+    outside: "FFE8F5E9",
+    undetermined: "FFFFF8E1",
+    not_assessed: "FFFAFAFA",
+  };
+
   for (const row of data) {
-    ws.addRow({
-      id: row.id,
-      eventTitle: row.eventTitle,
-      eventDate: formatDate(row.eventDate),
-      role: row.roleRequired ?? "",
-      venue: row.venueAddress ?? "",
-      rate: row.agreedRate ?? "",
-      status: capitalise(row.status),
-      total: row.total,
-      yes: row.yes,
-      maybe: row.maybe,
-      no: row.no,
-      pending: row.pending,
-      sentAt: formatDate(row.createdAt),
+    const ir35Raw = row.booking.ir35Status ?? "not_assessed";
+    const excelRow = ws.addRow({
+      id: row.booking.id,
+      freelancerName: `${row.freelancerFirstName ?? ""} ${row.freelancerLastName ?? ""}`.trim(),
+      freelancerEmail: row.freelancerEmail ?? "",
+      role: row.freelancerTitle ?? "",
+      eventTitle: row.jobTitle ?? row.booking.employerNotes ?? "",
+      eventDate: formatDate(row.booking.eventDate),
+      bookingStatus: capitalise(row.booking.status),
+      rate: row.booking.agreedRate ?? "",
+      ir35Status: capitalise(ir35Raw.replace(/_/g, " ")),
+      ir35AssessedAt: formatDate(row.booking.ir35AssessedAt),
+      ir35Notes: row.booking.ir35Notes ?? "",
     });
+    const fillColour = IR35_COLOURS[ir35Raw] ?? "FFFAFAFA";
+    excelRow.getCell("ir35Status").fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: fillColour },
+    };
   }
 
   ws.eachRow((row, rowNum) => {
     if (rowNum > 1 && rowNum % 2 === 0) {
       row.eachCell((cell) => {
-        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF5F5F5" } };
+        if (!cell.fill || (cell.fill as any).fgColor?.argb === "FFFAFAFA") {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF5F5F5" } };
+        }
       });
     }
+    row.alignment = { wrapText: true, vertical: "top" };
   });
   ws.views = [{ state: "frozen", ySplit: 1 }];
 
@@ -327,36 +342,32 @@ export async function generateCrewListCsv(data: any[]): Promise<string> {
   return rowsToCsv(headers, rows);
 }
 
-export async function generateAvailabilityCsv(data: any[]): Promise<string> {
+export async function generateIr35Csv(data: any[]): Promise<string> {
   const headers = [
-    "Enquiry ID",
+    "Booking ID",
+    "Freelancer Name",
+    "Freelancer Email",
+    "Role",
     "Event Title",
     "Event Date",
-    "Role Required",
-    "Venue",
-    "Rate",
-    "Enquiry Status",
-    "Total Sent",
-    "Yes",
-    "Maybe",
-    "No",
-    "Pending",
-    "Sent At",
+    "Booking Status",
+    "Agreed Rate",
+    "IR35 Status",
+    "IR35 Assessed At",
+    "IR35 Notes",
   ];
   const rows = data.map((row) => [
-    String(row.id),
-    row.eventTitle,
-    formatDate(row.eventDate),
-    row.roleRequired ?? "",
-    row.venueAddress ?? "",
-    row.agreedRate ?? "",
-    capitalise(row.status),
-    String(row.total),
-    String(row.yes),
-    String(row.maybe),
-    String(row.no),
-    String(row.pending),
-    formatDate(row.createdAt),
+    String(row.booking.id),
+    `${row.freelancerFirstName ?? ""} ${row.freelancerLastName ?? ""}`.trim(),
+    row.freelancerEmail ?? "",
+    row.freelancerTitle ?? "",
+    row.jobTitle ?? row.booking.employerNotes ?? "",
+    formatDate(row.booking.eventDate),
+    capitalise(row.booking.status),
+    row.booking.agreedRate ?? "",
+    capitalise((row.booking.ir35Status ?? "not_assessed").replace(/_/g, " ")),
+    formatDate(row.booking.ir35AssessedAt),
+    row.booking.ir35Notes ?? "",
   ]);
   return rowsToCsv(headers, rows);
 }

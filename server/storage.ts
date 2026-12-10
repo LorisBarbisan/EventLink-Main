@@ -9117,10 +9117,25 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getCrewListForExport(employerId: number) {
+    const membership = await this.getTeamByMember(employerId);
+    let memberIds = [employerId];
+    if (membership) {
+      const allMembers = await this.getTeamMembers(membership.team.id);
+      const ids = allMembers
+        .filter((m) => m.member.status === "active")
+        .map((m) => m.member.userId)
+        .filter((id): id is number => id !== null);
+      if (ids.length > 0) memberIds = ids;
+    }
+    const memberCondition =
+      memberIds.length === 1
+        ? eq(bookings.employerId, memberIds[0])
+        : inArray(bookings.employerId, memberIds);
+
     const bookedFreelancers = await db
       .selectDistinct({ freelancerId: bookings.freelancerId })
       .from(bookings)
-      .where(eq(bookings.employerId, employerId));
+      .where(memberCondition);
 
     return Promise.all(
       bookedFreelancers.map(async ({ freelancerId }) => {
@@ -9132,7 +9147,7 @@ export class DatabaseStorage implements IStorage {
             lastBooked: sql<string>`MAX(${bookings.createdAt})`,
           })
           .from(bookings)
-          .where(and(eq(bookings.employerId, employerId), eq(bookings.freelancerId, freelancerId)));
+          .where(and(memberCondition, eq(bookings.freelancerId, freelancerId)));
         const ratingStats = await db
           .select({ avg: sql<number>`AVG(${ratings.rating})` })
           .from(ratings)
@@ -9201,6 +9216,42 @@ export class DatabaseStorage implements IStorage {
         };
       })
     );
+  }
+
+  async getIr35RegisterForExport(employerId: number, dateFrom?: string, dateTo?: string) {
+    const membership = await this.getTeamByMember(employerId);
+    let memberIds = [employerId];
+    if (membership) {
+      const allMembers = await this.getTeamMembers(membership.team.id);
+      const ids = allMembers
+        .filter((m) => m.member.status === "active")
+        .map((m) => m.member.userId)
+        .filter((id): id is number => id !== null);
+      if (ids.length > 0) memberIds = ids;
+    }
+    const conditions: any[] = [
+      memberIds.length === 1
+        ? eq(bookings.employerId, memberIds[0])
+        : inArray(bookings.employerId, memberIds),
+    ];
+    if (dateFrom) conditions.push(gte(bookings.eventDate, dateFrom));
+    if (dateTo) conditions.push(lte(bookings.eventDate, dateTo));
+
+    return db
+      .select({
+        booking: bookings,
+        freelancerEmail: users.email,
+        freelancerFirstName: users.first_name,
+        freelancerLastName: users.last_name,
+        freelancerTitle: freelancer_profiles.title,
+        jobTitle: jobs.title,
+      })
+      .from(bookings)
+      .leftJoin(users, eq(bookings.freelancerId, users.id))
+      .leftJoin(freelancer_profiles, eq(freelancer_profiles.user_id, users.id))
+      .leftJoin(jobs, eq(bookings.jobId, jobs.id))
+      .where(and(...conditions))
+      .orderBy(bookings.ir35AssessedAt, bookings.eventDate);
   }
 
   // ── FMS Phase 7 — Subscription Methods ────────────────────
