@@ -53,6 +53,7 @@ import exportsRouter from "./api/routes/exports.route.js";
 import calendarRouter from "./api/routes/calendar.route.js";
 import helpRouter from "./api/routes/help.route.js";
 import importsRouter from "./api/routes/import.route.js";
+import historyPoolRouter from "./api/routes/historyPool.route.js";
 import { performanceMonitor } from "./api/utils/performance-monitor.js";
 import { JWT_SECRET, SESSION_SECRET } from "./api/config/env.js";
 import { wsService } from "./api/websocket/websocketService";
@@ -243,6 +244,7 @@ export async function registerRoutes(
   app.use("/api/exports", exportsRouter);
   app.use("/api/calendar", calendarRouter);
   app.use("/api/imports", importsRouter);
+  app.use("/api/fms", historyPoolRouter);
 
   // Main jobs endpoint - combines regular and external jobs with search/filtering
   app.get("/api/jobs", async (req, res) => {
