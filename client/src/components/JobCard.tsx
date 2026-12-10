@@ -250,6 +250,11 @@ export function JobCard({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex-1">
             <div className="mb-2 flex flex-wrap items-center gap-2">
+              {job.job_number && (
+                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                  {job.job_number}
+                </span>
+              )}
               <h3 className="text-lg font-semibold">
                 {onViewDetail ? (
                   <button

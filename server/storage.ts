@@ -2764,18 +2764,42 @@ export class DatabaseStorage implements IStorage {
 
   async createJob(job: InsertJob): Promise<Job> {
     const { generateJobSlug } = await import("./api/utils/slugify.js");
-    const jobToInsert = {
-      ...job,
-      posted_by_user_id: job.posted_by_user_id ?? job.recruiter_id ?? null,
-    };
-    const inserted = await db
-      .insert(jobs)
-      .values([jobToInsert as any])
-      .returning();
-    const newJob = inserted[0];
-    const slug = generateJobSlug(newJob.title, newJob.location, newJob.id);
-    const updated = await db.update(jobs).set({ slug }).where(eq(jobs.id, newJob.id)).returning();
-    return updated[0];
+    const recruiterId = job.recruiter_id ?? null;
+
+    return await db.transaction(async (tx) => {
+      // Assign a per-employer job number when the job belongs to a recruiter
+      let jobNumber: string | null = null;
+      if (recruiterId) {
+        const [profile] = await tx
+          .select({ next_job_number: recruiter_profiles.next_job_number })
+          .from(recruiter_profiles)
+          .where(eq(recruiter_profiles.user_id, recruiterId))
+          .for("update")
+          .limit(1);
+        if (profile) {
+          const num = profile.next_job_number;
+          await tx
+            .update(recruiter_profiles)
+            .set({ next_job_number: num + 1 })
+            .where(eq(recruiter_profiles.user_id, recruiterId));
+          jobNumber = `J-${String(num).padStart(4, "0")}`;
+        }
+      }
+
+      const jobToInsert = {
+        ...job,
+        posted_by_user_id: job.posted_by_user_id ?? recruiterId ?? null,
+        job_number: jobNumber,
+      };
+      const inserted = await tx
+        .insert(jobs)
+        .values([jobToInsert as any])
+        .returning();
+      const newJob = inserted[0];
+      const slug = generateJobSlug(newJob.title, newJob.location, newJob.id);
+      const updated = await tx.update(jobs).set({ slug }).where(eq(jobs.id, newJob.id)).returning();
+      return updated[0];
+    });
   }
 
   async updateJob(jobId: number, job: Partial<InsertJob>): Promise<Job | undefined> {
@@ -3020,6 +3044,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createExternalJob(job: any): Promise<Job> {
+    // external_job_ref carries the third-party system's own reference number/ID
     const result = await db.insert(jobs).values([job]).returning();
     return result[0];
   }
