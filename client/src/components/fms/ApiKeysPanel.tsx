@@ -71,21 +71,23 @@ const SCOPE_GROUPS: { label: string; scopes: { id: ApiScope; label: string }[] }
 // ── Sub-components ────────────────────────────────────────────────────────────
 
 function SecretRevealDialog({
+  keyId,
   keyName,
   secret,
   onClose,
 }: {
+  keyId: number;
   keyName: string;
   secret: string;
   onClose: () => void;
 }) {
   const { toast } = useToast();
-  const copy = async () => {
+  const copy = async (value: string) => {
     try {
-      await navigator.clipboard.writeText(secret);
+      await navigator.clipboard.writeText(value);
       toast({ title: "Copied to clipboard" });
     } catch {
-      toast({ title: "Copy failed — select the key and copy manually", variant: "destructive" });
+      toast({ title: "Copy failed — select and copy manually", variant: "destructive" });
     }
   };
 
@@ -95,21 +97,48 @@ function SecretRevealDialog({
         <DialogHeader>
           <DialogTitle>API key created — save it now</DialogTitle>
           <DialogDescription>
-            <strong>{keyName}</strong> has been created. The secret below is shown once only. Store
-            it somewhere safe before closing this dialog.
+            <strong>{keyName}</strong> has been created. The secret is shown once only. You need
+            both the Key ID and Secret to authenticate.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="select-all break-all rounded-lg border bg-muted p-3 font-mono text-xs">
-          {secret}
+        <div className="space-y-3">
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Key ID</p>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 select-all rounded-lg border bg-muted p-3 font-mono text-xs">
+                {keyId}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => copy(String(keyId))}
+                className="shrink-0 gap-1.5"
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Secret (shown once)</p>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 select-all break-all rounded-lg border bg-muted p-3 font-mono text-xs">
+                {secret}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => copy(secret)}
+                className="shrink-0 gap-1.5"
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
         </div>
 
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={copy} className="gap-1.5">
-            <Copy className="h-3.5 w-3.5" />
-            Copy
-          </Button>
-          <Button onClick={onClose}>Done</Button>
+        <DialogFooter>
+          <Button onClick={onClose}>Done — both values saved</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -149,7 +178,14 @@ function CreateKeyDialog({ onClose }: { onClose: () => void }) {
   });
 
   if (created) {
-    return <SecretRevealDialog keyName={created.name} secret={created.secret} onClose={onClose} />;
+    return (
+      <SecretRevealDialog
+        keyId={created.id}
+        keyName={created.name}
+        secret={created.secret}
+        onClose={onClose}
+      />
+    );
   }
 
   return (
