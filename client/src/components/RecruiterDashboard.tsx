@@ -1419,7 +1419,9 @@ export default function SimplifiedRecruiterDashboard() {
                 value: myJobs.filter(
                   (j: Job) => j.status !== "cancelled" && j.status !== "completed"
                 ).length,
-                accent: "text-orange-400",
+                bg: "#1e2a3a",
+                accent: "#93b4d4",
+                sub: "#6a90b5",
                 icon: Briefcase,
               },
               {
@@ -1427,29 +1429,43 @@ export default function SimplifiedRecruiterDashboard() {
                 value: applications.filter(
                   (a: JobApplication) => a.status === "applied" || a.status === "invited"
                 ).length,
-                accent: "text-sky-400",
+                bg: "#1a2e22",
+                accent: "#72c792",
+                sub: "#50a870",
                 icon: Users,
               },
               {
                 label: "Hired",
                 value: applications.filter((a: JobApplication) => a.status === "hired").length,
-                accent: "text-emerald-400",
+                bg: "#2e1f35",
+                accent: "#c792e0",
+                sub: "#a870c5",
                 icon: CheckCircle,
               },
               {
                 label: "Unread messages",
                 value: roleSpecificCounts.messages ?? 0,
-                accent: "text-violet-400",
+                bg: "#3a1f1a",
+                accent: "#e09070",
+                sub: "#c07050",
                 icon: Send,
               },
-            ].map(({ label, value, accent, icon: Icon }) => (
+            ].map(({ label, value, bg, accent, sub, icon: Icon }) => (
               <div
                 key={label}
-                className="relative overflow-hidden rounded-xl bg-[#192743] p-4 shadow-sm"
+                className="relative overflow-hidden rounded-xl p-4 shadow-sm"
+                style={{ backgroundColor: bg }}
               >
-                <Icon className={`absolute right-3 top-3 h-7 w-7 opacity-30 ${accent}`} />
-                <p className={`text-3xl font-bold ${accent}`}>{value}</p>
-                <p className="mt-0.5 text-sm font-medium text-white/70">{label}</p>
+                <Icon
+                  className="absolute right-3 top-3 h-7 w-7 opacity-30"
+                  style={{ color: accent }}
+                />
+                <p className="text-3xl font-bold" style={{ color: accent }}>
+                  {value}
+                </p>
+                <p className="mt-0.5 text-sm font-medium" style={{ color: sub }}>
+                  {label}
+                </p>
               </div>
             ))}
           </div>
