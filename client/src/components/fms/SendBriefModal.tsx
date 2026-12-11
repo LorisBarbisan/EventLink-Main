@@ -277,8 +277,8 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
             <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Event Details
             </p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2 space-y-1.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
                 <Label>Event title *</Label>
                 <Input value={eventTitle} onChange={(e) => setEventTitle(e.target.value)} />
               </div>
@@ -304,8 +304,8 @@ export function SendBriefModal({ open, onOpenChange, booking, job }: Props) {
             <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Location & Role
             </p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2 space-y-1.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
                 <Label>Venue address</Label>
                 <Input value={venueAddress} onChange={(e) => setVenueAddress(e.target.value)} />
               </div>

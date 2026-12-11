@@ -89,9 +89,8 @@ export default function CalendarSyncPanel() {
   }, []);
 
   const syncMutation = useMutation({
-    mutationFn: () => apiRequest("/api/calendar/sync", { method: "POST" }),
-    onSuccess: async (res) => {
-      const data: SyncResult = await res.json();
+    mutationFn: () => apiRequest("/api/calendar/sync", { method: "POST" }) as Promise<SyncResult>,
+    onSuccess: async (data) => {
       setLastSync(data);
       const parts = [];
       if (data.synced) parts.push(`${data.synced} created`);

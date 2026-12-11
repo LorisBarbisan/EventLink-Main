@@ -222,6 +222,11 @@ export async function quoteToInvoice(req: Request, res: Response) {
       .from(quotes)
       .where(and(eq(quotes.id, id), eq(quotes.employerId, employerId)));
     if (!quote) return res.status(404).json({ error: "Quote not found" });
+    if (!["sent", "accepted"].includes(quote.status ?? "")) {
+      return res
+        .status(400)
+        .json({ error: "Only sent or accepted quotes can be converted to an invoice" });
+    }
 
     const lines = await db.select().from(quote_line_items).where(eq(quote_line_items.quoteId, id));
     const invoiceNumber = await nextSequence("INV", fms_invoices, "invoiceNumber", employerId);
@@ -395,12 +400,19 @@ export async function markInvoicePaid(req: Request, res: Response) {
 }
 
 export async function deleteInvoice(req: Request, res: Response) {
-  const employerId = req.companyId ?? req.user!.id;
-  const id = parseInt(req.params.id);
-  await db
-    .delete(fms_invoices)
-    .where(and(eq(fms_invoices.id, id), eq(fms_invoices.employerId, employerId)));
-  return res.json({ success: true });
+  try {
+    const employerId = req.companyId ?? req.user!.id;
+    const id = parseInt(req.params.id);
+    const [deleted] = await db
+      .delete(fms_invoices)
+      .where(and(eq(fms_invoices.id, id), eq(fms_invoices.employerId, employerId)))
+      .returning({ id: fms_invoices.id });
+    if (!deleted) return res.status(404).json({ error: "Invoice not found" });
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error("deleteInvoice error:", err.message);
+    return res.status(500).json({ error: "Failed to delete invoice" });
+  }
 }
 
 export async function sendInvoice(req: Request, res: Response) {

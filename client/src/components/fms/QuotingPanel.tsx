@@ -111,13 +111,13 @@ function LineEditor({
       {lines.map((line, i) => (
         <div key={i} className="grid grid-cols-12 items-center gap-1">
           <input
-            className="col-span-6 rounded border px-2 py-1 text-sm"
+            className="col-span-6 min-h-[44px] rounded border px-2 py-1 text-sm"
             placeholder="Description"
             value={line.description}
             onChange={(e) => updateLine(i, "description", e.target.value)}
           />
           <input
-            className="col-span-2 rounded border px-2 py-1 text-right text-sm"
+            className="col-span-2 min-h-[44px] rounded border px-2 py-1 text-right text-sm"
             placeholder="Qty"
             type="number"
             min={1}
@@ -125,7 +125,7 @@ function LineEditor({
             onChange={(e) => updateLine(i, "quantity", e.target.value)}
           />
           <input
-            className="col-span-2 rounded border px-2 py-1 text-right text-sm"
+            className="col-span-2 min-h-[44px] rounded border px-2 py-1 text-right text-sm"
             placeholder="£/unit"
             value={line.unitPrice > 0 ? (line.unitPrice / 100).toFixed(2) : ""}
             onChange={(e) => updateLine(i, "unitPrice", e.target.value)}
