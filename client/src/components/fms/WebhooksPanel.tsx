@@ -156,6 +156,7 @@ export function WebhooksPanel() {
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 text-destructive hover:text-destructive"
+                  aria-label="Delete webhook"
                   onClick={() => deleteMutation.mutate(wh.id)}
                 >
                   <Trash2 className="h-4 w-4" />
@@ -329,6 +330,7 @@ function SecretDialog({
                 variant="outline"
                 size="icon"
                 className="shrink-0"
+                aria-label="Copy webhook ID"
                 onClick={() => copy(String(webhookId), "Webhook ID")}
               >
                 <Copy className="h-3.5 w-3.5" />
@@ -351,6 +353,7 @@ function SecretDialog({
                 variant="outline"
                 size="icon"
                 className="shrink-0"
+                aria-label="Copy signing secret"
                 onClick={() => copy(secret, "Signing secret")}
               >
                 <Copy className="h-3.5 w-3.5" />
