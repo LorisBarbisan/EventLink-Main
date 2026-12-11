@@ -307,82 +307,87 @@ function ApplicationsGroupedByJob({
   );
 }
 
-const JOB_STATUS_GROUPS: {
-  key: string;
-  label: string;
-  colour: string;
-  headerBg: string;
-  match: (j: Job) => boolean;
-}[] = [
-  {
-    key: "confirmed",
-    label: "Confirmed",
-    colour: "text-green-700",
-    headerBg: "bg-green-50 border-green-200",
-    match: (j) => j.status === "confirmed",
-  },
-  {
-    key: "provisional",
-    label: "Provisional",
-    colour: "text-blue-700",
-    headerBg: "bg-blue-50 border-blue-200",
-    match: (j) => j.status === "provisional",
-  },
-  {
-    key: "pencil",
-    label: "Pencil",
-    colour: "text-sky-700",
-    headerBg: "bg-sky-50 border-sky-200",
-    match: (j) => j.status === "pencil",
-  },
-  {
-    key: "enquiry_quote",
-    label: "Enquiry / Quote",
-    colour: "text-amber-700",
-    headerBg: "bg-amber-50 border-amber-200",
-    match: (j) => j.status === "enquiry_quote",
-  },
-  {
-    key: "in_progress",
+// Priority-based effective group: application/hire state can override the raw job.status.
+// Rules (highest priority first):
+//   cancelled / completed  → always their own bucket
+//   in_progress            → event is running now
+//   confirmed OR any hired → Confirmed (a draft/enquiry with hires is effectively confirmed)
+//   provisional            → no hires yet, status = provisional
+//   pencil                 → no hires yet, status = pencil
+//   open                   → published OR has applicants (unconfirmed interest)
+//   enquiry_quote          → pre-booking scoping, not posted, no applicants
+//   draft                  → internal only, nothing active
+function effectiveJobGroup(job: Job, applicantCount: number, hiredCount: number): string {
+  if (job.status === "cancelled") return "cancelled";
+  if (job.status === "completed") return "completed";
+  if (job.status === "in_progress") return "in_progress";
+  if (hiredCount > 0 || job.status === "confirmed") return "confirmed";
+  if (job.status === "provisional") return "provisional";
+  if (job.status === "pencil") return "pencil";
+  if (job.is_published || applicantCount > 0) return "open";
+  if (job.status === "enquiry_quote") return "enquiry_quote";
+  return "draft";
+}
+
+const JOB_GROUP_META: Record<
+  string,
+  { label: string; colour: string; headerBg: string; order: number }
+> = {
+  in_progress: {
     label: "In Progress",
     colour: "text-purple-700",
     headerBg: "bg-purple-50 border-purple-200",
-    match: (j) => j.status === "in_progress",
+    order: 0,
   },
-  {
-    key: "published",
-    label: "Posted (no status)",
+  confirmed: {
+    label: "Confirmed",
+    colour: "text-green-700",
+    headerBg: "bg-green-50 border-green-200",
+    order: 1,
+  },
+  provisional: {
+    label: "Provisional",
+    colour: "text-blue-700",
+    headerBg: "bg-blue-50 border-blue-200",
+    order: 2,
+  },
+  pencil: {
+    label: "Pencil",
+    colour: "text-sky-700",
+    headerBg: "bg-sky-50 border-sky-200",
+    order: 3,
+  },
+  open: {
+    label: "Open — Taking Applications",
     colour: "text-orange-700",
     headerBg: "bg-orange-50 border-orange-200",
-    match: (j) =>
-      j.is_published &&
-      (j.status === null ||
-        !["confirmed", "provisional", "pencil", "enquiry_quote", "in_progress"].includes(
-          j.status as string
-        )),
+    order: 4,
   },
-  {
-    key: "unpublished",
+  enquiry_quote: {
+    label: "Enquiry / Quote",
+    colour: "text-amber-700",
+    headerBg: "bg-amber-50 border-amber-200",
+    order: 5,
+  },
+  draft: {
     label: "Draft",
     colour: "text-gray-600",
     headerBg: "bg-gray-50 border-gray-200",
-    match: (j) => !j.is_published && j.status !== "cancelled" && j.status !== "completed",
+    order: 6,
   },
-  {
-    key: "completed",
+  completed: {
     label: "Completed",
     colour: "text-gray-500",
-    headerBg: "bg-gray-50 border-gray-200",
-    match: (j) => j.status === "completed",
+    headerBg: "bg-gray-100 border-gray-200",
+    order: 7,
   },
-  {
-    key: "cancelled",
+  cancelled: {
     label: "Cancelled",
     colour: "text-red-600",
     headerBg: "bg-red-50 border-red-200",
-    match: (j) => j.status === "cancelled",
+    order: 8,
   },
-];
+};
 
 function JobsGroupedByStatus({
   jobs,
@@ -483,10 +488,20 @@ function JobsGroupedByStatus({
     );
   }
 
-  const groups = JOB_STATUS_GROUPS.map((g) => ({
-    ...g,
-    jobs: filtered.filter(g.match),
-  })).filter((g) => g.jobs.length > 0);
+  // Build groups using priority-based effective status
+  const groupMap = new Map<string, Job[]>();
+  filtered.forEach((job) => {
+    const key = effectiveJobGroup(
+      job,
+      getApplicantCount(job.id),
+      getHiredApplicants(job.id).length
+    );
+    if (!groupMap.has(key)) groupMap.set(key, []);
+    groupMap.get(key)!.push(job);
+  });
+  const groups = Array.from(groupMap.entries())
+    .map(([key, jobs]) => ({ key, jobs, ...JOB_GROUP_META[key] }))
+    .sort((a, b) => a.order - b.order);
 
   return (
     <div className="space-y-3">
