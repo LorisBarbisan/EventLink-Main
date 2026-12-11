@@ -41,7 +41,18 @@ export async function listKeys(req: Request, res: Response) {
   try {
     const companyId = (req as any).companyId ?? req.user!.id;
     const keys = await listApiKeys(companyId);
-    return res.json(keys);
+    return res.json(
+      keys.map((k) => ({
+        id: k.id,
+        name: k.name,
+        // Provide a stable display prefix so the UI can show something before the "…"
+        key_prefix: `key_${k.id}`,
+        scopes: k.scopes,
+        created_at: k.createdAt,
+        last_used_at: k.lastUsedAt ?? null,
+        is_active: true, // listApiKeys already filters to non-revoked rows
+      }))
+    );
   } catch (error) {
     console.error("listKeys error:", error);
     return res.status(500).json({ error: "Failed to list API keys" });
