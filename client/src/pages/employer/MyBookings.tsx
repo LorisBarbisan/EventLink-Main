@@ -237,7 +237,7 @@ function BookingCard({
 
       {/* Booking details */}
       {(booking.agreedRate || booking.callTime || booking.venueAddress) && (
-        <div className="grid grid-cols-3 gap-3 border-b border-gray-100 bg-gray-50 px-4 py-3 text-sm">
+        <div className="grid grid-cols-1 gap-3 border-b border-gray-100 bg-gray-50 px-4 py-3 text-sm sm:grid-cols-3">
           {booking.agreedRate && (
             <div>
               <p className="text-xs uppercase tracking-wide text-gray-400">Rate</p>
@@ -377,7 +377,7 @@ function BookingCard({
               </button>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {[
               { key: "agreedBudget", label: "Budget (£)" },
               { key: "actualCost", label: "Actual cost (£)" },
@@ -546,7 +546,7 @@ function BookingsSummary({
   ];
 
   return (
-    <div className="mb-6 grid grid-cols-4 gap-4">
+    <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
       {items.map((item) => (
         <div
           key={item.label}
