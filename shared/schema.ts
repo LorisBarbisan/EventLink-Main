@@ -2764,8 +2764,10 @@ export type FileReport = typeof file_reports.$inferSelect;
 // the day the endpoint ships, with no new consent from the freelancer.
 export const API_SCOPES = [
   "bookings.read",
+  "bookings.write",
   "crew.read",
   "crew.personal.read",
+  "crew.write",
   "availability.read",
 ] as const;
 

@@ -53,13 +53,17 @@ interface CreatedKey extends ApiKey {
 const SCOPE_GROUPS: { label: string; scopes: { id: ApiScope; label: string }[] }[] = [
   {
     label: "Bookings",
-    scopes: [{ id: "bookings.read", label: "Read bookings" }],
+    scopes: [
+      { id: "bookings.read", label: "Read bookings" },
+      { id: "bookings.write", label: "Send briefs" },
+    ],
   },
   {
     label: "Crew",
     scopes: [
       { id: "crew.read", label: "Read crew list" },
       { id: "crew.personal.read", label: "Read crew contact details" },
+      { id: "crew.write", label: "Send messages to crew" },
     ],
   },
   {

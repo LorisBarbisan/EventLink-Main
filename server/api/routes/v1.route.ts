@@ -26,6 +26,7 @@ import {
   freelancer_grants,
 } from "../../../shared/schema";
 import { eq, and, gt, isNull, inArray } from "drizzle-orm";
+import { storage } from "../../storage.js";
 
 const router = Router();
 
@@ -250,6 +251,213 @@ router.get("/availability", requireScope("availability.read"), async (req, res) 
   } catch (error) {
     console.error("v1/availability error:", error);
     return res.status(500).json({ error: "Failed to fetch availability" });
+  }
+});
+
+// ── POST /api/v1/bookings/:id/brief ──────────────────────────────────────────
+// Send a brief for a confirmed booking. Requires bookings.write scope.
+// Reuses the same brief creation + email logic as the UI brief controller.
+router.post("/bookings/:id/brief", requireScope("bookings.write"), async (req, res) => {
+  try {
+    const companyId = (req as any).companyId as number;
+    const bookingId = parseInt(req.params.id);
+    if (isNaN(bookingId)) return res.status(400).json({ error: "Invalid booking ID" });
+
+    const booking = await storage.getBookingById(bookingId);
+    if (!booking) return res.status(404).json({ error: "Booking not found" });
+    if (booking.employerId !== companyId) return res.status(403).json({ error: "Forbidden" });
+    if (booking.status !== "confirmed" && booking.status !== "briefed") {
+      return res
+        .status(400)
+        .json({ error: "Can only send briefs for confirmed or briefed bookings" });
+    }
+
+    let eventTitle: string = req.body.event_title ?? "";
+    let eventDate: string = req.body.event_date ?? "";
+    if (!eventTitle && booking.jobId) {
+      const job = await storage.getJobById(booking.jobId);
+      if (job) eventTitle = job.title ?? "";
+    }
+    if (!eventDate && booking.eventDate) eventDate = String(booking.eventDate);
+    if (!eventTitle) return res.status(400).json({ error: "event_title is required" });
+    if (!eventDate) return res.status(400).json({ error: "event_date is required" });
+
+    const brief = await storage.createBrief({
+      bookingId,
+      employerId: companyId,
+      freelancerId: booking.freelancerId,
+      eventTitle,
+      eventDate,
+      callTime: req.body.call_time ?? booking.callTime ?? null,
+      venueAddress: req.body.venue_address ?? booking.venueAddress ?? null,
+      roleRequired: req.body.role_required ?? null,
+      agreedRate: req.body.agreed_rate ?? booking.agreedRate ?? null,
+      details: req.body.details ?? null,
+      dresscode: req.body.dresscode ?? null,
+      parkingInfo: req.body.parking_info ?? null,
+      contactOnDay: req.body.contact_on_day ?? null,
+      scheduleNotes: req.body.schedule_notes ?? null,
+    });
+
+    await storage.updateBookingStatus(bookingId, "briefed", companyId, "Brief sent via API");
+
+    const employer = await storage.getRecruiterProfile(companyId);
+    const freelancer = await storage.getUser(booking.freelancerId);
+    const profile = await storage.getFreelancerProfile(booking.freelancerId);
+    const firstName = (profile as any)?.first_name ?? freelancer?.first_name ?? "there";
+    const baseUrl = req.protocol + "://" + req.get("host");
+
+    const { sendEmail } = await import("../utils/emailService.js");
+    const { generateBriefEmail } = await import("../utils/emailTemplates.js");
+    const briefWithAttachments = await storage.getBriefByBookingId(bookingId);
+    const html = generateBriefEmail({
+      freelancerFirstName: firstName,
+      employerName: employer?.company_name ?? "Your employer",
+      eventTitle: brief.eventTitle,
+      eventDate: brief.eventDate,
+      callTime: brief.callTime ?? undefined,
+      venueAddress: brief.venueAddress ?? undefined,
+      roleRequired: brief.roleRequired ?? undefined,
+      agreedRate: brief.agreedRate ?? undefined,
+      details: brief.details ?? undefined,
+      dresscode: brief.dresscode ?? undefined,
+      parkingInfo: brief.parkingInfo ?? undefined,
+      contactOnDay: brief.contactOnDay ?? undefined,
+      scheduleNotes: brief.scheduleNotes ?? undefined,
+      hasAttachments: (briefWithAttachments?.attachments?.length ?? 0) > 0,
+      acknowledgeToken: brief.token,
+      baseUrl,
+    });
+
+    if (freelancer?.email) {
+      await sendEmail({
+        to: freelancer.email,
+        subject: `Job brief: ${brief.eventTitle} on ${brief.eventDate}`,
+        html,
+      });
+    }
+
+    return res.status(201).json({
+      brief_id: brief.id,
+      booking_id: bookingId,
+      status: "briefed",
+      event_title: brief.eventTitle,
+      event_date: brief.eventDate,
+    });
+  } catch (error: any) {
+    console.error("v1/bookings/:id/brief error:", error.message);
+    if (error.message === "A brief has already been sent for this booking") {
+      return res.status(409).json({ error: error.message });
+    }
+    return res.status(500).json({ error: "Failed to send brief" });
+  }
+});
+
+// ── POST /api/v1/crew/:freelancerId/messages ─────────────────────────────────
+// Send a direct message to a saved freelancer. Requires crew.write scope.
+// The message appears in the EventLink inbox on both sides.
+router.post("/crew/:freelancerId/messages", requireScope("crew.write"), async (req, res) => {
+  try {
+    const companyId = (req as any).companyId as number;
+    const freelancerId = parseInt(req.params.freelancerId);
+    if (isNaN(freelancerId)) return res.status(400).json({ error: "Invalid freelancer ID" });
+
+    const { content } = req.body;
+    if (!content || typeof content !== "string" || !content.trim()) {
+      return res.status(400).json({ error: "content is required" });
+    }
+
+    // Verify the freelancer is in this company's saved roster
+    const [saved] = await db
+      .select({ id: saved_freelancers.id })
+      .from(saved_freelancers)
+      .where(
+        and(
+          eq(saved_freelancers.recruiter_id, companyId),
+          eq(saved_freelancers.freelancer_id, freelancerId),
+          isNull(saved_freelancers.removed_at)
+        )
+      )
+      .limit(1);
+
+    if (!saved) {
+      return res
+        .status(403)
+        .json({ error: "Freelancer not in your crew roster or access not permitted" });
+    }
+
+    // Verify freelancer exists and is not deleted
+    const freelancer = await storage.getUser(freelancerId);
+    if (!freelancer) return res.status(404).json({ error: "Freelancer not found" });
+
+    const validation = await storage.canSendMessageToUser(companyId, freelancerId);
+    if (!validation.canSend) return res.status(403).json({ error: validation.error });
+
+    const conversation = await storage.getOrCreateConversation(companyId, freelancerId);
+
+    const message = await storage.sendMessage({
+      conversation_id: conversation.id,
+      sender_id: companyId,
+      content: content.trim(),
+      is_read: false,
+      is_system_message: false,
+    });
+
+    // Notify the freelancer via WebSocket and notification
+    if (!(await storage.isUserDeleted(freelancerId))) {
+      try {
+        const { wsService } = await import("../websocket/websocketService.js");
+        wsService.broadcastNewMessage(
+          freelancerId,
+          message,
+          { id: companyId } as any,
+          conversation.id
+        );
+        wsService.broadcastConversationUpdated(freelancerId, conversation.id);
+      } catch {
+        /* non-blocking */
+      }
+
+      const employer = await storage.getRecruiterProfile(companyId);
+      const senderName = employer?.company_name ?? "Your employer";
+
+      await storage.createNotification({
+        user_id: freelancerId,
+        type: "new_message",
+        title: "New Message",
+        message: `You have a new message from ${senderName}`,
+        related_entity_type: "message",
+        related_entity_id: message.id,
+        action_url: `/dashboard?tab=messages&conversation=${conversation.id}`,
+        metadata: JSON.stringify({ sender_id: companyId, conversation_id: conversation.id }),
+      });
+
+      try {
+        const { emailService } = await import("../utils/emailNotificationService.js");
+        emailService
+          .sendMessageNotification({
+            recipientId: freelancerId,
+            recipientEmail: freelancer.email,
+            recipientName:
+              `${freelancer.first_name ?? ""} ${freelancer.last_name ?? ""}`.trim() ||
+              freelancer.email,
+            senderName,
+            messagePreview: content.substring(0, 100),
+            conversationId: conversation.id,
+          })
+          .catch(() => {});
+      } catch {
+        /* non-blocking */
+      }
+    }
+
+    return res.status(201).json({
+      conversation_id: conversation.id,
+      message_id: message.id,
+    });
+  } catch (error: any) {
+    console.error("v1/crew/:id/messages error:", error.message);
+    return res.status(500).json({ error: "Failed to send message" });
   }
 });
 
