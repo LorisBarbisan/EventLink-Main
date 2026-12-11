@@ -209,12 +209,14 @@ function TaxRatesPanel() {
 
   const { data: rates = [], isLoading } = useQuery<TaxRateRow[]>({
     queryKey: ["/api/admin/tax-rates"],
-    queryFn: () => apiRequest("/api/admin/tax-rates").then((r) => r.json()),
+    queryFn: () => apiRequest("/api/admin/tax-rates") as Promise<TaxRateRow[]>,
   });
 
   const checkMutation = useMutation({
     mutationFn: () =>
-      apiRequest("/api/admin/tax-rates/check-govuk", { method: "POST" }).then((r) => r.json()),
+      apiRequest("/api/admin/tax-rates/check-govuk", { method: "POST" }) as Promise<{
+        staleCount: number;
+      }>,
     onSuccess: (data: { staleCount: number }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/tax-rates"] });
       toast({
@@ -234,7 +236,7 @@ function TaxRatesPanel() {
       apiRequest(`/api/admin/tax-rates/${encodeURIComponent(taxYear)}`, {
         method: "PATCH",
         body: JSON.stringify({ bands, stale_flag: false }),
-      }).then((r) => r.json()),
+      }) as Promise<TaxRateRow>,
     onSuccess: (_data, { taxYear }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/tax-rates"] });
       toast({ title: `${taxYear} rates saved` });

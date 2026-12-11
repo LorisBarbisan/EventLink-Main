@@ -2,6 +2,7 @@
 import { authenticateJWT } from "../middleware/auth.middleware";
 import { requireRole } from "../middleware/role.middleware";
 import { requireFmsAccess } from "../middleware/subscription.middleware";
+import { resolveCompanyId } from "../middleware/team.middleware";
 import {
   listQuotes,
   getQuote,
@@ -21,7 +22,7 @@ import {
 } from "../controllers/fms-invoice.controller";
 
 const router = Router();
-const auth = [authenticateJWT, requireRole("employer"), requireFmsAccess()];
+const auth = [authenticateJWT, requireRole("employer"), requireFmsAccess(), resolveCompanyId];
 
 // Quotes
 router.get("/quotes", ...auth, listQuotes);
