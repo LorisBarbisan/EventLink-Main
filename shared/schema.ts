@@ -2769,9 +2769,19 @@ export const API_SCOPES = [
   "crew.personal.read",
   "crew.write",
   "availability.read",
+  "webhooks.manage",
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
+
+export const WEBHOOK_EVENTS = [
+  "booking.status_changed",
+  "booking.created",
+  "brief.acknowledged",
+  "message.received",
+] as const;
+
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 // api_keys: one row per integration created by an employer admin.
 // The clear-text secret is shown once at creation and never stored.
@@ -2896,6 +2906,37 @@ export const external_refs = pgTable(
 );
 
 export type ExternalRef = typeof external_refs.$inferSelect;
+
+// ── Webhooks — outbound event delivery ───────────────────────────────────────
+// One row per registered endpoint. The secret is stored server-side and used
+// to sign every delivery (X-EventLink-Signature: sha256=<hmac>).
+export const webhooks = pgTable(
+  "webhooks",
+  {
+    id: serial("id").primaryKey(),
+    company_id: integer("company_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    events: text("events")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    secret: text("secret").notNull(),
+    is_active: boolean("is_active").notNull().default(true),
+    created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    last_fired_at: timestamp("last_fired_at", { withTimezone: true }),
+    last_error: text("last_error"),
+  },
+  (t) => ({
+    companyIdx: index("webhooks_company_idx").on(t.company_id),
+    activeIdx: index("webhooks_active_idx")
+      .on(t.company_id, t.is_active)
+      .where(sql`${t.is_active} = true`),
+  })
+);
+
+export type Webhook = typeof webhooks.$inferSelect;
 
 // ── Work approvals (Epic 1 PR 2) ─────────────────────────────────────────────
 // Absence = pending. Only approved / queried states are stored.

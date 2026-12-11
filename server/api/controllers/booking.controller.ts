@@ -24,6 +24,7 @@ import {
 import { eq, and, desc, or, isNull, count } from "drizzle-orm";
 import { seedEntryFromBooking } from "../services/earnings.service";
 import { storage } from "../../storage";
+import { fireWebhookEvent } from "../services/webhook.service";
 
 // The platform stores no phone numbers; the client renders phone conditionally,
 // so booking endpoints return null to keep the response shape stable.
@@ -104,6 +105,13 @@ export async function createBooking(req: Request, res: Response) {
       toStatus: "enquired",
       changedById: employerId,
       note: "Booking created",
+    });
+
+    fireWebhookEvent(employerId, "booking.created", {
+      booking_id: booking.id,
+      status: booking.status,
+      freelancer_id: booking.freelancerId,
+      job_id: booking.jobId,
     });
 
     return res.status(201).json(booking);
@@ -399,6 +407,14 @@ export async function updateBookingStatus(req: Request, res: Response) {
       toStatus,
       changedById: userId,
       note: note ?? null,
+    });
+
+    fireWebhookEvent(updated.employerId, "booking.status_changed", {
+      booking_id: bookingId,
+      old_status: fromStatus,
+      new_status: toStatus,
+      freelancer_id: updated.freelancerId,
+      job_id: updated.jobId,
     });
 
     if (["confirmed", "briefed", "completed"].includes(toStatus)) {

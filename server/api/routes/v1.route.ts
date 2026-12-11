@@ -27,6 +27,14 @@ import {
 } from "../../../shared/schema";
 import { eq, and, gt, isNull, inArray } from "drizzle-orm";
 import { storage } from "../../storage.js";
+import { WEBHOOK_EVENTS } from "../../../shared/schema";
+import type { WebhookEvent } from "../../../shared/schema";
+import {
+  createWebhook,
+  listWebhooks,
+  deleteWebhook,
+  setWebhookActive,
+} from "../services/webhook.service";
 
 const router = Router();
 
@@ -251,6 +259,93 @@ router.get("/availability", requireScope("availability.read"), async (req, res) 
   } catch (error) {
     console.error("v1/availability error:", error);
     return res.status(500).json({ error: "Failed to fetch availability" });
+  }
+});
+
+// ── GET /api/v1/webhooks ──────────────────────────────────────────────────────
+router.get("/webhooks", requireScope("webhooks.manage"), async (req, res) => {
+  try {
+    const companyId = (req as any).companyId as number;
+    const rows = await listWebhooks(companyId);
+    return res.json({ data: rows, meta: { count: rows.length } });
+  } catch (error) {
+    console.error("v1/webhooks GET error:", error);
+    return res.status(500).json({ error: "Failed to list webhooks" });
+  }
+});
+
+// ── POST /api/v1/webhooks ─────────────────────────────────────────────────────
+router.post("/webhooks", requireScope("webhooks.manage"), async (req, res) => {
+  try {
+    const companyId = (req as any).companyId as number;
+    const { url, events } = req.body;
+
+    if (!url || typeof url !== "string") {
+      return res.status(400).json({ error: "url is required" });
+    }
+    if (!Array.isArray(events) || events.length === 0) {
+      return res.status(400).json({ error: "events must be a non-empty array" });
+    }
+    const invalid = events.filter(
+      (e: string) => !(WEBHOOK_EVENTS as readonly string[]).includes(e)
+    );
+    if (invalid.length > 0) {
+      return res.status(400).json({
+        error: `Unknown event types: ${invalid.join(", ")}`,
+        valid_events: WEBHOOK_EVENTS,
+      });
+    }
+
+    const { id, secret } = await createWebhook(companyId, url, events as WebhookEvent[]);
+    return res.status(201).json({
+      id,
+      url,
+      events,
+      is_active: true,
+      secret,
+      secret_note:
+        "Save this secret — it is shown once only. Use it to verify the X-EventLink-Signature header on incoming requests.",
+    });
+  } catch (error) {
+    console.error("v1/webhooks POST error:", error);
+    return res.status(500).json({ error: "Failed to create webhook" });
+  }
+});
+
+// ── PATCH /api/v1/webhooks/:id ────────────────────────────────────────────────
+router.patch("/webhooks/:id", requireScope("webhooks.manage"), async (req, res) => {
+  try {
+    const companyId = (req as any).companyId as number;
+    const webhookId = parseInt(req.params.id);
+    if (isNaN(webhookId)) return res.status(400).json({ error: "Invalid webhook ID" });
+
+    const { is_active } = req.body;
+    if (typeof is_active !== "boolean") {
+      return res.status(400).json({ error: "is_active (boolean) is required" });
+    }
+
+    const updated = await setWebhookActive(webhookId, companyId, is_active);
+    if (!updated) return res.status(404).json({ error: "Webhook not found" });
+    return res.json({ id: webhookId, is_active });
+  } catch (error) {
+    console.error("v1/webhooks PATCH error:", error);
+    return res.status(500).json({ error: "Failed to update webhook" });
+  }
+});
+
+// ── DELETE /api/v1/webhooks/:id ───────────────────────────────────────────────
+router.delete("/webhooks/:id", requireScope("webhooks.manage"), async (req, res) => {
+  try {
+    const companyId = (req as any).companyId as number;
+    const webhookId = parseInt(req.params.id);
+    if (isNaN(webhookId)) return res.status(400).json({ error: "Invalid webhook ID" });
+
+    const deleted = await deleteWebhook(webhookId, companyId);
+    if (!deleted) return res.status(404).json({ error: "Webhook not found" });
+    return res.status(204).send();
+  } catch (error) {
+    console.error("v1/webhooks DELETE error:", error);
+    return res.status(500).json({ error: "Failed to delete webhook" });
   }
 });
 
