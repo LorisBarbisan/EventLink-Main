@@ -1,6 +1,6 @@
 import { useLocation } from "wouter";
 import { format } from "date-fns";
-import { Calendar, Clock, MapPin, PoundSterling } from "lucide-react";
+import { Calendar, Clock, MapPin, PoundSterling, CheckCircle } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -9,6 +9,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+
+const NEXT_BOOKING_STATUS: Record<string, { next: string; label: string }> = {
+  confirmed: { next: "briefed", label: "Mark as Briefed" },
+  briefed: { next: "completed", label: "Mark as Completed" },
+};
 
 const STATUS_COLOURS: Record<string, { bg: string; label: string }> = {
   enquired: { bg: "#FFF3E0", label: "#E65100" },
@@ -68,7 +75,23 @@ function Avatar({ name, photo }: { name: string; photo: string | null }) {
 
 export function BookingEventPopup({ booking, open, onOpenChange }: Props) {
   const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
   const colours = STATUS_COLOURS[booking.status] ?? STATUS_COLOURS.completed;
+
+  const advanceStatus = useMutation({
+    mutationFn: (status: string) =>
+      apiRequest(`/api/bookings/${booking.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/employer"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/fms"] });
+      onOpenChange(false);
+    },
+  });
+
+  const nextStep = NEXT_BOOKING_STATUS[booking.status];
 
   const formatDate = (d: string) => {
     try {
@@ -115,19 +138,31 @@ export function BookingEventPopup({ booking, open, onOpenChange }: Props) {
           </div>
         )}
 
-        <DialogFooter className="gap-2 sm:gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-          <Button
-            className="bg-orange-500 hover:bg-orange-600"
-            onClick={() => {
-              navigate(`/dashboard?tab=bookings&booking=${booking.id}`);
-              onOpenChange(false);
-            }}
-          >
-            Open booking
-          </Button>
+        <DialogFooter className="flex-col gap-2 sm:flex-col">
+          {nextStep && (
+            <Button
+              className="w-full bg-[#192743] text-white hover:bg-[#1e3157]"
+              disabled={advanceStatus.isPending}
+              onClick={() => advanceStatus.mutate(nextStep.next)}
+            >
+              <CheckCircle className="mr-1.5 h-4 w-4" />
+              {nextStep.label}
+            </Button>
+          )}
+          <div className="flex w-full gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
+            <Button
+              className="flex-1 bg-orange-500 hover:bg-orange-600"
+              onClick={() => {
+                navigate(`/dashboard?tab=bookings&booking=${booking.id}`);
+                onOpenChange(false);
+              }}
+            >
+              Open booking
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

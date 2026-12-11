@@ -13,10 +13,13 @@ import {
   FileText,
   Users,
   DollarSign,
+  CheckCircle,
 } from "lucide-react";
 import { format } from "date-fns";
 import { CancelBookingConfirmModal } from "./CancelBookingConfirmModal";
 import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 
 interface Props {
   event: any | null;
@@ -47,8 +50,27 @@ function openJobDetail(jobId: number) {
   window.dispatchEvent(new CustomEvent("job:open-detail", { detail: { jobId } }));
 }
 
+const NEXT_BOOKING_STATUS: Record<string, { next: string; label: string }> = {
+  confirmed: { next: "briefed", label: "Mark as Briefed" },
+  briefed: { next: "completed", label: "Mark as Completed" },
+};
+
 export function EventDetailPanel({ event, open, onOpenChange }: Props) {
   const [cancelOpen, setCancelOpen] = useState(false);
+  const queryClient = useQueryClient();
+
+  const advanceStatus = useMutation({
+    mutationFn: ({ bookingId, status }: { bookingId: number; status: string }) =>
+      apiRequest(`/api/bookings/${bookingId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/employer"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/bookings/fms"] });
+      onOpenChange(false);
+    },
+  });
 
   if (!event) return null;
 
@@ -365,6 +387,22 @@ export function EventDetailPanel({ event, open, onOpenChange }: Props) {
                 <Users className="mr-1.5 h-3.5 w-3.5" />
                 Go to My Crew
               </Button>
+              {NEXT_BOOKING_STATUS[event.status] && (
+                <Button
+                  size="sm"
+                  className="w-full bg-[#192743] text-white hover:bg-[#1e3157]"
+                  disabled={advanceStatus.isPending}
+                  onClick={() =>
+                    advanceStatus.mutate({
+                      bookingId: event.id,
+                      status: NEXT_BOOKING_STATUS[event.status].next,
+                    })
+                  }
+                >
+                  <CheckCircle className="mr-1.5 h-3.5 w-3.5" />
+                  {NEXT_BOOKING_STATUS[event.status].label}
+                </Button>
+              )}
               {event.status !== "cancelled" && event.status !== "completed" && (
                 <Button
                   variant="destructive"
