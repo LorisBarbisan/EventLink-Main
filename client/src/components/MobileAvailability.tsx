@@ -87,6 +87,20 @@ export function MobileAvailability() {
   const today = ukToday();
   const [month, setMonth] = useState(() => startOfMonth(today));
   const [picked, setPicked] = useState<string | null>(null);
+  // Select several: tap days to toggle them, then mark them all at once
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const endSelect = () => {
+    setSelectMode(false);
+    setSelected(new Set());
+  };
+  const toggleDay = (d: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(d)) next.delete(d);
+      else next.add(d);
+      return next;
+    });
 
   const from = month;
   const to = addDays(addMonths(month, 1), -1);
@@ -139,14 +153,40 @@ export function MobileAvailability() {
     },
     onError: () => toast({ title: "Couldn't clear that day", variant: "destructive" }),
   });
-  const busy = setMut.isPending || clearMut.isPending;
+  const bulkMut = useMutation({
+    mutationFn: (status: Status | "clear") =>
+      apiRequest("/api/calendar/availability/bulk", {
+        method: "PUT",
+        body: JSON.stringify({ dates: [...selected], status, note: null }),
+      }),
+    onSuccess: () => {
+      refresh();
+      toast({ title: `Saved ${selected.size} ${selected.size === 1 ? "day" : "days"}` });
+      endSelect();
+    },
+    onError: () => toast({ title: "Couldn't save those days", variant: "destructive" }),
+  });
+  const busy = setMut.isPending || clearMut.isPending || bulkMut.isPending;
   const pickedStatus = picked ? byDate.get(picked) : undefined;
 
   return (
     <Card>
       <CardContent className="space-y-3 py-4">
         <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">Availability</p>
+          <div className="flex items-center gap-2">
+            <p className="text-sm text-muted-foreground">Availability</p>
+            {!selectMode && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2 text-xs"
+                data-help="books.calendar.selectDays"
+                onClick={() => setSelectMode(true)}
+              >
+                Select several
+              </Button>
+            )}
+          </div>
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
@@ -189,11 +229,18 @@ export function MobileAvailability() {
                 key={d}
                 type="button"
                 disabled={past}
-                onClick={() => setPicked(d)}
+                onClick={() => (selectMode ? toggleDay(d) : setPicked(d))}
+                aria-pressed={selectMode ? selected.has(d) : undefined}
                 aria-label={`${dayLabel(d)}${style ? `, ${style.label}` : ""}${gigDays.has(d) ? ", gig booked" : ""}`}
                 className={`relative flex h-10 items-center justify-center rounded-md text-sm tabular-nums transition-colors ${
                   style ? style.cell : "bg-muted/50 hover:bg-muted"
-                } ${past ? "opacity-40" : ""} ${d === today ? "ring-2 ring-primary ring-offset-1 ring-offset-background" : ""}`}
+                } ${past ? "opacity-40" : ""} ${
+                  selected.has(d)
+                    ? "ring-2 ring-foreground ring-offset-1 ring-offset-background"
+                    : d === today
+                      ? "ring-2 ring-primary ring-offset-1 ring-offset-background"
+                      : ""
+                }`}
               >
                 {Number(d.slice(8))}
                 {gigDays.has(d) && (
@@ -205,6 +252,45 @@ export function MobileAvailability() {
             );
           })}
         </div>
+
+        {selectMode && (
+          <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+            <p className="text-sm font-medium" aria-live="polite">
+              {selected.size === 0
+                ? "Tap the days you want to mark"
+                : `${selected.size} ${selected.size === 1 ? "day" : "days"} selected`}
+            </p>
+            {selected.size > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {STATUSES.map((s) => (
+                  <Button
+                    key={s.value}
+                    className={`h-11 text-sm ${s.button}`}
+                    disabled={busy}
+                    onClick={() => bulkMut.mutate(s.value)}
+                  >
+                    {s.label}
+                  </Button>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2">
+              {selected.size > 0 && (
+                <Button
+                  variant="outline"
+                  className="h-10 flex-1"
+                  disabled={busy}
+                  onClick={() => bulkMut.mutate("clear")}
+                >
+                  Clear marks
+                </Button>
+              )}
+              <Button variant="ghost" className="h-10 flex-1" onClick={endSelect}>
+                Done
+              </Button>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {STATUSES.map((s) => (
