@@ -239,8 +239,11 @@ function CreateWebhookDialog({
 
         <div className="space-y-4">
           <div>
-            <label className="mb-1.5 block text-sm font-medium">Endpoint URL</label>
+            <label htmlFor="webhook-url" className="mb-1.5 block text-sm font-medium">
+              Endpoint URL
+            </label>
             <Input
+              id="webhook-url"
               placeholder="https://your-system.com/webhooks/eventlink"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
