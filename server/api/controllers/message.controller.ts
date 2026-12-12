@@ -5,6 +5,7 @@ import { storage } from "../../storage.js";
 import { db } from "../config/db.js";
 import { emailService } from "../utils/emailNotificationService.js";
 import { syncBookingForApplication } from "../services/booking-lifecycle.service.js";
+import { fireWebhookEvent } from "../services/webhook.service.js";
 
 // Get all conversations for the current user
 export async function getConversations(req: Request, res: Response) {
@@ -388,6 +389,20 @@ export async function sendMessage(req: Request, res: Response) {
     console.log(
       `⏱️ [Timing] Message saved in ${messageSaveEndTime - messageSaveStartTime}ms (ID: ${message.id})`
     );
+
+    // Fire webhook to employer if the sender is a freelancer
+    if ((req as any).user?.role === "freelancer") {
+      const employerId =
+        convRecord.participant_one_id === (req as any).user.id
+          ? convRecord.participant_two_id
+          : convRecord.participant_one_id;
+      fireWebhookEvent(employerId, "message.received", {
+        conversation_id: conversation_id,
+        message_id: message.id,
+        sender_id: (req as any).user.id,
+        preview: content ? content.substring(0, 100) : null,
+      });
+    }
 
     // OPTIMIZATION: Broadcast WebSocket events IMMEDIATELY after message save
     // This ensures instant delivery to receivers before any notification/profile fetching delays

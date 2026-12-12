@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { storage } from "../../storage.js";
 import { ObjectStorageService } from "../utils/object-storage.js";
+import { fireWebhookEvent } from "../services/webhook.service.js";
 
 // 5.1 — Send a brief for a confirmed booking
 export const sendBrief = async (req: Request, res: Response) => {
@@ -145,6 +146,13 @@ export const acknowledgeBriefHandler = async (req: Request, res: Response) => {
     const note = req.body?.note as string | undefined;
     const brief = await storage.acknowledgeBrief(token, note);
     if (!brief) return res.status(404).json({ error: "Brief not found" });
+
+    fireWebhookEvent(brief.employerId, "brief.acknowledged", {
+      brief_id: brief.id,
+      booking_id: brief.bookingId,
+      freelancer_id: brief.freelancerId,
+      note: note ?? null,
+    });
 
     try {
       const { sendEmail } = await import("../utils/emailService.js");

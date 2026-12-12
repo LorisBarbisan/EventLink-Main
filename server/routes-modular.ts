@@ -35,6 +35,7 @@ import bookingRouter from "./api/routes/booking.route.js";
 import availabilityRouter from "./api/routes/availability.route.js";
 import teamRouter from "./api/routes/team.route.js";
 import apiKeyRouter from "./api/routes/api-key.route.js";
+import webhookRouter from "./api/routes/webhook.route.js";
 import v1Router from "./api/routes/v1.route.js";
 import grantRouter from "./api/routes/grant.route.js";
 import jobDocumentRouter from "./api/routes/job-document.route.js";
@@ -227,6 +228,7 @@ export async function registerRoutes(
   app.use("/api/availability", availabilityRouter);
   app.use("/api/team", teamRouter);
   app.use("/api/api-keys", apiKeyRouter);
+  app.use("/api/webhooks", webhookRouter);
   app.use("/api/grants", grantRouter);
   app.use("/api/v1", v1Router);
   app.use("/api/job", jobDocumentRouter);
