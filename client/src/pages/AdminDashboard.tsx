@@ -88,10 +88,11 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { BookOpen, Flag, Inbox } from "lucide-react";
+import { BookOpen, Flag, IdCard, Inbox } from "lucide-react";
 import { MessagingInterface } from "@/components/MessagingInterface";
 import { UserReportsPanel } from "@/components/admin/UserReportsPanel";
 import { BooksUsagePanel } from "@/components/admin/BooksUsagePanel";
+import { CardUsagePanel } from "@/components/admin/CardUsagePanel";
 import { useLocation } from "wouter";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 
@@ -1466,6 +1467,7 @@ function AdminDashboardContent() {
               <SelectItem value="admin-management">Admin</SelectItem>
               <SelectItem value="user-reports">Reports</SelectItem>
               <SelectItem value="books-usage">Books usage</SelectItem>
+              <SelectItem value="card-usage">Card usage</SelectItem>
               <SelectItem value="tax-rates">Tax rates</SelectItem>
             </SelectContent>
           </Select>
@@ -1542,6 +1544,13 @@ function AdminDashboardContent() {
           >
             <BookOpen className="h-4 w-4" />
             Books usage
+          </TabsTrigger>
+          <TabsTrigger
+            value="card-usage"
+            className="flex items-center justify-center gap-2 text-sm"
+          >
+            <IdCard className="h-4 w-4" />
+            Card usage
           </TabsTrigger>
           <TabsTrigger value="tax-rates" className="flex items-center justify-center gap-2 text-sm">
             <Percent className="h-4 w-4" />
@@ -4502,6 +4511,10 @@ function AdminDashboardContent() {
         {/* Tax Rates Tab */}
         <TabsContent value="user-reports" className="space-y-6">
           <UserReportsPanel />
+        </TabsContent>
+
+        <TabsContent value="card-usage" className="space-y-6">
+          <CardUsagePanel />
         </TabsContent>
 
         <TabsContent value="books-usage" className="space-y-6">
