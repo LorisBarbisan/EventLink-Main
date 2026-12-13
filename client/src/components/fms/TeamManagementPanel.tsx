@@ -96,12 +96,17 @@ export function TeamManagementPanel() {
   const [delegatorId, setDelegatorId] = useState<string>("");
   const [delegateId, setDelegateId] = useState<string>("");
 
-  const { data: teamData, isLoading } = useQuery<TeamData>({
+  const {
+    data: teamData,
+    isLoading,
+    isError: teamError,
+  } = useQuery<TeamData>({
     queryKey: ["/api/team"],
     queryFn: () => apiRequest("/api/team"),
+    retry: false,
   });
 
-  const { data: sub } = useQuery<SubStatus>({
+  const { data: sub, isLoading: subLoading } = useQuery<SubStatus>({
     queryKey: ["/api/subscription/status"],
     queryFn: () => apiRequest("/api/subscription/status"),
   });
@@ -169,7 +174,7 @@ export function TeamManagementPanel() {
     onError: () => toast({ title: "Failed to revoke access", variant: "destructive" }),
   });
 
-  if (isLoading) {
+  if (isLoading || subLoading) {
     return (
       <div className="space-y-4">
         {[1, 2, 3].map((i) => (
@@ -179,7 +184,7 @@ export function TeamManagementPanel() {
     );
   }
 
-  if (!teamData?.team && sub?.tier !== "teams") {
+  if (teamError || (!teamData?.team && sub?.tier !== "teams")) {
     return (
       <div className="space-y-4 py-12 text-center">
         <Users className="mx-auto h-12 w-12 text-muted-foreground" />
