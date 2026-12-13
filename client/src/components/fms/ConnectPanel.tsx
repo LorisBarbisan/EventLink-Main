@@ -1,49 +1,20 @@
 import { useState } from "react";
-import { ExternalLink, ChevronDown, ChevronUp, Zap, Workflow } from "lucide-react";
+import { ExternalLink, ChevronDown, ChevronUp, Zap, Workflow, ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ApiKeysPanel } from "./ApiKeysPanel";
 import { WebhooksPanel } from "./WebhooksPanel";
 
-const ZAPIER_TEMPLATES = [
-  {
-    title: "New booking → Google Sheets row",
-    desc: "Every confirmed booking is logged as a new row in your spreadsheet automatically.",
-    url: "https://zapier.com/apps/eventlink/integrations/google-sheets",
-    tags: ["Bookings", "Spreadsheets"],
-  },
-  {
-    title: "New booking → Google Calendar event",
-    desc: "Create a calendar event for every booking so your schedule stays in sync.",
-    url: "https://zapier.com/apps/eventlink/integrations/google-calendar",
-    tags: ["Bookings", "Calendar"],
-  },
-  {
-    title: "Booking status change → Slack message",
-    desc: "Get a Slack notification whenever a booking is confirmed, briefed, or completed.",
-    url: "https://zapier.com/apps/eventlink/integrations/slack",
-    tags: ["Bookings", "Notifications"],
-  },
-  {
-    title: "New booking → Xero invoice",
-    desc: "Automatically draft an invoice in Xero when a booking is confirmed.",
-    url: "https://zapier.com/apps/eventlink/integrations/xero",
-    tags: ["Bookings", "Finance"],
-  },
+const ZAPIER_EXAMPLES = [
+  "New booking → row in Google Sheets",
+  "Booking status change → Slack message",
+  "New booking → Google Calendar event",
+  "New booking → Xero draft invoice",
 ];
 
-const MAKE_TEMPLATES = [
-  {
-    title: "Sync bookings to Airtable",
-    desc: "Mirror your EventLink bookings into an Airtable base for custom reporting.",
-    url: "https://www.make.com/en/integrations/eventlink",
-    tags: ["Bookings", "Database"],
-  },
-  {
-    title: "New message → email notification",
-    desc: "Forward crew messages from EventLink to your inbox or team email.",
-    url: "https://www.make.com/en/integrations/eventlink",
-    tags: ["Messages", "Email"],
-  },
+const MAKE_EXAMPLES = [
+  "New booking → Airtable record",
+  "Crew message received → email to your inbox",
+  "Booking completed → notify your accountant",
 ];
 
 export function ConnectPanel() {
@@ -55,9 +26,71 @@ export function ConnectPanel() {
       <div>
         <h3 className="text-base font-semibold">Connect to other apps</h3>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Automatically sync bookings, crew, and messages with the tools you already use — no coding
-          required.
+          Automatically push bookings, crew updates, and messages to the tools you already use — no
+          coding required.
         </p>
+      </div>
+
+      {/* ── How it works ── */}
+      <div className="rounded-2xl border bg-muted/40 p-5">
+        <p className="text-sm font-medium">How it works</p>
+        <ol className="mt-3 space-y-3 text-sm text-muted-foreground">
+          <li className="flex gap-3">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-xs font-semibold text-foreground">
+              1
+            </span>
+            <span>
+              Go to{" "}
+              <a
+                href="https://zapier.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-foreground underline-offset-2 hover:underline"
+              >
+                zapier.com
+              </a>{" "}
+              or{" "}
+              <a
+                href="https://make.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-foreground underline-offset-2 hover:underline"
+              >
+                make.com
+              </a>{" "}
+              and create a free account.
+            </span>
+          </li>
+          <li className="flex gap-3">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-xs font-semibold text-foreground">
+              2
+            </span>
+            <span>
+              Create a new Zap (or Scenario) and choose{" "}
+              <strong className="text-foreground">Webhooks by Zapier</strong> (or{" "}
+              <strong className="text-foreground">Webhooks</strong> in Make) as the trigger. Select{" "}
+              <em>Catch Hook</em>. Zapier/Make will give you a unique URL.
+            </span>
+          </li>
+          <li className="flex gap-3">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-xs font-semibold text-foreground">
+              3
+            </span>
+            <span>
+              Paste that URL into the <strong className="text-foreground">Webhooks</strong> section
+              below (expand &ldquo;Developer tools&rdquo;), choose which events to send, and save.
+            </span>
+          </li>
+          <li className="flex gap-3">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-xs font-semibold text-foreground">
+              4
+            </span>
+            <span>
+              Back in Zapier/Make, choose what happens next — add a spreadsheet row, send a Slack
+              message, create a calendar event, whatever you need. Turn it on.
+            </span>
+          </li>
+        </ol>
       </div>
 
       {/* ── Zapier ── */}
@@ -69,7 +102,7 @@ export function ConnectPanel() {
           <div>
             <p className="font-semibold">Zapier</p>
             <p className="text-xs text-muted-foreground">
-              Connect EventLink to 7,000+ apps in minutes
+              Connect to 7,000+ apps with no-code workflows
             </p>
           </div>
           <Badge variant="secondary" className="ml-auto text-xs">
@@ -78,42 +111,27 @@ export function ConnectPanel() {
         </div>
 
         <p className="mt-4 text-sm text-muted-foreground">
-          Zapier lets you build automated workflows (&ldquo;Zaps&rdquo;) between EventLink and your
-          other tools — no developer needed. Choose a template below or start from scratch.
+          Zapier&rsquo;s free plan covers most small-company use cases. Use{" "}
+          <strong className="text-foreground">Webhooks by Zapier</strong> as the trigger — it
+          catches everything EventLink sends and lets you route it anywhere.
         </p>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          {ZAPIER_TEMPLATES.map((t) => (
-            <a
-              key={t.title}
-              href={t.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex flex-col gap-1.5 rounded-xl border bg-background p-4 transition-colors hover:border-orange-400/50 hover:bg-orange-500/5"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-sm font-medium leading-snug">{t.title}</p>
-                <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/50 group-hover:text-orange-500" />
-              </div>
-              <p className="text-xs text-muted-foreground">{t.desc}</p>
-              <div className="mt-1 flex flex-wrap gap-1">
-                {t.tags.map((tag) => (
-                  <Badge key={tag} variant="outline" className="text-[10px]">
-                    {tag}
-                  </Badge>
-                ))}
-              </div>
-            </a>
+        <ul className="mt-4 space-y-2">
+          {ZAPIER_EXAMPLES.map((ex) => (
+            <li key={ex} className="flex items-center gap-2 text-sm text-muted-foreground">
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-orange-400" />
+              {ex}
+            </li>
           ))}
-        </div>
+        </ul>
 
         <a
-          href="https://zapier.com/apps/eventlink/integrations"
+          href="https://zapier.com/apps/webhooks/integrations"
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-orange-500 hover:underline"
+          className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-orange-500 hover:underline"
         >
-          Browse all Zapier templates
+          Open Webhooks by Zapier
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
       </div>
@@ -126,76 +144,34 @@ export function ConnectPanel() {
           </div>
           <div>
             <p className="font-semibold">Make (formerly Integromat)</p>
-            <p className="text-xs text-muted-foreground">
-              Visual workflow builder for more complex automations
-            </p>
+            <p className="text-xs text-muted-foreground">Visual drag-and-drop scenario builder</p>
           </div>
         </div>
 
         <p className="mt-4 text-sm text-muted-foreground">
-          Make offers a drag-and-drop scenario builder. Great for multi-step flows, conditional
-          logic, or connecting several apps at once.
+          Make is great for multi-step flows or conditional logic — for example, only create a Xero
+          invoice if the booking is over a certain value. Use the{" "}
+          <strong className="text-foreground">Webhooks</strong> module as the trigger.
         </p>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          {MAKE_TEMPLATES.map((t) => (
-            <a
-              key={t.title}
-              href={t.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex flex-col gap-1.5 rounded-xl border bg-background p-4 transition-colors hover:border-purple-400/50 hover:bg-purple-500/5"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-sm font-medium leading-snug">{t.title}</p>
-                <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/50 group-hover:text-purple-500" />
-              </div>
-              <p className="text-xs text-muted-foreground">{t.desc}</p>
-              <div className="mt-1 flex flex-wrap gap-1">
-                {t.tags.map((tag) => (
-                  <Badge key={tag} variant="outline" className="text-[10px]">
-                    {tag}
-                  </Badge>
-                ))}
-              </div>
-            </a>
+        <ul className="mt-4 space-y-2">
+          {MAKE_EXAMPLES.map((ex) => (
+            <li key={ex} className="flex items-center gap-2 text-sm text-muted-foreground">
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-purple-400" />
+              {ex}
+            </li>
           ))}
-        </div>
+        </ul>
 
         <a
-          href="https://www.make.com/en/integrations/eventlink"
+          href="https://www.make.com/en/integrations/webhook"
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-purple-500 hover:underline"
+          className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-purple-500 hover:underline"
         >
-          Browse all Make templates
+          Open Make Webhooks module
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
-      </div>
-
-      {/* ── How it works ── */}
-      <div className="rounded-2xl border border-dashed p-5">
-        <p className="text-sm font-medium">How does this work?</p>
-        <ol className="mt-3 space-y-2 text-sm text-muted-foreground">
-          <li className="flex gap-2">
-            <span className="font-semibold text-foreground">1.</span>
-            Sign up for a free Zapier or Make account (both have free tiers).
-          </li>
-          <li className="flex gap-2">
-            <span className="font-semibold text-foreground">2.</span>
-            Search for &ldquo;EventLink&rdquo; and pick a trigger &mdash; like &ldquo;New
-            Booking&rdquo; or &ldquo;Booking Status Changed&rdquo;.
-          </li>
-          <li className="flex gap-2">
-            <span className="font-semibold text-foreground">3.</span>
-            Choose what should happen next — add a row to Google Sheets, send a Slack message,
-            create a calendar event, and so on.
-          </li>
-          <li className="flex gap-2">
-            <span className="font-semibold text-foreground">4.</span>
-            Turn it on. EventLink will push updates automatically every time something happens.
-          </li>
-        </ol>
       </div>
 
       {/* ── Developer tools (collapsed by default) ── */}
@@ -208,7 +184,8 @@ export function ConnectPanel() {
           {showDev ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
         </button>
         <p className="mt-1 text-xs text-muted-foreground">
-          For companies with an in-house developer or using a custom crew management system.
+          Manage your webhook endpoints and API keys here, or for companies with an in-house
+          developer building a custom integration.
         </p>
 
         {showDev && (
