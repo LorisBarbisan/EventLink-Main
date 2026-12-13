@@ -31,8 +31,7 @@ import { Ir35GuidanceTab } from "./fms/Ir35GuidanceTab";
 import { TeamManagementPanel } from "./fms/TeamManagementPanel";
 import { BookingCalendar } from "./fms/BookingCalendar";
 import { CompanyProfilePanel } from "./fms/CompanyProfilePanel";
-import { ApiKeysPanel } from "./fms/ApiKeysPanel";
-import { WebhooksPanel } from "./fms/WebhooksPanel";
+import { ConnectPanel } from "./fms/ConnectPanel";
 import { ExportButton } from "./fms/ExportButton";
 import { ManualToggle } from "@/help/ManualPane";
 import { manualStore } from "@/help/manualStore";
@@ -2436,13 +2435,8 @@ export default function SimplifiedRecruiterDashboard() {
                   </div>
                 )}
                 {isSubscribed && (
-                  <div id="company-api-keys" className="scroll-mt-6 border-t pt-8">
-                    <ApiKeysPanel />
-                  </div>
-                )}
-                {isSubscribed && (
-                  <div id="company-webhooks" className="scroll-mt-6 border-t pt-8">
-                    <WebhooksPanel />
+                  <div id="company-connect" className="scroll-mt-6 border-t pt-8">
+                    <ConnectPanel />
                   </div>
                 )}
               </TabsContent>
