@@ -3,6 +3,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { Link, useLocation } from "wouter";
 import { CREW_LANDING_PAGES } from "@shared/crewLandingPages";
+import { EVENTLINK_SOCIAL } from "@/components/SocialIcons";
 
 interface FooterProps {
   dark?: boolean;
@@ -42,6 +43,28 @@ export const Footer = ({ dark = false }: FooterProps) => {
                 <span className={brandText}>EventLink</span>
               </div>
               <p className={descText}>Showcase Talent - Share Opportunities - Build Connections</p>
+              {/* Follow EventLink: the footer's grey, EventLink orange on hover.
+                  44px tap targets on phones, 32px on desktop. */}
+              <div className="mt-2.5 flex items-center justify-center gap-2.5 md:justify-start">
+                <span className={descText}>Follow EventLink</span>
+                {EVENTLINK_SOCIAL.map(({ id, label, href, Icon }) => (
+                  <a
+                    key={id}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer me"
+                    aria-label={`${label} (opens in a new tab)`}
+                    data-testid={`footer-link-social-${id}`}
+                    className={`inline-flex h-11 w-11 items-center justify-center rounded-full border transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-8 md:w-8 ${
+                      dark
+                        ? "border-white/20 bg-white/5 text-white/60"
+                        : "bg-background text-muted-foreground"
+                    }`}
+                  >
+                    <Icon className="h-5 w-5 md:h-4 md:w-4" aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
             </div>
 
             <div>
