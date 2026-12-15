@@ -88,7 +88,8 @@ function buildIntro(roleSlug: string, city: string): string {
 }
 
 function buildHowItWorks(role: CrewRole): string {
-  return `Every profile shows real reference checks and post-job ratings through EventLink's Trust & Vetting system — not just a self-written bio. Filter by availability and experience, message ${role.messageWord} directly, and confirm the booking without a recruiter in between.`;
+  // "Can show": new profiles have no ratings or references yet
+  return `Profiles can show reference checks and post-job ratings through EventLink's Trust & Vetting system, so you see more than a self-written bio. Filter by availability and experience, message ${role.messageWord} directly, and confirm the booking without a recruiter in between.`;
 }
 
 function buildPage(role: CrewRole, city: CrewCity): CrewLandingPage {
@@ -100,7 +101,8 @@ function buildPage(role: CrewRole, city: CrewCity): CrewLandingPage {
     city,
     title: `Freelance ${role.heading} in ${city.name} | EventLink`,
     h1: `Freelance ${role.heading} in ${city.name}`,
-    metaDescription: `Find vetted freelance ${role.descLabel} in ${city.name} on EventLink. Browse verified profiles, check availability, and hire crew who show up ready to work.`,
+    // EventLink is in the title already; no "vetted" (EventLink doesn't vet crew)
+    metaDescription: `Find freelance ${role.descLabel} in ${city.name}. See ratings, credential badges and work history, check availability and book directly, with no agency.`,
     intro: buildIntro(role.slug, city.name),
     howItWorks: buildHowItWorks(role),
     browseCtaLabel: `Browse ${city.name} ${role.descLabel}`,
