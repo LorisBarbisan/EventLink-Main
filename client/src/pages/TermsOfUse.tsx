@@ -6,8 +6,8 @@ export default function TermsOfUse() {
     <Layout>
       <div className="container mx-auto max-w-3xl px-4 py-12">
         <h1 className="mb-2 text-3xl font-bold">Terms of Use</h1>
-        <p className="mb-1 text-sm text-muted-foreground">Last updated: November 2026</p>
-        <p className="mb-2 text-sm text-muted-foreground">Version 2.0</p>
+        <p className="mb-1 text-sm text-muted-foreground">Last updated: December 2026</p>
+        <p className="mb-2 text-sm text-muted-foreground">Version 2.1</p>
         <p className="mb-8 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/40 dark:bg-amber-900/20 dark:text-amber-300">
           These terms have been updated in November 2026 to describe the verification checks
           EventLink carries out, to cover your business records, and to clarify that EventLink is a
@@ -30,8 +30,9 @@ export default function TermsOfUse() {
           <section>
             <h2 className="mb-3 text-lg font-semibold">2. Description of Service</h2>
             <p>
-              EventLink is an online platform operated by <strong>Kite</strong>, registered in
-              England and Wales. The platform connects freelance event technicians and professionals
+              EventLink is an online platform operated by <strong>EventLink Ltd</strong>, registered
+              in England and Wales (company number 17279195), registered office 12 Graham Road,
+              London, E8 1BZ. The platform connects freelance event technicians and professionals
               with employers in the live events industry. EventLink also provides tools for
               freelancers to manage their business records, including income, expenses, invoices,
               and mileage.
@@ -103,8 +104,8 @@ export default function TermsOfUse() {
             </p>
             <p className="mt-2">
               EventLink&apos;s name, logo, design, and all platform content not owned by users are
-              the property of Kite and may not be used without written permission. All rights
-              reserved.
+              the property of EventLink Ltd and may not be used without written permission. All
+              rights reserved.
             </p>
           </section>
 
@@ -199,7 +200,7 @@ export default function TermsOfUse() {
           <section>
             <h2 className="mb-3 text-lg font-semibold">11. Limitation of Liability</h2>
             <p>
-              To the fullest extent permitted by law, EventLink and Kite shall not be liable for any
+              To the fullest extent permitted by law, EventLink Ltd shall not be liable for any
               indirect, incidental, special, consequential, or punitive damages arising out of your
               use of or inability to use the platform, including but not limited to loss of profits,
               data, or goodwill.
@@ -220,7 +221,7 @@ export default function TermsOfUse() {
           <section>
             <h2 className="mb-3 text-lg font-semibold">12. Indemnity</h2>
             <p>
-              You agree to indemnify and hold harmless EventLink and Kite from any claims, losses,
+              You agree to indemnify and hold harmless EventLink Ltd from any claims, losses,
               damages, or expenses (including reasonable legal fees) arising from your use of the
               platform, your breach of these terms, or your violation of any third-party rights.
             </p>
