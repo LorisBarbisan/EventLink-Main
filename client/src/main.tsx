@@ -2,24 +2,18 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import { initErrorReporting, Sentry } from "./lib/error-reporting";
+import { reloadForNewBuild } from "./lib/stale-build";
 
 initErrorReporting();
 
 // A page's code file failed to download: usually a release went out while the
-// tab was open, or a flaky in-app browser dropped the request. Reload once to
-// pick up the current files. The timestamp stops a reload loop if the file is
-// genuinely missing; in that case the error falls through to CrashFallback.
-const RELOAD_KEY = "chunk-reload-at";
-window.addEventListener("vite:preloadError", () => {
-  try {
-    const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
-    if (Date.now() - last < 60_000) return;
-    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-  } catch {
-    // Storage blocked: we can't guard against a loop, so don't auto-reload
-    return;
-  }
-  window.location.reload();
+// tab was open. Reload once to pick up the current files, and don't let the
+// failure surface or reach Sentry. A second failure within a minute means the
+// file is genuinely missing: then it falls through to CrashFallback and is
+// reported. (React.lazy failures that skip this event are caught the same way
+// in error-reporting's beforeSend.)
+window.addEventListener("vite:preloadError", (event) => {
+  if (reloadForNewBuild()) event.preventDefault();
 });
 
 // If a screen crashes, report it and show something better than a white page
