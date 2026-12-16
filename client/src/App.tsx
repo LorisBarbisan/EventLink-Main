@@ -51,6 +51,8 @@ const MyJobs = lazy(() => import("./pages/freelancer/MyJobs"));
 const JoinTeam = lazy(() => import("./pages/JoinTeam"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
+const YourData = lazy(() => import("./pages/YourData"));
+const WhyFree = lazy(() => import("./pages/WhyFree"));
 const ManageBusiness = lazy(() => import("./pages/ManageBusiness"));
 const Billing = lazy(() => import("./pages/Billing"));
 const FreelancerCard = lazy(() => import("./pages/FreelancerCard"));
@@ -111,6 +113,8 @@ function AppRouter() {
           <Route path="/join-team" component={JoinTeam} />
           <Route path="/privacy" component={PrivacyPolicy} />
           <Route path="/terms" component={TermsOfUse} />
+          <Route path="/your-data" component={YourData} />
+          <Route path="/why-free" component={WhyFree} />
           <Route path="/manage-business" component={ManageBusiness} />
           <Route path="/billing" component={Billing} />
           <Route path="/card/:userId" component={FreelancerCard} />
