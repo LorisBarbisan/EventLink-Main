@@ -42,7 +42,7 @@ export const Footer = ({ dark = false }: FooterProps) => {
                 <EventLinkLogo size={28} />
                 <span className={brandText}>EventLink</span>
               </div>
-              <p className={descText}>Showcase Talent - Share Opportunities - Build Connections</p>
+              <p className={descText}>Find work. Build your reputation. Run your books.</p>
               {/* Follow EventLink: the footer's grey, EventLink orange on hover.
                   44px tap targets on phones, 32px on desktop. */}
               <div className="mt-2.5 flex items-center justify-center gap-2.5 md:justify-start">

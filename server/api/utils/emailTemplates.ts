@@ -94,7 +94,7 @@ function masterTemplate(content: string): string {
       ${content}
     </div>
     <div class="footer">
-      <p>© ${new Date().getFullYear()} EventLink. Showcase Talent - Share Opportunities - Build Connections</p>
+      <p>© ${new Date().getFullYear()} EventLink. Find work. Build your reputation. Run your books.</p>
       <p>
         <a href="${SITE_URL}">Visit EventLink</a> |
         <a href="${SITE_URL}/notification-settings">Notification Settings</a>
