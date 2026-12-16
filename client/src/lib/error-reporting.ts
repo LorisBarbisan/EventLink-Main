@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/react";
-import { isChunkLoadError, reloadForNewBuild } from "./stale-build";
+import { isChunkLoadError, isReloadPending, reloadForNewBuild } from "./stale-build";
 
 /**
  * Browser error reporting (Sentry). Inert unless VITE_SENTRY_DSN is set at
@@ -40,6 +40,7 @@ export function initErrorReporting(): boolean {
     beforeSend(event, hint) {
       // An old code file after a release: reload onto the current one rather
       // than report it. Reported only if the reload was already tried.
+      if (isReloadPending()) return null;
       const err = hint?.originalException ?? event.exception?.values?.[0]?.value;
       if (isChunkLoadError(err) && reloadForNewBuild()) return null;
       if (event.request) {

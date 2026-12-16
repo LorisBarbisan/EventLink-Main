@@ -32,6 +32,17 @@ export const RELOAD_GUARD_MS = 60_000;
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
+let reloadPending = false;
+
+/**
+ * True once a reload onto the new release has been started. The page is
+ * about to be replaced, so errors raised in the meantime (a lazy screen
+ * failing to load, an error boundary) are noise, not something to report.
+ */
+export function isReloadPending(): boolean {
+  return reloadPending;
+}
+
 /**
  * Reload to pick up the current release, unless one was tried in the last
  * minute. Returns true when a reload is under way (so the error needn't be
@@ -51,6 +62,7 @@ export function reloadForNewBuild(
   } catch {
     return false;
   }
+  reloadPending = true;
   reload();
   return true;
 }
