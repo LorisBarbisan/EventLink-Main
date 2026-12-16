@@ -38,6 +38,7 @@ import {
 } from "../controllers/admin.controller";
 import { requireAdminAuth } from "../middleware/admin.middleware";
 import { booksUsage } from "../services/books-usage.service";
+import { cardUsage } from "../services/card-usage.service";
 
 export function registerAdminRoutes(app: Express) {
   // Books usage: counts and dates only, never content (admin only)
@@ -51,6 +52,19 @@ export function registerAdminRoutes(app: Express) {
     } catch (err) {
       console.error("[books-usage] failed:", err);
       res.status(500).json({ error: "Failed to load Books usage" });
+    }
+  });
+
+  // Card usage: who has customised their digital business card (admin only)
+  app.get("/api/admin/card-usage", requireAdminAuth, async (req, res) => {
+    try {
+      console.log(
+        `[card-usage] viewed by admin user ${(req as any).user?.id} at ${new Date().toISOString()}`
+      );
+      res.json(await cardUsage());
+    } catch (err) {
+      console.error("[card-usage] failed:", err);
+      res.status(500).json({ error: "Failed to load card usage" });
     }
   });
 

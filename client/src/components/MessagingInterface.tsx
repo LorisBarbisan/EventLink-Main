@@ -13,6 +13,7 @@ import {
   getAvatarInitials,
   getDisplayName,
   getUserHeadline,
+  isAdminUser,
   isUserDeleted,
   Message,
 } from "@/lib/utils/user";
@@ -64,9 +65,16 @@ function ConversationAvatar({
 
 interface Props {
   initialConversationId?: number | null;
+  /** "support": only support threads (the admin dashboard's Messages tab). */
+  kind?: "support";
 }
 
-export function MessagingInterface({ initialConversationId }: Props) {
+/** What a conversation with the EventLink team is about, shown under its name. */
+function teamThreadLabel(c: Conversation): string {
+  return c.kind === "support" ? "Support" : "Announcements";
+}
+
+export function MessagingInterface({ initialConversationId, kind }: Props) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { subscribe } = useWebSocket();
@@ -94,8 +102,9 @@ export function MessagingInterface({ initialConversationId }: Props) {
 
   // --- FETCH CONVERSATIONS ---
   const { data: conversations = [] } = useQuery<Conversation[]>({
-    queryKey: ["/api/conversations"],
-    queryFn: () => apiRequest("/api/conversations"),
+    // Starts with "/api/conversations", so the refreshes below cover this list too
+    queryKey: kind ? ["/api/conversations", { kind }] : ["/api/conversations"],
+    queryFn: () => apiRequest(kind ? `/api/conversations?kind=${kind}` : "/api/conversations"),
     refetchOnMount: "always",
     refetchOnWindowFocus: true,
     staleTime: 0,
@@ -311,7 +320,9 @@ export function MessagingInterface({ initialConversationId }: Props) {
 
                         {!isDeleted && (
                           <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                            {getUserHeadline(c.otherUser)}
+                            {isAdminUser(c.otherUser)
+                              ? teamThreadLabel(c)
+                              : getUserHeadline(c.otherUser)}
                           </p>
                         )}
 
@@ -349,7 +360,8 @@ export function MessagingInterface({ initialConversationId }: Props) {
 
             {activeConv ? (
               <>
-                {isUserDeleted(activeConv.otherUser) ? (
+                {isUserDeleted(activeConv.otherUser) || isAdminUser(activeConv.otherUser) ? (
+                  // No profile to open: a deleted account, or the EventLink team
                   <div className="flex min-w-0 items-center gap-3">
                     <ConversationAvatar
                       photoUrl={activeConv.otherUser.profile_photo_url}
@@ -357,9 +369,16 @@ export function MessagingInterface({ initialConversationId }: Props) {
                       size="lg"
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold leading-tight text-muted-foreground">
+                      <p
+                        className={`truncate text-sm font-semibold leading-tight ${isAdminUser(activeConv.otherUser) ? "" : "text-muted-foreground"}`}
+                      >
                         {getDisplayName(activeConv.otherUser)}
                       </p>
+                      {isAdminUser(activeConv.otherUser) && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          {teamThreadLabel(activeConv)}
+                        </p>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -386,7 +405,7 @@ export function MessagingInterface({ initialConversationId }: Props) {
                     </div>
                   </a>
                 )}
-                {!isUserDeleted(activeConv.otherUser) && (
+                {!isUserDeleted(activeConv.otherUser) && !isAdminUser(activeConv.otherUser) && (
                   <SafetyMenu
                     userId={activeConv.otherUser.id}
                     name={getDisplayName(activeConv.otherUser)}

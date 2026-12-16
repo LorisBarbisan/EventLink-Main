@@ -825,6 +825,10 @@ export function CalendarTab({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [availDialog, setAvailDialog] = useState<Date | null>(null);
+  // Multi-select: drag across days, or turn on "Select several days" and click
+  const [selecting, setSelecting] = useState(false);
+  const [selectedDays, setSelectedDays] = useState<Set<string>>(() => new Set());
+  const [bulkNote, setBulkNote] = useState("");
   const [bookingDialog, setBookingDialog] = useState<FreelancerBooking | null>(null);
   const [gigDialog, setGigDialog] = useState<GigEntry | null>(null);
   const [calDate, setCalDate] = useState(new Date());
@@ -964,6 +968,38 @@ export function CalendarTab({
     onError: () => toast({ title: "Failed to clear", variant: "destructive" }),
   });
 
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelectedDays(new Set());
+    setBulkNote("");
+  };
+
+  const bulkAvailMut = useMutation({
+    mutationFn: (status: "available" | "tentative" | "unavailable" | "clear") =>
+      apiRequest("/api/calendar/availability/bulk", {
+        method: "PUT",
+        body: JSON.stringify({
+          dates: [...selectedDays],
+          status,
+          note: status === "clear" ? null : bulkNote.trim() || null,
+        }),
+      }),
+    onSuccess: (_d, status) => {
+      // Prefix key: every range of the availability query refreshes
+      queryClient.invalidateQueries({ queryKey: ["/api/calendar/availability"] });
+      const n = selectedDays.size;
+      toast({
+        title:
+          status === "clear"
+            ? `Cleared ${n} ${n === 1 ? "day" : "days"}`
+            : `Marked ${n} ${n === 1 ? "day" : "days"} ${AVAIL_LABELS[status].toLowerCase()}`,
+      });
+      stopSelecting();
+    },
+    onError: (e: Error) =>
+      toast({ title: "Couldn't save those days", description: e.message, variant: "destructive" }),
+  });
+
   // ── Calendar connect handler ───────────────────────────────────────────────
 
   function handleConnect(provider: "google") {
@@ -988,8 +1024,13 @@ export function CalendarTab({
   const dayPropGetter = (date: Date) => {
     const key = isoDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
     const status = availByDate[key];
-    if (!status) return {};
-    return { style: { backgroundColor: AVAIL_TINTS[status] } };
+    const style: React.CSSProperties = status ? { backgroundColor: AVAIL_TINTS[status] } : {};
+    if (selectedDays.has(key)) {
+      // A selected day keeps its tint and gains an outline
+      style.boxShadow = "inset 0 0 0 2px hsl(var(--primary))";
+      if (!status) style.backgroundColor = "hsl(var(--primary) / 0.08)";
+    }
+    return Object.keys(style).length ? { style } : {};
   };
 
   // ── Build events ───────────────────────────────────────────────────────────
@@ -1096,7 +1137,27 @@ export function CalendarTab({
     }
   };
 
-  const handleSelectSlot = ({ start }: { start: Date }) => {
+  const handleSelectSlot = ({ start, slots }: { start: Date; slots?: Date[] }) => {
+    const key = (d: Date) => isoDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    // In the month view each slot is a day; a drag gives several
+    const days =
+      currentView === Views.MONTH && slots && slots.length > 1
+        ? [...new Set(slots.map(key))]
+        : [key(start)];
+    if (days.length > 1) {
+      setSelecting(true);
+      setSelectedDays((prev) => new Set([...prev, ...days]));
+      return;
+    }
+    if (selecting) {
+      setSelectedDays((prev) => {
+        const next = new Set(prev);
+        if (next.has(days[0])) next.delete(days[0]);
+        else next.add(days[0]);
+        return next;
+      });
+      return;
+    }
     setAvailDialog(start);
   };
 
@@ -1162,6 +1223,71 @@ export function CalendarTab({
         <span className="ml-auto hidden text-xs text-muted-foreground sm:block">
           Click a booking to view details • Click an empty day to log availability or a gig
         </span>
+      </div>
+
+      {/* Mark many days at once */}
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
+        {!selecting ? (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              data-help="books.calendar.selectDays"
+              onClick={() => {
+                setCurrentView(Views.MONTH);
+                setSelecting(true);
+              }}
+            >
+              Select several days
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              Or drag across days in the month view to mark them all at once.
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="text-sm font-medium" aria-live="polite">
+              {selectedDays.size === 0
+                ? "Click days to select them, or drag across a run of days"
+                : `${selectedDays.size} ${selectedDays.size === 1 ? "day" : "days"} selected`}
+            </span>
+            {selectedDays.size > 0 && (
+              <>
+                <input
+                  aria-label="Note for these days (optional)"
+                  placeholder="Note (optional)"
+                  value={bulkNote}
+                  onChange={(e) => setBulkNote(e.target.value)}
+                  maxLength={500}
+                  className="h-8 w-44 rounded-md border bg-background px-2 text-sm"
+                />
+                {(["available", "tentative", "unavailable"] as const).map((st) => (
+                  <Button
+                    key={st}
+                    size="sm"
+                    variant="outline"
+                    disabled={bulkAvailMut.isPending}
+                    onClick={() => bulkAvailMut.mutate(st)}
+                    style={{ borderColor: AVAIL_COLOURS[st], color: AVAIL_COLOURS[st] }}
+                  >
+                    {AVAIL_LABELS[st]}
+                  </Button>
+                ))}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={bulkAvailMut.isPending}
+                  onClick={() => bulkAvailMut.mutate("clear")}
+                >
+                  Clear marks
+                </Button>
+              </>
+            )}
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={stopSelecting}>
+              Done
+            </Button>
+          </>
+        )}
       </div>
 
       {/* Calendar */}

@@ -10,6 +10,7 @@ import {
   googleWebhookHandler,
   listAvailability,
   setAvailability,
+  setAvailabilityBulk,
   deleteAvailability,
   getExternalEvents,
 } from "../controllers/calendar.controller";
@@ -35,6 +36,8 @@ calendarRouter.get("/external-events", authenticateJWT, getExternalEvents);
 // Availability
 calendarRouter.get("/availability", authenticateJWT, listAvailability);
 calendarRouter.put("/availability", authenticateJWT, setAvailability);
+// Many days at once (calendar multi-select). Before /availability/:date.
+calendarRouter.put("/availability/bulk", authenticateJWT, setAvailabilityBulk);
 calendarRouter.delete("/availability/:date", authenticateJWT, deleteAvailability);
 
 export default calendarRouter;

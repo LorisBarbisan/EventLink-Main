@@ -4,7 +4,7 @@ import { useEffect } from "react";
 // own SEO unmounts, so navigating back doesn't leave a stale title.
 export const DEFAULT_TITLE = "EventLink | Freelance Events Crew Network";
 export const DEFAULT_DESCRIPTION =
-  "EventLink is a freelance events crew network — employers find vetted crew fast; freelancers find event jobs and build their reputation.";
+  "Free for freelance event crew: find work, build your reputation and run your books. Employers post jobs free and see ratings and verified work history.";
 
 function setMetaDescription(content: string) {
   let meta = document.querySelector('meta[name="description"]');

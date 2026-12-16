@@ -66,7 +66,9 @@ export default function Dashboard() {
 
     // Admins land directly on the admin dashboard rather than the recruiter view
     if (user.role === "admin") {
-      setLocation("/admin");
+      // Keep ?tab=messages&conversation=… so a message notification still
+      // opens that conversation in the admin dashboard's Messages tab
+      setLocation(`/admin${window.location.search}`);
       return;
     }
 

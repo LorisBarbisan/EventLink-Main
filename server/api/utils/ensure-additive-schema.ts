@@ -243,6 +243,8 @@ const STATEMENTS = [
     CONSTRAINT booking_work_approvals_status_check CHECK (status IN ('approved', 'queried'))
   )`,
   `CREATE INDEX IF NOT EXISTS booking_work_approvals_booking_idx ON booking_work_approvals (booking_id)`,
+  // Support threads (migration 0057)
+  `ALTER TABLE conversations ADD COLUMN IF NOT EXISTS kind text`,
 ];
 
 export async function ensureAdditiveSchema(): Promise<void> {
