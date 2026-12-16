@@ -1,15 +1,16 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 // An account with live activity (active/paused jobs, or open bookings on either
-// side) must not be hard-deleted — that would orphan or destroy live work. The
-// endpoint refuses with 409 and a clear reason instead.
+// side) must not be erased — that would pull the rug from under live work. The
+// endpoint refuses with 409 and a clear reason instead; otherwise it erases.
 
 const getAccountDeletionBlockers = vi.fn();
-const adminHardDeleteUser = vi.fn();
+const eraseAccount = vi.fn();
 
 vi.mock("server/storage", () => ({
-  storage: { getAccountDeletionBlockers, adminHardDeleteUser },
+  storage: { getAccountDeletionBlockers },
 }));
+vi.mock("../services/account-closure.service", () => ({ eraseAccount }));
 
 process.env.SESSION_SECRET ??= "test-secret";
 process.env.JWT_SECRET ??= "test-secret";
@@ -22,7 +23,7 @@ function run(
   opts: { id?: string; adminId?: number } = {}
 ) {
   getAccountDeletionBlockers.mockResolvedValue(blockers);
-  adminHardDeleteUser.mockResolvedValue(undefined);
+  eraseAccount.mockResolvedValue(undefined);
   const req: any = { params: { id: opts.id ?? "7" }, user: { id: opts.adminId ?? 99 } };
   const res: any = { status: vi.fn(() => res), json: vi.fn(() => res) };
   return Promise.resolve(adminDeleteUser(req, res)).then(() => res);
@@ -31,24 +32,24 @@ function run(
 describe("adminDeleteUser", () => {
   beforeEach(() => {
     getAccountDeletionBlockers.mockReset();
-    adminHardDeleteUser.mockReset();
+    eraseAccount.mockReset();
   });
 
   it("refuses (409) when the account has active jobs", async () => {
     const res = await run({ activeJobs: 2, openBookings: 0 });
     expect(res.status).toHaveBeenCalledWith(409);
-    expect(adminHardDeleteUser).not.toHaveBeenCalled();
+    expect(eraseAccount).not.toHaveBeenCalled();
   });
 
   it("refuses (409) when the account has open bookings", async () => {
     const res = await run({ activeJobs: 0, openBookings: 1 });
     expect(res.status).toHaveBeenCalledWith(409);
-    expect(adminHardDeleteUser).not.toHaveBeenCalled();
+    expect(eraseAccount).not.toHaveBeenCalled();
   });
 
-  it("deletes when there is no live activity", async () => {
+  it("erases when there is no live activity", async () => {
     const res = await run({ activeJobs: 0, openBookings: 0 });
-    expect(adminHardDeleteUser).toHaveBeenCalledWith(7);
+    expect(eraseAccount).toHaveBeenCalledWith(7);
     expect(res.json).toHaveBeenCalled();
   });
 
@@ -56,6 +57,6 @@ describe("adminDeleteUser", () => {
     const res = await run({ activeJobs: 0, openBookings: 0 }, { id: "99", adminId: 99 });
     expect(res.status).toHaveBeenCalledWith(400);
     expect(getAccountDeletionBlockers).not.toHaveBeenCalled();
-    expect(adminHardDeleteUser).not.toHaveBeenCalled();
+    expect(eraseAccount).not.toHaveBeenCalled();
   });
 });

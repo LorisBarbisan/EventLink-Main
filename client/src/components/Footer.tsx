@@ -181,6 +181,16 @@ export const Footer = ({ dark = false }: FooterProps) => {
                     Privacy Policy
                   </Link>
                 </li>
+                <li>
+                  <Link to="/your-data" className={footerLink} data-testid="footer-link-your-data">
+                    Your Data
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/why-free" className={footerLink} data-testid="footer-link-why-free">
+                    Why It&apos;s Free
+                  </Link>
+                </li>
               </ul>
             </div>
           </div>

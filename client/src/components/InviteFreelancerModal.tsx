@@ -12,7 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, authHeaders } from "@/lib/queryClient";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, Search, Send, UserPlus } from "lucide-react";
 import { useState } from "react";
@@ -50,7 +50,7 @@ export function InviteFreelancerModal({
       const params = new URLSearchParams();
       if (searchQuery) params.append("keyword", searchQuery);
       params.append("limit", "10");
-      const response = await fetch(`/api/freelancers/search?${params}`);
+      const response = await fetch(`/api/freelancers/search?${params}`, { headers: authHeaders() });
       if (!response.ok) throw new Error("Failed to fetch freelancers");
       return await response.json();
     },

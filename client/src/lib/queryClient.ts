@@ -41,6 +41,12 @@ export const queryClient = new QueryClient({
   },
 });
 
+/** The signed-in user's token as a header, for plain fetch() calls. */
+export function authHeaders(): Record<string, string> {
+  const token = localStorage.getItem("auth_token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export async function apiRequest(
   url: string,
   options?: RequestInit & { skipAuthRedirect?: boolean }

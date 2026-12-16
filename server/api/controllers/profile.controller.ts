@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { canManageTeam, getEmployerCompanyId } from "../utils/team.util";
 import { isLocalPath, resolveLocalPath } from "../utils/local-storage-fallback";
 import { publicUserView } from "../utils/public-user";
+import { canViewFreelancerProfile, canViewPrivateProfiles } from "@shared/profile-visibility";
 
 /** Company owner or team admin may create/update recruiter_profiles (keyed by owner user_id). */
 function canWriteRecruiterProfile(req: Request, profileUserId: number): boolean {
@@ -107,7 +108,8 @@ export async function getFreelancerProfile(req: Request, res: Response) {
       ? await storage.getFreelancerProfileBySlug(param)
       : await storage.getFreelancerProfile(userId);
 
-    if (!profile) {
+    // A closed account's profile is hidden (it can't sign in to see its own).
+    if (!profile || (await storage.isUserDeleted(profile.user_id))) {
       return res.status(404).json({ error: "Freelancer profile not found" });
     }
 
@@ -127,8 +129,14 @@ export async function getFreelancerProfile(req: Request, res: Response) {
       }
     }
 
-    // Private profiles are only visible to their owner
-    if (!isOwner && !(resolvedProfile as any).profile_is_public) {
+    // Private profiles: the owner and signed-in employers/admins only
+    if (
+      !canViewFreelancerProfile({
+        profileIsPublic: !!(resolvedProfile as any).profile_is_public,
+        isOwner,
+        viewerRole: (req as any).user?.role,
+      })
+    ) {
       return res.status(404).json({ error: "Freelancer profile not found" });
     }
 
@@ -232,7 +240,7 @@ export async function getRecruiterProfile(req: Request, res: Response) {
 
     // First check if user exists and is a recruiter
     const user = await storage.getUser(userId);
-    if (!user) {
+    if (!user || user.deleted_at) {
       return res.status(404).json({ error: "User not found" });
     }
 
@@ -315,7 +323,9 @@ export async function updateRecruiterProfile(req: Request, res: Response) {
 // Get all freelancers (for recruiter job search)
 export async function getAllFreelancers(req: Request, res: Response) {
   try {
-    const freelancers = await storage.getAllFreelancerProfiles();
+    const freelancers = await storage.getAllFreelancerProfiles({
+      publicOnly: !canViewPrivateProfiles((req as any).user?.role),
+    });
     res.json(freelancers);
   } catch (error) {
     console.error("Get freelancers error:", error);
@@ -335,6 +345,7 @@ export async function searchFreelancers(req: Request, res: Response) {
       country: country as string | undefined,
       page: page ? parseInt(page as string) : 1,
       limit: limit ? parseInt(limit as string) : 20,
+      includePrivate: canViewPrivateProfiles((req as any).user?.role),
     };
 
     // Validate page and limit

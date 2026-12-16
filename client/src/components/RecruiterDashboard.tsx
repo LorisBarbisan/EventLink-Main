@@ -26,7 +26,7 @@ import {
   getEffectiveCompanyId,
   isManagerTeamMember,
 } from "@/lib/employerContext";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, authHeaders } from "@/lib/queryClient";
 import { useHelpComplete } from "@/help/useHelp";
 import type { Job, JobApplication, JobFormData } from "@shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -316,7 +316,7 @@ export default function SimplifiedRecruiterDashboard() {
       params.append("page", crewSearchPage.toString());
       params.append("limit", "21");
 
-      const response = await fetch(`/api/freelancers/search?${params}`);
+      const response = await fetch(`/api/freelancers/search?${params}`, { headers: authHeaders() });
       if (!response.ok) throw new Error("Failed to search freelancers");
       return response.json();
     },

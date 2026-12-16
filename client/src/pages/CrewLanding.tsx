@@ -1,3 +1,4 @@
+import { authHeaders } from "@/lib/queryClient";
 import { Layout } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +30,7 @@ export default function CrewLanding() {
       if (page!.city.searchLocation) params.append("location", page!.city.searchLocation);
       params.append("page", "1");
       params.append("limit", "12");
-      const response = await fetch(`/api/freelancers/search?${params}`);
+      const response = await fetch(`/api/freelancers/search?${params}`, { headers: authHeaders() });
       if (!response.ok) throw new Error("Failed to fetch freelancers");
       return response.json();
     },

@@ -534,6 +534,29 @@ const STATIC_PAGES: Record<
     h1: "Find Freelance Event Crew",
     bodyHtml: `<p>Search freelance event crew on EventLink. See ratings, credential badges and verified work history, then contact crew directly, with no agency in between.</p>`,
   },
+  // Same title and description as the pages' own usePageSeo calls.
+  "/your-data": {
+    title: "Your data, in plain English | EventLink",
+    description:
+      "How EventLink looks after your data: stored in the UK, encrypted, never sold, and yours to export or delete.",
+    h1: "Your data, in plain English",
+    bodyHtml: `<p>When you use EventLink, you trust us with things that matter: your work history, your income, what you spend, where you drive. Here's exactly how we look after it.</p>
+  <ul>
+    <li><a href="/privacy">Privacy policy</a></li>
+    <li><a href="/why-free">Why EventLink is free</a></li>
+  </ul>`,
+  },
+  "/why-free": {
+    title: "Why is EventLink free for freelancers? | EventLink",
+    description:
+      "EventLink is free for freelance event crew: no sign-up fee, no fee to apply, no cut of your day rate. Here's why, and what that means.",
+    h1: "Why is EventLink free for freelancers?",
+    bodyHtml: `<p>Because it should be. For freelancers, EventLink is free: no sign-up fee, no fee to apply for jobs, and no cut of your day rate.</p>
+  <ul>
+    <li><a href="/your-data">How we look after your data</a></li>
+    <li><a href="/how-it-works">How EventLink works</a></li>
+  </ul>`,
+  },
 };
 
 function buildProfilePageHtml(opts: {
@@ -688,7 +711,13 @@ export function ogTagMiddleware(req: Request, res: Response, next: NextFunction)
     profileFn()
       .then(async (profile) => {
         // Non-existent profile → real HTTP 404 (not a 200 "not found" shell).
-        if (!profile) {
+        // Private profiles are employers-only: link previews and crawlers
+        // get the same not-found page as for a profile that doesn't exist.
+        if (
+          !profile ||
+          !profile.profile_is_public ||
+          (await storage.isUserDeleted(profile.user_id))
+        ) {
           return res.status(404).set({ "Content-Type": "text/html" }).end(buildNotFoundHtml());
         }
         const uid = userId ?? profile.user_id;

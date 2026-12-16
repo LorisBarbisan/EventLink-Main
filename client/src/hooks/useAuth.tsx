@@ -22,7 +22,13 @@ interface AuthContextType {
   signIn: (
     email: string,
     password: string
-  ) => Promise<{ error: { message: string } | null; user?: User; token?: string }>;
+  ) => Promise<{
+    error: { message: string } | null;
+    user?: User;
+    token?: string;
+    /** A closed account was reopened by this sign-in. */
+    reopened?: boolean;
+  }>;
   signOut: () => Promise<void>;
   updateUser: (updatedUser: User) => void;
 }
@@ -143,7 +149,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       queryClient.clear();
       setUser(result.user);
 
-      return { error: null, user: result.user as User, token: result.token as string };
+      return {
+        error: null,
+        user: result.user as User,
+        token: result.token as string,
+        reopened: result.reopened === true,
+      };
     } catch (error) {
       return { error: { message: error instanceof Error ? error.message : "Sign in failed" } };
     }

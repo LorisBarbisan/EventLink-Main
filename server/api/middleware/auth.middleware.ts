@@ -32,6 +32,11 @@ export const authenticateJWT = async (req: any, res: any, next: any) => {
     if (!user) {
       return res.status(401).json({ error: "User not found" });
     }
+    // A closed account's tokens stop working at once (it's reopened by
+    // signing in again, which issues a new token).
+    if (user.deleted_at) {
+      return res.status(401).json({ error: "This account has been closed" });
+    }
 
     // Apply role computation and set req.user
     req.user = computeUserRole(user);
@@ -85,7 +90,7 @@ export const authenticateOptionalJWT = async (req: any, res: any, next: any) => 
 
     // Get fresh user data from database and populate req.user
     const user = await storage.getUser((decoded as any).id);
-    if (!user) return next();
+    if (!user || user.deleted_at) return next();
 
     // Apply role computation and set req.user
     req.user = computeUserRole(user);

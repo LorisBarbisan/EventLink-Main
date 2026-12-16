@@ -45,10 +45,10 @@ export function registerProfileRoutes(app: Express) {
   app.put("/api/recruiter/:userId", authenticateJWT, resolveCompanyId, updateRecruiterProfile);
 
   // Get all freelancers (for recruiter job search)
-  app.get("/api/freelancers", getAllFreelancers);
+  app.get("/api/freelancers", authenticateOptionalJWT, getAllFreelancers);
 
   // Search freelancers with filters and pagination
-  app.get("/api/freelancers/search", searchFreelancers);
+  app.get("/api/freelancers/search", authenticateOptionalJWT, searchFreelancers);
 
   // Get all recruiter profiles (for freelancer contact search)
   app.get("/api/recruiter-profiles", getAllRecruiterProfiles);
