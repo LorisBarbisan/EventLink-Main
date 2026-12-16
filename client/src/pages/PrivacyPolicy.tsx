@@ -11,14 +11,22 @@ export default function PrivacyPolicy() {
           Version 2.3 — applies to all users worldwide, including the European Economic Area (EEA),
           United Kingdom, and United States.
         </p>
-        <p className="mb-8 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-800/40 dark:bg-blue-900/20 dark:text-blue-300">
-          19 November 2026 — we now measure how much the accounts features are used (counts and
-          dates only, never the contents of your records — section 3.4), we have added reporting and
-          blocking (section 3.7, including how long reports are kept), and you can choose to show an
-          availability calendar on your profile (section 3.2). Earlier in November we added section
-          3.6 covering the financial and business records stored when you use EventLink&apos;s
-          business tools.
-        </p>
+        <div className="mb-8 space-y-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-800/40 dark:bg-blue-900/20 dark:text-blue-300">
+          <p>
+            December 2026 — we have corrected our company name and registered office, removed
+            references to paid subscriptions (EventLink has none), named Google Analytics and when
+            it is used, and added details of where your data is stored, how it is encrypted, and how
+            long backup copies are kept after deletion.
+          </p>
+          <p>
+            19 November 2026 — we now measure how much the accounts features are used (counts and
+            dates only, never the contents of your records — section 3.4), we have added reporting
+            and blocking (section 3.7, including how long reports are kept), and you can choose to
+            show an availability calendar on your profile (section 3.2). Earlier in November we
+            added section 3.6 covering the financial and business records stored when you use
+            EventLink&apos;s business tools.
+          </p>
+        </div>
 
         <div className="space-y-8 text-sm leading-relaxed text-foreground">
           {/* 1 */}
