@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { RELOAD_GUARD_MS, RELOAD_KEY, isChunkLoadError, reloadForNewBuild } from "./stale-build";
+import {
+  RELOAD_GUARD_MS,
+  RELOAD_KEY,
+  isChunkLoadError,
+  isReloadPending,
+  reloadForNewBuild,
+} from "./stale-build";
 
 describe("isChunkLoadError", () => {
   it("recognises each browser's wording, as Sentry recorded them", () => {
@@ -65,5 +71,19 @@ describe("reloadForNewBuild", () => {
     };
     expect(reloadForNewBuild(broken, 0, reload)).toBe(false);
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("isReloadPending", () => {
+  it("is set once a reload has been started, so errors before it lands are dropped", () => {
+    const store = new Map<string, string>();
+    const reload = vi.fn();
+    reloadForNewBuild(
+      { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v) },
+      1_000_000,
+      reload
+    );
+    expect(reload).toHaveBeenCalledOnce();
+    expect(isReloadPending()).toBe(true);
   });
 });
