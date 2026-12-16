@@ -7,12 +7,19 @@ export default function TermsOfUse() {
       <div className="container mx-auto max-w-3xl px-4 py-12">
         <h1 className="mb-2 text-3xl font-bold">Terms of Use</h1>
         <p className="mb-1 text-sm text-muted-foreground">Last updated: December 2026</p>
-        <p className="mb-2 text-sm text-muted-foreground">Version 2.2</p>
-        <p className="mb-8 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/40 dark:bg-amber-900/20 dark:text-amber-300">
-          These terms have been updated in November 2026 to describe the verification checks
-          EventLink carries out, to cover your business records, and to clarify that EventLink is a
-          record-keeping tool and not a source of accountancy, tax or financial advice.
-        </p>
+        <p className="mb-2 text-sm text-muted-foreground">Version 2.3</p>
+        <div className="mb-8 space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/40 dark:bg-amber-900/20 dark:text-amber-300">
+          <p>
+            These terms have been updated in November 2026 to describe the verification checks
+            EventLink carries out, to cover your business records, and to clarify that EventLink is
+            a record-keeping tool and not a source of accountancy, tax or financial advice.
+          </p>
+          <p>
+            December 2026 — we have corrected our company name and registered office, explained what
+            &ldquo;verified work history&rdquo; means, and removed a description of identity checks,
+            which are not yet available.
+          </p>
+        </div>
 
         <div className="space-y-8 text-sm leading-relaxed text-foreground">
           {/* 1 */}
@@ -126,7 +133,10 @@ export default function TermsOfUse() {
             <h2 className="mb-3 text-lg font-semibold">8. Verification, Ratings and Disclaimers</h2>
 
             <h3 className="mb-2 mt-3 font-semibold">8.1 What verification means on EventLink</h3>
-            <p>Where a profile displays verified credentials, ratings or references, this means:</p>
+            <p>
+              Where a profile displays verified credentials, ratings, references or work history,
+              this means:
+            </p>
             <ul className="ml-4 mt-2 list-disc space-y-2">
               <li>
                 <strong>Credentials</strong> — the freelancer has uploaded a document and told us
@@ -143,8 +153,9 @@ export default function TermsOfUse() {
                 referee&apos;s LinkedIn account.
               </li>
               <li>
-                <strong>Identity</strong> — where a profile shows an identity check, the freelancer
-                has completed a document and likeness check with our identity verification provider.
+                <strong>Work history</strong> — the job was booked through EventLink by the employer
+                shown. We record that the booking was made on the platform; we do not check what
+                happened on the day.
               </li>
             </ul>
 
