@@ -360,7 +360,7 @@ export interface IStorage {
   } | null>;
 
   // Get all freelancer profiles for listings
-  getAllFreelancerProfiles(): Promise<FreelancerProfile[]>;
+  getAllFreelancerProfiles(opts?: { publicOnly?: boolean }): Promise<FreelancerProfile[]>;
   getSitemapFreelancerProfiles(): Promise<Array<{ user_id: number; updated_at: Date }>>;
   getFreelancerReferenceCount(userId: number): Promise<number>;
   getAllRecruiterProfiles(): Promise<RecruiterProfile[]>;
@@ -370,6 +370,8 @@ export interface IStorage {
     country?: string;
     page?: number;
     limit?: number;
+    /** Include private profiles: only for signed-in employers and admins. */
+    includePrivate?: boolean;
   }): Promise<{
     results: Array<FreelancerProfile & { average_rating?: number; rating_count?: number }>;
     total: number;
@@ -1869,7 +1871,7 @@ export class DatabaseStorage implements IStorage {
     return result[0];
   }
 
-  async getAllFreelancerProfiles(): Promise<FreelancerProfile[]> {
+  async getAllFreelancerProfiles(opts?: { publicOnly?: boolean }): Promise<FreelancerProfile[]> {
     // CRITICAL: Triple-check to ensure NO deleted user data appears anywhere
     // Join with users table to filter out deleted users with multiple safety checks
     const result = await db
@@ -1901,7 +1903,9 @@ export class DatabaseStorage implements IStorage {
       .where(
         and(
           isNull(users.deleted_at), // Primary check: user not marked as deleted
-          sql`${users.email} NOT LIKE 'deleted_%'` // Secondary check: email not anonymized
+          sql`${users.email} NOT LIKE 'deleted_%'`, // Secondary check: email not anonymized
+          // Private profiles are employers-only (shared/profile-visibility)
+          opts?.publicOnly ? eq(freelancer_profiles.profile_is_public, true) : undefined
         )
       );
 
@@ -2001,6 +2005,7 @@ export class DatabaseStorage implements IStorage {
     country?: string;
     page?: number;
     limit?: number;
+    includePrivate?: boolean;
   }): Promise<{
     results: Array<
       FreelancerProfile & {
@@ -2015,7 +2020,7 @@ export class DatabaseStorage implements IStorage {
     totalPages: number;
   }> {
     try {
-      const { keyword, location, country, page = 1, limit = 20 } = filters;
+      const { keyword, location, country, page = 1, limit = 20, includePrivate = false } = filters;
       const EVENTLINK_EMAIL = "eventlink@eventlink.one";
 
       // Build conditions array
@@ -2026,6 +2031,9 @@ export class DatabaseStorage implements IStorage {
 
       // Never surface internal seed/demo/test records in public search results
       conditions.push(eq(freelancer_profiles.is_demo, false));
+
+      // Private profiles are employers-only (shared/profile-visibility)
+      if (!includePrivate) conditions.push(eq(freelancer_profiles.profile_is_public, true));
 
       if (keyword?.trim()) {
         conditions.push(freelancerKeywordCondition(keyword));
@@ -2686,7 +2694,13 @@ export class DatabaseStorage implements IStorage {
       .select({ fp: freelancer_profiles })
       .from(freelancer_profiles)
       .innerJoin(users, eq(freelancer_profiles.user_id, users.id))
-      .where(and(ilike(freelancer_profiles.title, `%${role}%`), isNull(users.deleted_at)))
+      .where(
+        and(
+          ilike(freelancer_profiles.title, `%${role}%`),
+          isNull(users.deleted_at),
+          eq(freelancer_profiles.profile_is_public, true)
+        )
+      )
       .limit(limit);
     return result.map((r) => r.fp);
   }
@@ -2696,7 +2710,13 @@ export class DatabaseStorage implements IStorage {
       .select({ fp: freelancer_profiles })
       .from(freelancer_profiles)
       .innerJoin(users, eq(freelancer_profiles.user_id, users.id))
-      .where(and(ilike(freelancer_profiles.location, `%${city}%`), isNull(users.deleted_at)))
+      .where(
+        and(
+          ilike(freelancer_profiles.location, `%${city}%`),
+          isNull(users.deleted_at),
+          eq(freelancer_profiles.profile_is_public, true)
+        )
+      )
       .limit(limit);
     return result.map((r) => r.fp);
   }

@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { CountrySelect, countryCodeFor } from "@/components/ui/country-select";
 import { GlobalLocationInput } from "@/components/ui/global-location-input";
 import { useAuth } from "@/hooks/useAuth";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest, queryClient, authHeaders } from "@/lib/queryClient";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Bookmark,
@@ -116,7 +116,7 @@ export default function Freelancers() {
       params.append("page", currentPage.toString());
       params.append("limit", "21");
 
-      const response = await fetch(`/api/freelancers/search?${params}`);
+      const response = await fetch(`/api/freelancers/search?${params}`, { headers: authHeaders() });
       if (!response.ok) throw new Error("Failed to fetch freelancers");
       return await response.json();
     },
