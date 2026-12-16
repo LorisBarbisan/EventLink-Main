@@ -713,7 +713,11 @@ export function ogTagMiddleware(req: Request, res: Response, next: NextFunction)
         // Non-existent profile → real HTTP 404 (not a 200 "not found" shell).
         // Private profiles are employers-only: link previews and crawlers
         // get the same not-found page as for a profile that doesn't exist.
-        if (!profile || !profile.profile_is_public) {
+        if (
+          !profile ||
+          !profile.profile_is_public ||
+          (await storage.isUserDeleted(profile.user_id))
+        ) {
           return res.status(404).set({ "Content-Type": "text/html" }).end(buildNotFoundHtml());
         }
         const uid = userId ?? profile.user_id;

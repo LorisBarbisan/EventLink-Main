@@ -546,7 +546,10 @@ function AdminDashboardContent() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
       setUserToDelete(null);
-      toast({ title: "Account removed", description: "The account has been permanently deleted." });
+      toast({
+        title: "Account erased",
+        description: "Their data has been deleted and the account anonymised.",
+      });
     },
     onError: (error) => {
       toast({
@@ -3497,7 +3500,7 @@ function AdminDashboardContent() {
                                       size="sm"
                                       className="h-8 w-8 p-0 text-red-500 hover:bg-red-50 hover:text-red-700"
                                       onClick={() => setUserToDelete(rowUser)}
-                                      title="Permanently remove account"
+                                      title="Erase account now"
                                     >
                                       <Trash2 className="h-4 w-4" />
                                     </Button>
@@ -4535,13 +4538,15 @@ function AdminDashboardContent() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Permanently remove account?</AlertDialogTitle>
+            <AlertDialogTitle>Erase this account now?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will completely delete the account for{" "}
+              Everything that belongs to{" "}
               <strong>
                 {userToDelete?.first_name} {userToDelete?.last_name || userToDelete?.email}
-              </strong>
-              . All their data will be removed and cannot be recovered.
+              </strong>{" "}
+              is deleted straight away: profile, Books, documents and uploaded files. Records shared
+              with other people (bookings, ratings they gave, message threads) stay, shown as
+              &ldquo;Deleted user&rdquo;. This can&apos;t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -4551,7 +4556,7 @@ function AdminDashboardContent() {
               onClick={() => userToDelete && deleteUserMutation.mutate(userToDelete.id)}
               disabled={deleteUserMutation.isPending}
             >
-              {deleteUserMutation.isPending ? "Removing…" : "Remove permanently"}
+              {deleteUserMutation.isPending ? "Erasing…" : "Erase now"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

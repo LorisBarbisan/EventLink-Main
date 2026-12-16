@@ -37,6 +37,8 @@ import { apiRequest } from "@/lib/queryClient";
 import type { User } from "@shared/types";
 import { Eye, EyeOff, Key, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { CLOSURE_GRACE_DAYS } from "@shared/account-closure";
+import { downloadBooksWorkbook } from "@/components/BooksRecordsNotice";
 
 interface SettingsFormProps {
   user: User;
@@ -45,6 +47,7 @@ interface SettingsFormProps {
 export function SettingsForm({ user }: SettingsFormProps) {
   const { toast } = useToast();
   const { signOut, updateUser } = useAuth();
+  const [exportingBooks, setExportingBooks] = useState(false);
   // const { profile } = useProfile(); // Temporarily disabled to prevent errors
   const [showEmail, setShowEmail] = useState(false);
   const [showPasswordDialog, setShowPasswordDialog] = useState(false);
@@ -168,8 +171,8 @@ export function SettingsForm({ user }: SettingsFormProps) {
 
       // Show success message briefly, then redirect
       toast({
-        title: "Account deleted",
-        description: "Your account has been permanently deleted. Redirecting...",
+        title: "Account closed",
+        description: `Sign in within ${CLOSURE_GRACE_DAYS} days to reopen it. After that it's permanently deleted.`,
       });
 
       // Redirect to landing page immediately
@@ -592,7 +595,8 @@ export function SettingsForm({ user }: SettingsFormProps) {
             <div>
               <h4 className="font-medium text-destructive">Delete Account</h4>
               <p className="text-sm text-muted-foreground">
-                Permanently delete your account and all associated data
+                Close your account now; it&apos;s permanently deleted after {CLOSURE_GRACE_DAYS}{" "}
+                days
               </p>
             </div>
             <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
@@ -604,46 +608,85 @@ export function SettingsForm({ user }: SettingsFormProps) {
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This action cannot be undone. This will permanently delete your account and
-                    remove all your data from our servers, including:
-                    <ul className="mt-2 list-inside list-disc space-y-1">
-                      <li>Your profile information</li>
-                      <li>All job applications</li>
-                      <li>Message history</li>
-                      <li>Uploaded files and documents</li>
-                    </ul>
-                    <div className="mt-4">
-                      {isOAuthUser ? (
-                        <>
-                          <Label htmlFor="delete-confirm">
-                            Type <span className="font-bold">DELETE</span> to confirm:
-                          </Label>
-                          <Input
-                            id="delete-confirm"
-                            type="text"
-                            value={deleteConfirmPhrase}
-                            onChange={(e) => setDeleteConfirmPhrase(e.target.value)}
-                            placeholder="Type DELETE"
-                            className="mt-2"
-                            data-testid="input-delete-confirm"
-                          />
-                        </>
-                      ) : (
-                        <>
-                          <Label htmlFor="delete-password">Enter your password to confirm:</Label>
-                          <Input
-                            id="delete-password"
-                            type="password"
-                            value={deletePassword}
-                            onChange={(e) => setDeletePassword(e.target.value)}
-                            placeholder="Your password"
-                            className="mt-2"
-                            data-testid="input-delete-password"
-                          />
-                        </>
+                  <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+                  <AlertDialogDescription asChild>
+                    <div className="space-y-3 text-sm text-muted-foreground">
+                      <p>
+                        Your account closes straight away: your profile disappears and no one can
+                        message you. We keep your data for {CLOSURE_GRACE_DAYS} days in case you
+                        change your mind. Sign in again before then and everything is back as you
+                        left it.
+                      </p>
+                      <p>
+                        After {CLOSURE_GRACE_DAYS} days it&apos;s permanently deleted: your profile,
+                        documents and uploaded files
+                        {user.role === "freelancer" ? ", and everything in Books" : ""}. Want it
+                        gone straight away? Email{" "}
+                        <a href="mailto:admin@eventlink.one" className="text-primary underline">
+                          admin@eventlink.one
+                        </a>
+                        .
+                      </p>
+                      {user.role === "freelancer" && (
+                        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-200">
+                          <p className="mb-2 font-medium">
+                            Export your Books first: you may need your records for HMRC.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={exportingBooks}
+                            onClick={async () => {
+                              setExportingBooks(true);
+                              try {
+                                await downloadBooksWorkbook();
+                              } catch {
+                                toast({
+                                  title: "Download failed",
+                                  description: "Please try again, or export from Books.",
+                                  variant: "destructive",
+                                });
+                              } finally {
+                                setExportingBooks(false);
+                              }
+                            }}
+                          >
+                            {exportingBooks ? "Downloading…" : "Download my Books (Excel)"}
+                          </Button>
+                        </div>
                       )}
+                      <div className="mt-4">
+                        {isOAuthUser ? (
+                          <>
+                            <Label htmlFor="delete-confirm">
+                              Type <span className="font-bold">DELETE</span> to confirm:
+                            </Label>
+                            <Input
+                              id="delete-confirm"
+                              type="text"
+                              value={deleteConfirmPhrase}
+                              onChange={(e) => setDeleteConfirmPhrase(e.target.value)}
+                              placeholder="Type DELETE"
+                              className="mt-2"
+                              data-testid="input-delete-confirm"
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <Label htmlFor="delete-password">Enter your password to confirm:</Label>
+                            <Input
+                              id="delete-password"
+                              type="password"
+                              value={deletePassword}
+                              onChange={(e) => setDeletePassword(e.target.value)}
+                              placeholder="Your password"
+                              className="mt-2"
+                              data-testid="input-delete-password"
+                            />
+                          </>
+                        )}
+                      </div>
                     </div>
                   </AlertDialogDescription>
                 </AlertDialogHeader>
@@ -667,7 +710,7 @@ export function SettingsForm({ user }: SettingsFormProps) {
                     }
                     data-testid="button-confirm-delete"
                   >
-                    {isDeletingAccount ? "Deleting..." : "Yes, delete my account"}
+                    {isDeletingAccount ? "Closing..." : "Yes, delete my account"}
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>

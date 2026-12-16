@@ -3,7 +3,6 @@ import { NON_PUBLIC_BADGE_RESULTS } from "@shared/references";
 import { ukToday } from "@shared/job-dates";
 import { messagingAllowed } from "@shared/safety";
 import { billableOvertime, computeOvertime, type BillableOvertime } from "@shared/overtime";
-import { user_blocks, user_reports } from "@shared/schema";
 
 /** A user as the messaging queries select them — not every column of the row. */
 type MessagingUser = Omit<
@@ -203,7 +202,6 @@ export interface IStorage {
     userId: number,
     accountData: { first_name?: string; last_name?: string }
   ): Promise<void>;
-  deleteUserAccount(userId: number): Promise<void>;
   adminHardDeleteUser(userId: number): Promise<void>;
   isUserDeleted(userId: number): Promise<boolean>;
   markWelcomeEmailSent(userId: number): Promise<void>;
@@ -4265,114 +4263,6 @@ export class DatabaseStorage implements IStorage {
       .where(
         and(sql`${notifications.expires_at} IS NOT NULL`, sql`${notifications.expires_at} < NOW()`)
       );
-  }
-
-  async deleteUserAccount(userId: number): Promise<void> {
-    try {
-      // Start a transaction to ensure all operations succeed or all fail
-      await db.transaction(async (tx) => {
-        // 1. Get user info before soft deletion
-        const user = await tx.select().from(users).where(eq(users.id, userId)).limit(1);
-        if (!user.length) {
-          throw new Error("User not found");
-        }
-
-        // 2. Get all conversations where this user is a participant
-        const userConversations = await tx
-          .select()
-          .from(conversations)
-          .where(
-            or(
-              eq(conversations.participant_one_id, userId),
-              eq(conversations.participant_two_id, userId)
-            )
-          );
-
-        // 3. Add system message to each conversation indicating account deletion
-        for (const conversation of userConversations) {
-          await tx.insert(messages).values({
-            conversation_id: conversation.id,
-            sender_id: null, // null for system messages
-            content: "Account Deleted",
-            is_read: false,
-            is_system_message: true,
-          });
-
-          // Update conversation's last_message_at timestamp
-          await tx
-            .update(conversations)
-            .set({ last_message_at: new Date() })
-            .where(eq(conversations.id, conversation.id));
-        }
-
-        // 4. Soft delete user profiles (keep data but mark as deleted)
-        await tx.delete(freelancer_profiles).where(eq(freelancer_profiles.user_id, userId));
-
-        await tx.delete(recruiter_profiles).where(eq(recruiter_profiles.user_id, userId));
-
-        // 5. Delete job applications by this user (hard delete as these become invalid)
-        await tx.delete(job_applications).where(eq(job_applications.freelancer_id, userId));
-
-        // 6. Delete jobs posted by this user (hard delete as these become invalid)
-        await tx.delete(jobs).where(eq(jobs.recruiter_id, userId));
-
-        // 7. Delete notifications for this user (hard delete as they're no longer needed)
-        await tx.delete(notifications).where(eq(notifications.user_id, userId));
-
-        // 8. Delete CV parsed data (not covered by FK cascade on soft delete)
-        await tx.delete(cv_parsed_data).where(eq(cv_parsed_data.user_id, userId));
-
-        // 8b. Safety records (privacy notice §3.7/§8): reports this person MADE
-        // lose the reporter's identity but remain; reports ABOUT them remain as
-        // they are; blocks either way are deleted with the account. Done here
-        // because the account is soft-deleted, so FK cascades never fire.
-        await tx
-          .update(user_reports)
-          .set({ reporter_id: null, updated_at: new Date() })
-          .where(eq(user_reports.reporter_id, userId));
-        await tx
-          .delete(user_blocks)
-          .where(or(eq(user_blocks.blocker_id, userId), eq(user_blocks.blocked_id, userId)));
-
-        // 9. Soft delete the user record (mark as deleted instead of removing)
-        await tx
-          .update(users)
-          .set({
-            deleted_at: new Date(),
-            email: `deleted_${userId}_${user[0].email}`,
-            google_id: null,
-            facebook_id: null,
-            linkedin_id: null,
-          })
-          .where(eq(users.id, userId));
-
-        // 10. Create system messages in all conversations where this user was a participant
-        const allUserConversations = await tx
-          .select()
-          .from(conversations)
-          .where(
-            or(
-              eq(conversations.participant_one_id, userId),
-              eq(conversations.participant_two_id, userId)
-            )
-          );
-
-        for (const conversation of allUserConversations) {
-          await tx.insert(messages).values({
-            conversation_id: conversation.id,
-            sender_id: null, // System message
-            content: "This user has deleted their account and can no longer receive messages.",
-            is_read: false,
-            is_system_message: true,
-          });
-        }
-      });
-
-      console.log(`Successfully soft-deleted user account for user ID: ${userId}`);
-    } catch (error) {
-      console.error("Error during account deletion:", error);
-      throw new Error("Failed to delete user account. Please try again.");
-    }
   }
 
   // Live attachments that should stop an account being hard-deleted: active or

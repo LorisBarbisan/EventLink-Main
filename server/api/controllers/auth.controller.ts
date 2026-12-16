@@ -1,3 +1,5 @@
+import { closeAccount, reopenAccount } from "../services/account-closure.service";
+import { erasureDate } from "@shared/account-closure";
 import { insertUserSchema, teamMembers, users } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
@@ -58,6 +60,19 @@ function verifyPendingOAuthToken(token: string): {
 }
 
 // Google OAuth callback — manual token exchange bypassing passport-oauth2
+/**
+ * A closed account signing back in within the grace period is reopened.
+ * "gone": closed for longer (about to be erased): treat as no account.
+ */
+async function reopenIfClosed(user: {
+  id: number;
+  email: string | null;
+  deleted_at?: Date | string | null;
+}): Promise<"open" | "reopened" | "gone"> {
+  if (!user.deleted_at) return "open";
+  return (await reopenAccount({ ...user, deleted_at: user.deleted_at })) ? "reopened" : "gone";
+}
+
 export async function handleGoogleCallback(req: Request, res: Response) {
   try {
     const code = req.query.code as string;
@@ -171,6 +186,15 @@ export async function handleGoogleCallback(req: Request, res: Response) {
       }
     }
 
+    const closure = await reopenIfClosed(user);
+    if (closure === "gone") {
+      return res.redirect(
+        `/api/auth/oauth-error?error=access_denied&error_description=${encodeURIComponent(
+          "This account has been closed."
+        )}`
+      );
+    }
+
     // Check if user is deactivated
     if (user.status === "deactivated") {
       return res.redirect(
@@ -199,7 +223,7 @@ export async function handleGoogleCallback(req: Request, res: Response) {
     });
 
     const frontendUrl = getOrigin(req);
-    const redirectUrl = `${frontendUrl}/auth#oauth_success=true&token=${encodeURIComponent(jwtToken)}&user=${encodeURIComponent(
+    const redirectUrl = `${frontendUrl}/auth#oauth_success=true${closure === "reopened" ? "&reopened=true" : ""}&token=${encodeURIComponent(jwtToken)}&user=${encodeURIComponent(
       JSON.stringify({
         id: userWithRole.id,
         email: userWithRole.email,
@@ -249,6 +273,15 @@ export function handleFacebookCallback(req: Request, res: Response, next: any) {
         );
       }
 
+      const closure = await reopenIfClosed(user);
+      if (closure === "gone") {
+        return res.redirect(
+          `/api/auth/oauth-error?error=access_denied&error_description=${encodeURIComponent(
+            "This account has been closed."
+          )}`
+        );
+      }
+
       // Check if user is deactivated
       if (user.status === "deactivated") {
         return res.redirect(
@@ -283,7 +316,7 @@ export function handleFacebookCallback(req: Request, res: Response, next: any) {
       // Redirect to frontend with JWT token for storage
       const frontendUrl = getOrigin(req);
 
-      const redirectUrl = `${frontendUrl}/auth#oauth_success=true&token=${encodeURIComponent(jwtToken)}&user=${encodeURIComponent(
+      const redirectUrl = `${frontendUrl}/auth#oauth_success=true${closure === "reopened" ? "&reopened=true" : ""}&token=${encodeURIComponent(jwtToken)}&user=${encodeURIComponent(
         JSON.stringify({
           id: userWithRole.id,
           email: userWithRole.email,
@@ -334,6 +367,15 @@ export function handleAppleCallback(req: Request, res: Response, next: any) {
         );
       }
 
+      const closure = await reopenIfClosed(user);
+      if (closure === "gone") {
+        return res.redirect(
+          `/api/auth/oauth-error?error=access_denied&error_description=${encodeURIComponent(
+            "This account has been closed."
+          )}`
+        );
+      }
+
       // Check if user is deactivated
       if (user.status === "deactivated") {
         return res.redirect(
@@ -368,7 +410,7 @@ export function handleAppleCallback(req: Request, res: Response, next: any) {
       // Redirect to frontend with JWT token for storage
       const frontendUrl = getOrigin(req);
 
-      const redirectUrl = `${frontendUrl}/auth#oauth_success=true&token=${encodeURIComponent(jwtToken)}&user=${encodeURIComponent(
+      const redirectUrl = `${frontendUrl}/auth#oauth_success=true${closure === "reopened" ? "&reopened=true" : ""}&token=${encodeURIComponent(jwtToken)}&user=${encodeURIComponent(
         JSON.stringify({
           id: userWithRole.id,
           email: userWithRole.email,
@@ -437,6 +479,15 @@ export function handleLinkedInCallback(req: Request, res: Response, next: any) {
         return res.redirect(redirectUrl);
       }
 
+      const closure = await reopenIfClosed(user);
+      if (closure === "gone") {
+        return res.redirect(
+          `/api/auth/oauth-error?error=access_denied&error_description=${encodeURIComponent(
+            "This account has been closed."
+          )}`
+        );
+      }
+
       // Check if user is deactivated
       if (user.status === "deactivated") {
         return res.redirect(
@@ -465,7 +516,7 @@ export function handleLinkedInCallback(req: Request, res: Response, next: any) {
       });
 
       const frontendUrl = getOrigin(req);
-      const redirectUrl = `${frontendUrl}/auth#oauth_success=true&token=${encodeURIComponent(jwtToken)}&user=${encodeURIComponent(
+      const redirectUrl = `${frontendUrl}/auth#oauth_success=true${closure === "reopened" ? "&reopened=true" : ""}&token=${encodeURIComponent(jwtToken)}&user=${encodeURIComponent(
         JSON.stringify({
           id: userWithRole.id,
           email: userWithRole.email,
@@ -546,6 +597,9 @@ export async function completeOAuthRegistration(req: Request, res: Response) {
 
     const existingEmailUser = await storage.getUserByEmail(email);
     if (existingEmailUser) {
+      if ((await reopenIfClosed(existingEmailUser)) === "gone") {
+        return res.status(403).json({ error: "This account has been closed." });
+      }
       if (existingEmailUser.status === "deactivated") {
         return res
           .status(403)
@@ -807,6 +861,13 @@ export async function signup(req: Request, res: Response) {
         });
       }
 
+      if (existingUser.deleted_at) {
+        return res.status(409).json({
+          error:
+            "This email belongs to an account that was closed. Sign in with it to reopen your account.",
+          code: "ACCOUNT_CLOSED",
+        });
+      }
       return res.status(409).json({ error: "User already exists" });
     }
 
@@ -841,7 +902,8 @@ export async function signup(req: Request, res: Response) {
       } catch (profileError) {
         console.error("Failed to create recruiter profile on signup:", profileError);
         try {
-          await storage.deleteUserAccount(user.id);
+          // Brand-new and empty: remove it outright so the signup can be retried.
+          await storage.adminHardDeleteUser(user.id);
         } catch (rollbackError) {
           console.error("Failed to roll back user after recruiter profile failure:", rollbackError);
         }
@@ -928,6 +990,12 @@ export async function signin(req: Request, res: Response) {
       return res.status(401).json({ error: "Invalid email or password" });
     }
 
+    // Closed within the grace period: signing in reopens it.
+    const closure = await reopenIfClosed(user);
+    if (closure === "gone") {
+      return res.status(401).json({ error: "Invalid email or password" });
+    }
+
     // Check if email is verified (pending team invitees may sign in to accept on /join-team)
     if (!user.email_verified) {
       const normalizedEmail = email.toLowerCase().trim();
@@ -989,6 +1057,7 @@ export async function signin(req: Request, res: Response) {
 
     res.json({
       message: "Sign in successful",
+      reopened: closure === "reopened",
       token: token,
       user: {
         id: (userWithRole as any).id,
@@ -1354,8 +1423,10 @@ export async function deleteAccount(req: Request, res: Response) {
       }
     }
 
-    // Delete only the current user's data
-    await storage.deleteUserAccount(user.id);
+    // Close, don't delete: everything is kept for the grace period so the
+    // person can sign back in and reopen it, then erased by the nightly job
+    // (services/account-closure).
+    await closeAccount(user.id);
 
     // Destroy session
     req.logout((err: any) => {
@@ -1369,7 +1440,10 @@ export async function deleteAccount(req: Request, res: Response) {
         }
 
         res.clearCookie("eventlink.sid");
-        res.json({ message: "Account deleted successfully" });
+        res.json({
+          message: "Account closed",
+          erasureDate: erasureDate(new Date()).toISOString(),
+        });
       });
     });
   } catch (error) {

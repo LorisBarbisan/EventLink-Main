@@ -315,6 +315,18 @@ app.use((req, res, next) => {
     { timezone: "Europe/London" }
   );
 
+  // Closed accounts: erased after the 30-day grace period, nightly 04:20 UK
+  // (services/account-closure; promised on /your-data and privacy policy s8)
+  scheduleExclusive(
+    LOCK.ACCOUNT_ERASURE,
+    "20 4 * * *",
+    async () => {
+      const { eraseDueAccounts } = await import("./api/services/account-closure.service");
+      await eraseDueAccounts();
+    },
+    { timezone: "Europe/London" }
+  );
+
   // Safety report retention: six years, nightly 03:50 UK
   scheduleExclusive(
     LOCK.REPORTS_PRUNE,

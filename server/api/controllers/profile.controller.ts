@@ -108,7 +108,8 @@ export async function getFreelancerProfile(req: Request, res: Response) {
       ? await storage.getFreelancerProfileBySlug(param)
       : await storage.getFreelancerProfile(userId);
 
-    if (!profile) {
+    // A closed account's profile is hidden (it can't sign in to see its own).
+    if (!profile || (await storage.isUserDeleted(profile.user_id))) {
       return res.status(404).json({ error: "Freelancer profile not found" });
     }
 
@@ -239,7 +240,7 @@ export async function getRecruiterProfile(req: Request, res: Response) {
 
     // First check if user exists and is a recruiter
     const user = await storage.getUser(userId);
-    if (!user) {
+    if (!user || user.deleted_at) {
       return res.status(404).json({ error: "User not found" });
     }
 

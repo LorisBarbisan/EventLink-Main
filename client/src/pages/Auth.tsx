@@ -122,7 +122,10 @@ export default function Auth() {
 
         toast({
           title: "Welcome back!",
-          description: `Successfully signed in via OAuth.`,
+          description:
+            hashParams.get("reopened") === "true"
+              ? "Your account has been reopened, with everything as you left it."
+              : "Successfully signed in via OAuth.",
         });
 
         // Clean up URL fragment and redirect
@@ -452,7 +455,7 @@ export default function Auth() {
     setLoading(true);
 
     try {
-      const { error } = await signIn(signInData.email, signInData.password);
+      const { error, reopened } = await signIn(signInData.email, signInData.password);
 
       if (error) {
         console.log("Sign in error:", error);
@@ -476,7 +479,9 @@ export default function Auth() {
         // Successfully signed in, show success message
         toast({
           title: "Welcome back!",
-          description: "You have been successfully signed in.",
+          description: reopened
+            ? "Your account has been reopened, with everything as you left it."
+            : "You have been successfully signed in.",
           variant: "default",
         });
 

@@ -22,6 +22,7 @@ export const LOCK = {
   REPORTS_PRUNE: 7003, // nightly six-year prune of user_reports
   IMPORT_STUCK_SWEEP: 7004, // 15-min: marks timed-out import batches failed
   JOB_EXPIRY_HOURLY: 7005, // hourly: close jobs whose date has passed
+  ACCOUNT_ERASURE: 7006, // nightly: erase accounts closed for 30+ days
   // job-notification-scheduler.service.ts
   JOB_BATCH_MORNING: 7101, // 09:00 job-alert batch
   JOB_BATCH_AFTERNOON: 7102, // 13:00 job-alert batch

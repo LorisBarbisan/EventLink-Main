@@ -1,3 +1,4 @@
+import { eraseAccount } from "../services/account-closure.service";
 import type { Request, Response } from "express";
 import { ukDate, ukToday } from "@shared/job-dates";
 import {
@@ -398,7 +399,10 @@ export async function getAdminUsers(req: Request, res: Response) {
   }
 }
 
-// Hard delete a user account (admin only — for inactive/pending/no-profile accounts)
+// Erase a user account now (admin only): used for "delete my data straight
+// away" requests and junk accounts. Deletes everything that's the person's own
+// (Books, profile, documents, files) and anonymises the account; records
+// shared with other people stay under "Deleted user" (services/account-closure).
 export async function adminDeleteUser(req: Request, res: Response) {
   try {
     const userId = parseInt(req.params.id);
@@ -426,8 +430,8 @@ export async function adminDeleteUser(req: Request, res: Response) {
       });
     }
 
-    await storage.adminHardDeleteUser(userId);
-    res.json({ message: "Account permanently removed." });
+    await eraseAccount(userId);
+    res.json({ message: "Account erased." });
   } catch (error) {
     console.error("Admin delete user error:", error);
     res.status(500).json({ error: "Failed to delete account" });
