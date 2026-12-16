@@ -51,8 +51,8 @@ const HOLDINGS: { what: string; why: string; who: React.ReactNode }[] = [
     why: "So employers can see when you're free",
     who: (
       <>
-        <strong>No one, unless you turn it on.</strong> If you do, it shows only free, tentative or
-        busy, never your notes or who you&apos;re working for.
+        <strong>Shown on your profile unless you turn it off.</strong> It shows only free, tentative
+        or busy, never your notes or who you&apos;re working for.
       </>
     ),
   },
@@ -143,8 +143,9 @@ export default function YourData() {
         <div className="space-y-3">
           <p>
             Your income, expenses and tax estimates are private to you. Employers on EventLink
-            can&apos;t see them, whatever your profile setting, and no one at EventLink can access
-            them. They&apos;re never used to rank you, never shared, and never sold.
+            can&apos;t see them, whatever your profile setting, and nobody at EventLink looks at
+            them, unless you ask us to help with a support problem that needs it. They&apos;re never
+            used to rank you, never shared, and never sold.
           </p>
           <p>
             When you export your records for your accountant, you choose what leaves EventLink and
@@ -237,7 +238,8 @@ export default function YourData() {
           <p>
             If you add your bank details to your invoice template, they&apos;re stored for one
             reason only: so they appear on the invoices you send. We don&apos;t use them for
-            anything else, and no one at EventLink, or any employer, can access them.
+            anything else. No employer can see them, and nobody at EventLink looks at them, unless
+            you ask us to help with a support problem that needs it.
           </p>
         </div>
 
