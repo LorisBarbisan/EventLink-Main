@@ -6,13 +6,20 @@ export default function TermsOfUse() {
     <Layout>
       <div className="container mx-auto max-w-3xl px-4 py-12">
         <h1 className="mb-2 text-3xl font-bold">Terms of Use</h1>
-        <p className="mb-1 text-sm text-muted-foreground">Last updated: November 2026</p>
-        <p className="mb-2 text-sm text-muted-foreground">Version 2.0</p>
-        <p className="mb-8 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/40 dark:bg-amber-900/20 dark:text-amber-300">
-          These terms have been updated in November 2026 to describe the verification checks
-          EventLink carries out, to cover your business records, and to clarify that EventLink is a
-          record-keeping tool and not a source of accountancy, tax or financial advice.
-        </p>
+        <p className="mb-1 text-sm text-muted-foreground">Last updated: December 2026</p>
+        <p className="mb-2 text-sm text-muted-foreground">Version 2.3</p>
+        <div className="mb-8 space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/40 dark:bg-amber-900/20 dark:text-amber-300">
+          <p>
+            These terms have been updated in November 2026 to describe the verification checks
+            EventLink carries out, to cover your business records, and to clarify that EventLink is
+            a record-keeping tool and not a source of accountancy, tax or financial advice.
+          </p>
+          <p>
+            December 2026 — we have corrected our company name and registered office, explained what
+            &ldquo;verified work history&rdquo; means, and removed a description of identity checks,
+            which are not yet available.
+          </p>
+        </div>
 
         <div className="space-y-8 text-sm leading-relaxed text-foreground">
           {/* 1 */}
@@ -30,8 +37,9 @@ export default function TermsOfUse() {
           <section>
             <h2 className="mb-3 text-lg font-semibold">2. Description of Service</h2>
             <p>
-              EventLink is an online platform operated by <strong>Kite</strong>, registered in
-              England and Wales. The platform connects freelance event technicians and professionals
+              EventLink is an online platform operated by <strong>EventLink Ltd</strong>, registered
+              in England and Wales (company number 17279195), registered office 12 Graham Road,
+              London, E8 1BZ. The platform connects freelance event technicians and professionals
               with employers in the live events industry. EventLink also provides tools for
               freelancers to manage their business records, including income, expenses, invoices,
               and mileage.
@@ -103,8 +111,8 @@ export default function TermsOfUse() {
             </p>
             <p className="mt-2">
               EventLink&apos;s name, logo, design, and all platform content not owned by users are
-              the property of Kite and may not be used without written permission. All rights
-              reserved.
+              the property of EventLink Ltd and may not be used without written permission. All
+              rights reserved.
             </p>
           </section>
 
@@ -125,7 +133,10 @@ export default function TermsOfUse() {
             <h2 className="mb-3 text-lg font-semibold">8. Verification, Ratings and Disclaimers</h2>
 
             <h3 className="mb-2 mt-3 font-semibold">8.1 What verification means on EventLink</h3>
-            <p>Where a profile displays verified credentials, ratings or references, this means:</p>
+            <p>
+              Where a profile displays verified credentials, ratings, references or work history,
+              this means:
+            </p>
             <ul className="ml-4 mt-2 list-disc space-y-2">
               <li>
                 <strong>Credentials</strong> — the freelancer has uploaded a document and told us
@@ -142,8 +153,9 @@ export default function TermsOfUse() {
                 referee&apos;s LinkedIn account.
               </li>
               <li>
-                <strong>Identity</strong> — where a profile shows an identity check, the freelancer
-                has completed a document and likeness check with our identity verification provider.
+                <strong>Work history</strong> — the job was booked through EventLink by the employer
+                shown. We record that the booking was made on the platform; we do not check what
+                happened on the day.
               </li>
             </ul>
 
@@ -166,27 +178,7 @@ export default function TermsOfUse() {
 
           {/* 9 */}
           <section>
-            <h2 className="mb-3 text-lg font-semibold">9. Payments and Subscriptions</h2>
-            <p>
-              Certain features may require a paid subscription. All payments are processed securely
-              by Stripe. By subscribing, you authorise us to charge the applicable fees to your
-              chosen payment method on the billing cycle you select. Subscriptions renew
-              automatically unless cancelled before the renewal date. Cancellation takes effect at
-              the end of the current billing period.
-            </p>
-            <p className="mt-2">
-              Refunds are not provided for partial billing periods unless required by applicable
-              law. For billing queries, contact{" "}
-              <a href="mailto:admin@eventlink.one" className="text-primary hover:underline">
-                admin@eventlink.one
-              </a>
-              .
-            </p>
-          </section>
-
-          {/* 10 */}
-          <section>
-            <h2 className="mb-3 text-lg font-semibold">10. Termination</h2>
+            <h2 className="mb-3 text-lg font-semibold">9. Termination</h2>
             <p>
               We reserve the right to suspend or terminate your account at any time for breach of
               these terms, fraudulent activity, or behaviour harmful to other users or the platform.
@@ -195,11 +187,11 @@ export default function TermsOfUse() {
             </p>
           </section>
 
-          {/* 11 */}
+          {/* 10 */}
           <section>
-            <h2 className="mb-3 text-lg font-semibold">11. Limitation of Liability</h2>
+            <h2 className="mb-3 text-lg font-semibold">10. Limitation of Liability</h2>
             <p>
-              To the fullest extent permitted by law, EventLink and Kite shall not be liable for any
+              To the fullest extent permitted by law, EventLink Ltd shall not be liable for any
               indirect, incidental, special, consequential, or punitive damages arising out of your
               use of or inability to use the platform, including but not limited to loss of profits,
               data, or goodwill.
@@ -216,19 +208,19 @@ export default function TermsOfUse() {
             </p>
           </section>
 
-          {/* 12 */}
+          {/* 11 */}
           <section>
-            <h2 className="mb-3 text-lg font-semibold">12. Indemnity</h2>
+            <h2 className="mb-3 text-lg font-semibold">11. Indemnity</h2>
             <p>
-              You agree to indemnify and hold harmless EventLink and Kite from any claims, losses,
+              You agree to indemnify and hold harmless EventLink Ltd from any claims, losses,
               damages, or expenses (including reasonable legal fees) arising from your use of the
               platform, your breach of these terms, or your violation of any third-party rights.
             </p>
           </section>
 
-          {/* 13 */}
+          {/* 12 */}
           <section>
-            <h2 className="mb-3 text-lg font-semibold">13. Governing Law</h2>
+            <h2 className="mb-3 text-lg font-semibold">12. Governing Law</h2>
             <p>
               These terms are governed by the laws of England and Wales. Any disputes arising from
               or relating to these terms or your use of the platform shall be subject to the
@@ -237,18 +229,18 @@ export default function TermsOfUse() {
             </p>
           </section>
 
-          {/* 14 */}
+          {/* 13 */}
           <section>
-            <h2 className="mb-3 text-lg font-semibold">14. Your Business Records</h2>
+            <h2 className="mb-3 text-lg font-semibold">13. Your Business Records</h2>
 
-            <h3 className="mb-2 mt-3 font-semibold">14.1 Your data</h3>
+            <h3 className="mb-2 mt-3 font-semibold">13.1 Your data</h3>
             <p>
               Records you create using EventLink&apos;s business tools — income, expenses, invoices,
               mileage, equipment and related documents — belong to you. We store them to provide the
               tools to you and we do not share them with other users.
             </p>
 
-            <h3 className="mb-2 mt-4 font-semibold">14.2 Accuracy</h3>
+            <h3 className="mb-2 mt-4 font-semibold">13.2 Accuracy</h3>
             <p>
               You are responsible for the accuracy and completeness of what you enter, upload or
               import. Where a feature extracts information automatically — from a receipt image, an
@@ -257,7 +249,7 @@ export default function TermsOfUse() {
               suggestion is your decision.
             </p>
 
-            <h3 className="mb-2 mt-4 font-semibold">14.3 Availability and export</h3>
+            <h3 className="mb-2 mt-4 font-semibold">13.3 Availability and export</h3>
             <p>
               You can export your records at any time, in a standard format. We retain them as set
               out in our{" "}
@@ -268,7 +260,7 @@ export default function TermsOfUse() {
               recommend you export periodically.
             </p>
 
-            <h3 className="mb-2 mt-4 font-semibold">14.4 Deletion</h3>
+            <h3 className="mb-2 mt-4 font-semibold">13.4 Deletion</h3>
             <p>
               Deleting a record or your account deletes the data concerned. We cannot recover it
               afterwards. The legal obligation to keep business records is yours, and you should
@@ -276,27 +268,27 @@ export default function TermsOfUse() {
             </p>
           </section>
 
-          {/* 15 */}
+          {/* 14 */}
           <section>
             <h2 className="mb-3 text-lg font-semibold">
-              15. No Accountancy, Tax or Financial Advice
+              14. No Accountancy, Tax or Financial Advice
             </h2>
 
-            <h3 className="mb-2 mt-3 font-semibold">15.1</h3>
+            <h3 className="mb-2 mt-3 font-semibold">14.1</h3>
             <p>
               EventLink is a record-keeping tool. We are not accountants, tax advisers or financial
               advisers, and nothing in the platform constitutes accountancy, tax, legal or financial
               advice.
             </p>
 
-            <h3 className="mb-2 mt-4 font-semibold">15.2</h3>
+            <h3 className="mb-2 mt-4 font-semibold">14.2</h3>
             <p>
               Any tax figure shown is an <strong>estimate</strong>, calculated from the records you
               have entered and the rates and thresholds in force for the relevant tax year. It is
               provided to help you plan. It is not a calculation of what you owe.
             </p>
 
-            <h3 className="mb-2 mt-4 font-semibold">15.3</h3>
+            <h3 className="mb-2 mt-4 font-semibold">14.3</h3>
             <p>
               Estimates are based on data you have entered. They cover Income Tax, Class 4 National
               Insurance, student loan repayments, payments on account, pension relief, Gift Aid band
@@ -310,23 +302,23 @@ export default function TermsOfUse() {
               tax advice.
             </p>
 
-            <h3 className="mb-2 mt-4 font-semibold">15.4</h3>
+            <h3 className="mb-2 mt-4 font-semibold">14.4</h3>
             <p>
               We are not recognised by HMRC as software for Making Tax Digital, we do not submit
               anything to HMRC on your behalf, and using EventLink does not discharge any obligation
               you have to HMRC.
             </p>
 
-            <h3 className="mb-2 mt-4 font-semibold">15.5</h3>
+            <h3 className="mb-2 mt-4 font-semibold">14.5</h3>
             <p>
               You should consult a qualified accountant or tax adviser before relying on any figure
               produced by EventLink. You remain solely responsible for your tax affairs.
             </p>
           </section>
 
-          {/* 16 */}
+          {/* 15 */}
           <section>
-            <h2 className="mb-3 text-lg font-semibold">16. Changes to These Terms</h2>
+            <h2 className="mb-3 text-lg font-semibold">15. Changes to These Terms</h2>
             <p>
               We may update these terms from time to time. We will notify registered users of
               material changes by email or in-app notice at least <strong>14 days</strong> before
@@ -336,9 +328,9 @@ export default function TermsOfUse() {
             </p>
           </section>
 
-          {/* 17 */}
+          {/* 16 */}
           <section>
-            <h2 className="mb-3 text-lg font-semibold">17. Contact</h2>
+            <h2 className="mb-3 text-lg font-semibold">16. Contact</h2>
             <p>For any questions about these terms:</p>
             <ul className="ml-4 mt-2 list-disc space-y-1">
               <li>

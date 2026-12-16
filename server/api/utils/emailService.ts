@@ -346,7 +346,7 @@ export async function sendVerificationEmail(
 
         <div class="footer">
           <p class="signature">Best regards,<br><strong>The EventLink Team</strong></p>
-          <p>© ${new Date().getFullYear()} EventLink. Showcase Talent - Share Opportunities - Build Connections</p>
+          <p>© ${new Date().getFullYear()} EventLink. Find work. Build your reputation. Run your books.</p>
         </div>
       </div>
     </body>
@@ -369,7 +369,7 @@ If you didn't create an account with EventLink, you can safely ignore this email
 Best regards,
 The EventLink Team
 
-© ${new Date().getFullYear()} EventLink. Showcase Talent - Share Opportunities - Build Connections
+© ${new Date().getFullYear()} EventLink. Find work. Build your reputation. Run your books.
   `;
 
   return await sendEmail({
@@ -554,7 +554,7 @@ export async function sendPasswordResetEmail(
 
         <div class="footer">
           <p class="signature">Best regards,<br><strong>The EventLink Team</strong></p>
-          <p>© ${new Date().getFullYear()} EventLink. Showcase Talent - Share Opportunities - Build Connections</p>
+          <p>© ${new Date().getFullYear()} EventLink. Find work. Build your reputation. Run your books.</p>
         </div>
       </div>
     </body>
@@ -578,7 +578,7 @@ If you didn't request a password reset, you can safely ignore this email. Your p
 Best regards,
 The EventLink Team
 
-© ${new Date().getFullYear()} EventLink. Showcase Talent - Share Opportunities - Build Connections
+© ${new Date().getFullYear()} EventLink. Find work. Build your reputation. Run your books.
   `;
 
   return await sendEmail({
@@ -698,7 +698,7 @@ export async function sendContactReplyEmail(
 
         <div class="footer">
           <p class="signature">Best regards,<br><strong>The EventLink Team</strong></p>
-          <p>© ${new Date().getFullYear()} EventLink. Showcase Talent - Share Opportunities - Build Connections</p>
+          <p>© ${new Date().getFullYear()} EventLink. Find work. Build your reputation. Run your books.</p>
         </div>
       </div>
     </body>
@@ -713,7 +713,7 @@ ${message}
 Best regards,
 The EventLink Team
 
-© ${new Date().getFullYear()} EventLink. Showcase Talent - Share Opportunities - Build Connections
+© ${new Date().getFullYear()} EventLink. Find work. Build your reputation. Run your books.
   `;
 
   return await sendEmail({

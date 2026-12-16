@@ -471,6 +471,18 @@ const entries: HelpEntry[] = [
     version: 1,
   },
   {
+    key: "books.calendar.selectDays",
+    scope: "action",
+    title: "Mark several days",
+    body: "Choose a run of days, or any days you like, and mark them free, maybe or busy in one go.",
+    audience: ["freelancer"],
+    priority: 7,
+    oncePerUser: true,
+    minVisits: 1,
+    maxVisits: 6,
+    version: 1,
+  },
+  {
     key: "books.calendar.connect",
     scope: "action",
     title: "Calendar sync",

@@ -21,7 +21,7 @@ export function CookieConsentBanner() {
     >
       <div className="mx-auto flex max-w-3xl flex-col gap-2 rounded-lg border border-border bg-background p-3 shadow-lg sm:flex-row sm:items-center sm:gap-4">
         <p className="flex-1 text-sm text-muted-foreground">
-          We use optional cookies for analytics and ads.{" "}
+          We use optional cookies for analytics (Google Analytics) to see how the site is used.{" "}
           <Link href="/privacy" className="underline hover:text-foreground">
             Privacy&nbsp;Policy
           </Link>

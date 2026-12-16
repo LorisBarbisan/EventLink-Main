@@ -2,28 +2,30 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import { initErrorReporting, Sentry } from "./lib/error-reporting";
+import { isReloadPending, reloadForNewBuild } from "./lib/stale-build";
 
 initErrorReporting();
 
 // A page's code file failed to download: usually a release went out while the
-// tab was open, or a flaky in-app browser dropped the request. Reload once to
-// pick up the current files. The timestamp stops a reload loop if the file is
-// genuinely missing; in that case the error falls through to CrashFallback.
-const RELOAD_KEY = "chunk-reload-at";
+// tab was open. Reload once to pick up the current files; while that reload is
+// pending nothing reaches Sentry. A second failure within a minute means the
+// file is genuinely missing: then it falls through to CrashFallback and is
+// reported. (React.lazy failures that skip this event are caught the same way
+// in error-reporting's beforeSend.)
+//
+// Never call event.preventDefault() here: Vite then resolves the import with
+// undefined, and React.lazy crashes reading ".default" of it before the
+// reload lands (Sentry EVENTLINK-MAIN-77-Q / 77-R). Letting the error through
+// is harmless: beforeSend drops everything once a reload is pending.
 window.addEventListener("vite:preloadError", () => {
-  try {
-    const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
-    if (Date.now() - last < 60_000) return;
-    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-  } catch {
-    // Storage blocked: we can't guard against a loop, so don't auto-reload
-    return;
-  }
-  window.location.reload();
+  reloadForNewBuild();
 });
 
 // If a screen crashes, report it and show something better than a white page
 function CrashFallback() {
+  // A reload onto the new release is already on its way: show nothing rather
+  // than flash "Something went wrong" for the moment before it lands.
+  if (isReloadPending()) return null;
   return (
     <div
       style={{
