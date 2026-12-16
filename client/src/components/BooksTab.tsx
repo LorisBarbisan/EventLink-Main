@@ -5400,7 +5400,8 @@ function BooksTabInner() {
           onEdit={(entryId) => {
             // `entries` is destructured below the section early-returns, so it is
             // uninitialised in the calendar view; read the query result instead.
-            const entry = data?.entries.find((e) => e.id === entryId);
+            // entries can be absent (e.g. an error body), so guard it as well as data
+            const entry = data?.entries?.find((e) => e.id === entryId);
             if (entry) return openEdit(entry);
             // Calendar jobs can sit outside the loaded earnings range.
             apiRequest(`/api/earnings/${entryId}`)

@@ -503,8 +503,9 @@ const STATIC_PAGES: Record<
 > = {
   "/": {
     title: "EventLink | The Home of Freelance Event Professionals",
+    // Same as the page's own description (DEFAULT_DESCRIPTION in usePageSeo)
     description:
-      "Find opportunities, connect directly with clients, manage your bookings and build your professional reputation — everything freelance event professionals need, in one place.",
+      "Free for freelance event crew: find work, build your reputation and run your books. Employers post jobs free and see ratings and verified work history.",
     h1: "EventLink: the home of freelance event professionals",
     bodyHtml: `<p>EventLink is where freelance event professionals build trusted profiles, showcase their experience, and connect with the companies that power live events.</p>
   <ul>
@@ -528,9 +529,10 @@ const STATIC_PAGES: Record<
   },
   "/freelancers": {
     title: "Find Freelance Event Crew | EventLink",
-    description: "Search vetted freelance event crew on EventLink.",
+    description:
+      "Search freelance event crew on EventLink. See ratings, credential badges and verified work history, then contact crew directly, with no agency in between.",
     h1: "Find Freelance Event Crew",
-    bodyHtml: `<p>Search and hire vetted freelance event crew on EventLink. Browse profiles and connect with skilled technical professionals for your events.</p>`,
+    bodyHtml: `<p>Search freelance event crew on EventLink. See ratings, credential badges and verified work history, then contact crew directly, with no agency in between.</p>`,
   },
 };
 

@@ -1,7 +1,14 @@
 import type { Request, Response } from "express";
 import { db } from "../config/db";
-import { calendar_connections, freelancer_date_availability } from "@shared/schema";
-import { and, eq, gte, lte } from "drizzle-orm";
+import {
+  bookings,
+  calendar_connections,
+  earnings_entries,
+  freelancer_date_availability,
+  jobs,
+} from "@shared/schema";
+import { and, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
+import { parseBulkAvailability } from "@shared/bulk-availability";
 import { createOAuthState, verifyOAuthState } from "../lib/oauth-state";
 import {
   getGoogleAuthUrl,
@@ -175,11 +182,6 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
 
   const { from, to } = req.query as { from?: string; to?: string };
 
-  const query = db
-    .select()
-    .from(freelancer_date_availability)
-    .where(eq(freelancer_date_availability.freelancer_id, userId));
-
   const rows = await (from && to
     ? db
         .select()
@@ -191,7 +193,72 @@ export async function listAvailability(req: Request, res: Response): Promise<voi
             lte(freelancer_date_availability.date, to)
           )
         )
-    : query);
+    : db
+        .select()
+        .from(freelancer_date_availability)
+        .where(eq(freelancer_date_availability.freelancer_id, userId)));
+
+  // Merge job dates (Books entries + EventLink bookings) as synthetic "unavailable"
+  if (from && to) {
+    const manualDates = new Set(rows.map((r) => r.date));
+
+    const expandDates = (start: string, end: string | null | undefined): string[] => {
+      if (!end || end <= start) return [start];
+      const dates: string[] = [];
+      const cur = new Date(start + "T00:00:00Z");
+      const last = new Date(end + "T00:00:00Z");
+      while (cur <= last) {
+        const y = cur.getUTCFullYear();
+        const mo = String(cur.getUTCMonth() + 1).padStart(2, "0");
+        const dy = String(cur.getUTCDate()).padStart(2, "0");
+        dates.push(`${y}-${mo}-${dy}`);
+        cur.setUTCDate(cur.getUTCDate() + 1);
+      }
+      return dates;
+    };
+
+    const gigs = await db
+      .select({ date: earnings_entries.work_date, endDate: earnings_entries.work_end_date })
+      .from(earnings_entries)
+      .where(
+        and(
+          eq(earnings_entries.freelancer_id, userId),
+          isNull(earnings_entries.archived_at),
+          gte(earnings_entries.work_date, from),
+          lte(earnings_entries.work_date, to)
+        )
+      );
+
+    const bookingDates = await db
+      .select({ date: jobs.event_date, endDate: jobs.end_date })
+      .from(bookings)
+      .innerJoin(jobs, eq(jobs.id, bookings.jobId))
+      .where(
+        and(
+          eq(bookings.freelancerId, userId),
+          ne(bookings.status, "cancelled"),
+          gte(jobs.event_date, from),
+          lte(jobs.event_date, to)
+        )
+      );
+
+    for (const { date, endDate } of [...gigs, ...bookingDates]) {
+      if (!date) continue;
+      for (const d of expandDates(date, endDate)) {
+        if (!manualDates.has(d)) {
+          rows.push({
+            id: 0,
+            freelancer_id: userId,
+            date: d,
+            status: "unavailable",
+            note: null,
+            updated_at: new Date(0),
+          });
+          manualDates.add(d);
+        }
+      }
+    }
+  }
 
   res.json(rows);
 }
@@ -274,6 +341,59 @@ export async function getExternalEvents(req: Request, res: Response): Promise<vo
     console.error("[calendar] fetchExternalGoogleEvents failed:", err);
     res.status(500).json({ error: "Failed to fetch external events" });
   }
+}
+
+/**
+ * Mark (or clear) many days at once: { dates, status, note? }, status one of
+ * available / tentative / unavailable / clear. One write for all the days;
+ * "unavailable" days are pushed to a connected calendar like single days are,
+ * in the background so a long selection doesn't hold the response.
+ */
+export async function setAvailabilityBulk(req: Request, res: Response): Promise<void> {
+  const userId = (req as any).user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const parsed = parseBulkAvailability(req.body);
+  if (!parsed.ok) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+  const { dates, status, note } = parsed;
+
+  if (status === "clear") {
+    await db
+      .delete(freelancer_date_availability)
+      .where(
+        and(
+          eq(freelancer_date_availability.freelancer_id, userId),
+          inArray(freelancer_date_availability.date, dates)
+        )
+      );
+    res.json({ ok: true, count: dates.length });
+    return;
+  }
+
+  await db
+    .insert(freelancer_date_availability)
+    .values(dates.map((date) => ({ freelancer_id: userId, date, status, note })))
+    .onConflictDoUpdate({
+      target: [freelancer_date_availability.freelancer_id, freelancer_date_availability.date],
+      set: { status, note, updated_at: new Date() },
+    });
+
+  if (status === "unavailable") {
+    void (async () => {
+      for (const date of dates) {
+        await syncAvailabilityDay(userId, date, null).catch((err) =>
+          console.error(`[calendar] bulk push failed for ${date}:`, err)
+        );
+      }
+    })();
+  }
+
+  res.json({ ok: true, count: dates.length });
 }
 
 export async function deleteAvailability(req: Request, res: Response): Promise<void> {

@@ -12,8 +12,8 @@ const entries: HelpEntry[] = [
   {
     key: "jobs.filter.country",
     scope: "feature",
-    body: "Narrows results to a single country when you work across borders.",
-    version: 1,
+    body: "Pick one or more countries, or a region such as EMEA, Benelux or DACH, to see jobs in any of them.",
+    version: 2,
   },
   {
     key: "jobs.status.closed",

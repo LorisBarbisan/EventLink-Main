@@ -88,9 +88,11 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { BookOpen, Flag } from "lucide-react";
+import { BookOpen, Flag, IdCard, Inbox } from "lucide-react";
+import { MessagingInterface } from "@/components/MessagingInterface";
 import { UserReportsPanel } from "@/components/admin/UserReportsPanel";
 import { BooksUsagePanel } from "@/components/admin/BooksUsagePanel";
+import { CardUsagePanel } from "@/components/admin/CardUsagePanel";
 import { useLocation } from "wouter";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 
@@ -359,7 +361,25 @@ function AdminDashboardContent() {
   const { user } = useAuth();
   // const { subscribe } = useWebSocket();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(() => {
+    // /dashboard?tab=messages&conversation=… (a message notification) lands here
+    try {
+      return new URLSearchParams(window.location.search).get("tab") === "messages"
+        ? "messages"
+        : "overview";
+    } catch {
+      return "overview";
+    }
+  });
+  // The conversation a notification pointed at, opened when Messages first shows
+  const [messagesConversationId] = useState<number | null>(() => {
+    try {
+      const id = Number(new URLSearchParams(window.location.search).get("conversation"));
+      return Number.isInteger(id) && id > 0 ? id : null;
+    } catch {
+      return null;
+    }
+  });
   const [csvDownloading, setCsvDownloading] = useState(false);
 
   const handleDownloadCSV = async () => {
@@ -679,6 +699,7 @@ function AdminDashboardContent() {
         "jobs",
         "feedback",
         "contact",
+        "messages",
         "teams",
         "admin-management",
         "tax-rates",
@@ -1274,6 +1295,8 @@ function AdminDashboardContent() {
       markCategoryAsRead("feedback");
     } else if (activeTab === "contact" && (counts as any)?.contact_messages > 0) {
       markCategoryAsRead("contact_messages");
+    } else if (activeTab === "messages" && (counts as any)?.messages > 0) {
+      markCategoryAsRead("messages");
     }
   }, [activeTab, counts, user?.id, markCategoryAsRead]);
 
@@ -1434,6 +1457,9 @@ function AdminDashboardContent() {
               <SelectItem value="contact">
                 Contact{counts.contact_messages > 0 ? ` (${counts.contact_messages})` : ""}
               </SelectItem>
+              <SelectItem value="messages">
+                Messages{counts.messages > 0 ? ` (${counts.messages})` : ""}
+              </SelectItem>
               <SelectItem value="jobs">Jobs</SelectItem>
               <SelectItem value="users">Users</SelectItem>
               <SelectItem value="teams">Teams</SelectItem>
@@ -1441,6 +1467,7 @@ function AdminDashboardContent() {
               <SelectItem value="admin-management">Admin</SelectItem>
               <SelectItem value="user-reports">Reports</SelectItem>
               <SelectItem value="books-usage">Books usage</SelectItem>
+              <SelectItem value="card-usage">Card usage</SelectItem>
               <SelectItem value="tax-rates">Tax rates</SelectItem>
             </SelectContent>
           </Select>
@@ -1448,8 +1475,10 @@ function AdminDashboardContent() {
 
         {/* Desktop: tab bar */}
         {/* flex-wrap, not a fixed column count: the row reflows as tabs are
-            added, so a new TabsTrigger can never fall off the end again. */}
-        <TabsList className="hidden w-full flex-wrap gap-1 p-1 sm:flex [&>*]:grow [&>*]:basis-32">
+            added. h-auto + overflow-visible override TabsList's h-10 and
+            overflow-y-hidden, which otherwise clip every wrapped row — that is
+            how Books usage and Tax rates vanished when Messages was added. */}
+        <TabsList className="hidden h-auto w-full flex-wrap gap-1 overflow-visible p-1 sm:flex [&>*]:grow [&>*]:basis-32">
           <TabsTrigger value="overview" className="flex items-center justify-center gap-2 text-sm">
             <TrendingUp className="h-4 w-4" />
             Overview
@@ -1473,6 +1502,11 @@ function AdminDashboardContent() {
             <Mail className="h-4 w-4" />
             Contact
             <TabBadge count={counts.contact_messages} />
+          </TabsTrigger>
+          <TabsTrigger value="messages" className="flex items-center justify-center gap-2 text-sm">
+            <Inbox className="h-4 w-4" />
+            Messages
+            <TabBadge count={counts.messages} />
           </TabsTrigger>
           <TabsTrigger value="jobs" className="flex items-center justify-center gap-2 text-sm">
             <Briefcase className="h-4 w-4" />
@@ -1510,6 +1544,13 @@ function AdminDashboardContent() {
           >
             <BookOpen className="h-4 w-4" />
             Books usage
+          </TabsTrigger>
+          <TabsTrigger
+            value="card-usage"
+            className="flex items-center justify-center gap-2 text-sm"
+          >
+            <IdCard className="h-4 w-4" />
+            Card usage
           </TabsTrigger>
           <TabsTrigger value="tax-rates" className="flex items-center justify-center gap-2 text-sm">
             <Percent className="h-4 w-4" />
@@ -1609,6 +1650,18 @@ function AdminDashboardContent() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Messages: conversations with users, e.g. replies to a feedback answer */}
+        <TabsContent value="messages" className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Replies to feedback and contact messages. When you reply to someone with an account,
+            your reply appears here and in their Messages, so they can answer. Announcements you
+            broadcast are not shown here.
+          </p>
+          {user && (
+            <MessagingInterface initialConversationId={messagesConversationId} kind="support" />
+          )}
         </TabsContent>
 
         {/* Feedback Management Tab */}
@@ -4458,6 +4511,10 @@ function AdminDashboardContent() {
         {/* Tax Rates Tab */}
         <TabsContent value="user-reports" className="space-y-6">
           <UserReportsPanel />
+        </TabsContent>
+
+        <TabsContent value="card-usage" className="space-y-6">
+          <CardUsagePanel />
         </TabsContent>
 
         <TabsContent value="books-usage" className="space-y-6">

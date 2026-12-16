@@ -29,7 +29,7 @@ const EVENTLINK_PROMOTIONAL_EMAIL = "eventlink@eventlink.one";
 export default function Freelancers() {
   usePageSeo(
     "Find Freelance Event Crew | EventLink",
-    "Search vetted freelance event crew on EventLink."
+    "Search freelance event crew on EventLink. See ratings, credential badges and verified work history, then contact crew directly, with no agency in between."
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState("");

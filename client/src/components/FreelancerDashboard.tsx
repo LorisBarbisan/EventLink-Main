@@ -425,6 +425,15 @@ export default function SimplifiedFreelancerDashboard() {
       : window.location.search.replace(/^\?/, "");
     const urlParams = new URLSearchParams(search);
     const tabParam = urlParams.get("tab");
+    if (tabParam === "calendar") {
+      // Calendar is a shortcut into Books → calendar section
+      try {
+        sessionStorage.setItem("booksTab.section", "calendar");
+      } catch {
+        /* sessionStorage unavailable */
+      }
+      return "books";
+    }
     if (tabParam) return tabParam;
     // Landing on the dashboard opens Books on its Overview, not the last section visited.
     if (!urlParams.get("section")) {
@@ -664,6 +673,21 @@ export default function SimplifiedFreelancerDashboard() {
   });
 
   const handleTabChange = (tab: string) => {
+    // Calendar tab is a shortcut into Books → calendar section
+    if (tab === "calendar") {
+      setActiveTab("books");
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", "books");
+      url.searchParams.set("section", "calendar");
+      window.history.pushState({}, "", url.toString());
+      try {
+        sessionStorage.setItem("booksTab.section", "calendar");
+      } catch {
+        /* sessionStorage unavailable */
+      }
+      return;
+    }
+
     setActiveTab(tab);
 
     // Update URL to reflect tab change so polling doesn't revert it
@@ -764,6 +788,11 @@ export default function SimplifiedFreelancerDashboard() {
       label: "My Jobs",
       shown: true,
       help: "dashboard.tab.freelancerPostedJobs",
+    },
+    {
+      id: "calendar",
+      label: "Calendar",
+      shown: true,
     },
   ];
 
@@ -937,6 +966,7 @@ export default function SimplifiedFreelancerDashboard() {
               </SelectItem>
               <SelectItem value="references">References</SelectItem>
               <SelectItem value="posted-jobs">My Jobs</SelectItem>
+              <SelectItem value="calendar">Calendar</SelectItem>
             </SelectContent>
           </Select>
         </div>

@@ -6,29 +6,38 @@ export default function PrivacyPolicy() {
     <Layout>
       <div className="container mx-auto max-w-3xl px-4 py-12">
         <h1 className="mb-2 text-3xl font-bold">Privacy Policy &amp; GDPR Notice</h1>
-        <p className="mb-1 text-sm text-muted-foreground">Last updated: November 2026</p>
+        <p className="mb-1 text-sm text-muted-foreground">Last updated: December 2026</p>
         <p className="mb-2 text-sm text-muted-foreground">
-          Version 2.2 — applies to all users worldwide, including the European Economic Area (EEA),
+          Version 2.3 — applies to all users worldwide, including the European Economic Area (EEA),
           United Kingdom, and United States.
         </p>
-        <p className="mb-8 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-800/40 dark:bg-blue-900/20 dark:text-blue-300">
-          19 November 2026 — we now measure how much the accounts features are used (counts and
-          dates only, never the contents of your records — section 3.4), we have added reporting and
-          blocking (section 3.7, including how long reports are kept), and you can choose to show an
-          availability calendar on your profile (section 3.2). Earlier in November we added section
-          3.6 covering the financial and business records stored when you use EventLink&apos;s
-          business tools.
-        </p>
+        <div className="mb-8 space-y-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-800/40 dark:bg-blue-900/20 dark:text-blue-300">
+          <p>
+            December 2026 — we have corrected our company name and registered office, removed
+            references to paid subscriptions (EventLink has none), named Google Analytics and when
+            it is used, and added details of where your data is stored, how it is encrypted, and how
+            long backup copies are kept after deletion.
+          </p>
+          <p>
+            19 November 2026 — we now measure how much the accounts features are used (counts and
+            dates only, never the contents of your records — section 3.4), we have added reporting
+            and blocking (section 3.7, including how long reports are kept), and you can choose to
+            show an availability calendar on your profile (section 3.2). Earlier in November we
+            added section 3.6 covering the financial and business records stored when you use
+            EventLink&apos;s business tools.
+          </p>
+        </div>
 
         <div className="space-y-8 text-sm leading-relaxed text-foreground">
           {/* 1 */}
           <section>
             <h2 className="mb-3 text-lg font-semibold">1. Who We Are (Data Controller)</h2>
             <p>
-              EventLink is operated by <strong>Kite</strong> (&ldquo;we&rdquo;, &ldquo;us&rdquo;,
-              &ldquo;our&rdquo;), a company registered in England and Wales. We provide a platform
-              connecting freelance event technicians with employers in the live events industry. Our
-              primary domain is <strong>eventlink.one</strong>.
+              EventLink is operated by <strong>EventLink Ltd</strong> (&ldquo;we&rdquo;,
+              &ldquo;us&rdquo;, &ldquo;our&rdquo;), a company registered in England and Wales
+              (company number 17279195), registered office 12 Graham Road, London, E8 1BZ. We
+              provide a platform connecting freelance event technicians with employers in the live
+              events industry. Our primary domain is <strong>eventlink.one</strong>.
             </p>
             <p className="mt-2">
               As the data controller, we determine the purposes and means of processing your
@@ -164,10 +173,6 @@ export default function PrivacyPolicy() {
               <li>
                 Google or Microsoft OAuth tokens (only when you voluntarily connect your calendar)
               </li>
-              <li>
-                Payment method details — handled entirely by Stripe; we do not receive or store card
-                numbers, expiry dates, or CVV codes
-              </li>
             </ul>
 
             <h3 className="mb-1 mt-3 font-semibold">3.6 Financial and Business Records</h3>
@@ -294,7 +299,6 @@ export default function PrivacyPolicy() {
                       "Contract (Art. 6(1)(b))",
                     ],
                     ["Sending platform notifications and messages", "Contract (Art. 6(1)(b))"],
-                    ["Processing subscription payments via Stripe", "Contract (Art. 6(1)(b))"],
                     [
                       "Syncing your Google Calendar",
                       "Consent (Art. 6(1)(a)) — you can withdraw at any time",
@@ -417,7 +421,7 @@ export default function PrivacyPolicy() {
                     [
                       "Neon (PostgreSQL hosting)",
                       "Secure database storage",
-                      "EU/UK Standard Contractual Clauses (SCCs); data encrypted at rest",
+                      "Located in the UK (London region); EU/UK Standard Contractual Clauses (SCCs); data encrypted at rest",
                     ],
                     [
                       "Railway (application hosting)",
@@ -430,14 +434,14 @@ export default function PrivacyPolicy() {
                       "Located in US; SCCs in place; GDPR Data Processing Agreement signed",
                     ],
                     [
-                      "Stripe",
-                      "Payment processing for Pro subscriptions",
-                      "PCI-DSS Level 1 certified; SCCs in place; we share only what Stripe requires (name, email, country)",
-                    ],
-                    [
                       "Sentry (Functional Software Inc.)",
                       "Error reporting: when something breaks, a technical report of the error",
                       "Reports carry no form contents, amounts or payment details — those are removed before sending; your account is identified by its number only; DPA and SCCs in place",
+                    ],
+                    [
+                      "Google (Google Analytics)",
+                      "Understanding how the site is used — only if you accept analytics cookies",
+                      "Consent; Google's data processing terms",
                     ],
                     [
                       "Google / Microsoft",
@@ -503,11 +507,9 @@ export default function PrivacyPolicy() {
                 <strong>Account deletion:</strong> When you delete your account, your personal data
                 is anonymised or deleted within <strong>30 days</strong>, except where retention is
                 required by law, and except for safety reports about you (see below and section
-                3.7).
-              </li>
-              <li>
-                <strong>Financial and billing records (Stripe/subscription):</strong> Retained for{" "}
-                <strong>7 years</strong> as required by UK tax and accounting law.
+                3.7). We keep your account for 30 days so you can reopen it if you change your mind,
+                then delete it. You can ask us to delete it immediately instead. Copies in our
+                encrypted backups are removed automatically within 7 days of deletion.
               </li>
               <li>
                 <strong>Financial and business records (Books):</strong> Retained for six years
@@ -576,8 +578,8 @@ export default function PrivacyPolicy() {
                 <strong>Right to erasure / &ldquo;right to be forgotten&rdquo; (Art. 17):</strong>{" "}
                 Request deletion of your personal data where there is no overriding legal basis for
                 retention. The one case where we will not delete something at your request is a
-                safety report made about you. Section 3.7 explains why. Apart from records we must
-                keep by law (such as billing records), everything else goes.
+                safety report made about you. Section 3.7 explains why. Apart from anything we are
+                legally required to keep, everything else goes.
               </li>
               <li>
                 <strong>Right to restriction of processing (Art. 18):</strong> Request that we pause
@@ -585,7 +587,8 @@ export default function PrivacyPolicy() {
               </li>
               <li>
                 <strong>Right to data portability (Art. 20):</strong> Receive your data in a
-                structured, machine-readable format (JSON or CSV) to transfer to another service.
+                structured, machine-readable format to transfer to another service. You can export
+                your data from your dashboard as Excel or CSV at any time, or ask us for it in JSON.
                 Applies to data processed on the basis of consent or contract.
               </li>
               <li>
@@ -671,7 +674,7 @@ export default function PrivacyPolicy() {
                     ],
                     [
                       "Analytics",
-                      "Understanding how the platform is used (aggregated, anonymised)",
+                      "Google Analytics: understanding how the platform is used (aggregated; a random visitor ID, not your name)",
                       "Consent",
                     ],
                     ["Marketing", "Currently not used", "N/A"],
@@ -717,7 +720,8 @@ export default function PrivacyPolicy() {
               <li>Encrypted connections (HTTPS / TLS 1.2+) for all data in transit</li>
               <li>Passwords stored using industry-standard one-way hashing (bcrypt)</li>
               <li>JWT-based authentication with short-lived tokens</li>
-              <li>Database encryption at rest</li>
+              <li>Database encryption at rest (AES-256)</li>
+              <li>Hosted on infrastructure whose providers have completed SOC 2 Type II audits</li>
               <li>Access controls limiting staff access to data on a need-to-know basis</li>
               <li>Regular security reviews</li>
             </ul>

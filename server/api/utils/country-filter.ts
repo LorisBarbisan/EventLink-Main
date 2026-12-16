@@ -1,4 +1,5 @@
 import { inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { decodeCountryFilter, expandCountrySelections } from "@shared/world-regions";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 /**
@@ -35,4 +36,17 @@ export function countryCondition(column: AnyPgColumn, country: string): SQL {
   const { values, includeBlank } = countryFilterValues(country);
   const match = inArray(sql`LOWER(TRIM(${column}))`, values);
   return includeBlank ? or(match, isNull(column), sql`TRIM(${column}) = ''`)! : match;
+}
+
+/**
+ * SQL for a filter of one or more selections — country names and regions,
+ * joined by "|" (see shared/world-regions.ts) — matching any of them. A single
+ * country is exactly countryCondition, so old links behave as before. Returns
+ * null when the filter selects nothing (no condition: every country).
+ */
+export function countrySelectionCondition(column: AnyPgColumn, filter: string): SQL | null {
+  const countries = expandCountrySelections(decodeCountryFilter(filter));
+  if (countries.length === 0) return null;
+  if (countries.length === 1) return countryCondition(column, countries[0]);
+  return or(...countries.map((c) => countryCondition(column, c)))!;
 }
